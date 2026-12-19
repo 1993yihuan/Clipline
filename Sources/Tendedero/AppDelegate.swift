@@ -42,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var mouseTimer: Timer?
     private var keepDownTimer: Timer?
     private var mouseMoveMonitors: [Any] = []
+    private let motionState = CardMotionState()
+    private var lastMotionGate: MotionGate?
     private var lastTickMouse: NSPoint?
     private var lastTickHitVersion: UInt64 = .max
     private var lastTickPanelFrame: NSRect = .zero
@@ -119,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let host = NSHostingView(rootView: LineView(line: line))
+        let host = NSHostingView(rootView: LineView(line: line, motion: motionState))
         host.sizingOptions = []
         panel = LinePanel(content: host)
         panel.placeOnScreen()
@@ -207,6 +209,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Entering or leaving full screen switches Space. Check again once the
         // switch animation has settled.
         let workspace = NSWorkspace.shared.notificationCenter
+        syncMotionPreference()
+        workspace.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncMotionPreference() }
+        }
         workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.doubleTapMonitor.resetBaselines()
@@ -746,6 +752,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if !on {
+            motionState.reset()
+            lastMotionGate = nil
             if line.reorder != nil {
                 line.cancelReorder()
                 if line.draggingID == nil { GrabView.isDragging = false }
@@ -937,6 +945,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         removeMouseMoveMonitors()
         hotZoneSince = nil
         hotZoneAnchor = nil
+        motionState.reset()
+        lastMotionGate = nil
         lastTickMouse = nil
         lastTickHitVersion = .max
         panel?.ignoresMouseEvents = true
@@ -1160,6 +1170,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             holdPhotoKeys(over: inside && !searching ? photo(under: mouse) : nil)
         }
 
+        updateCardMotion(mouse: mouse, now: now, stationary: stationary)
+
         // While searching, the keys belong to the search field: Space and
         // Delete type, and ⌘Z undoes typing.
         let atUndoAnchor = isAtUndoAnchor(mouse)
@@ -1227,6 +1239,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                    width: $0.value.width, height: $0.value.height)
         }
         zoom.update(item, card: card, on: screen)
+    }
+
+    private struct MotionGate: Equatable {
+        let isDragging: Bool
+        let isShowingMenu: Bool
+        let pressedID: UUID?
+        let draggingID: UUID?
+        let reorderingID: UUID?
+        let heldCount: Int
+    }
+
+    private func syncMotionPreference() {
+        motionState.setDisabled(Self.reducesMotion)
+    }
+
+    private func updateCardMotion(mouse: NSPoint, now: Date, stationary: Bool) {
+        let disabled = Self.reducesMotion
+        motionState.setDisabled(disabled)
+        guard !disabled, isRevealed, panel.frame.width > 0, panel.frame.height > 0 else { return }
+
+        let menuOpen = GrabView.isShowingMenu
+        let isDragging = GrabView.isDragging
+        let draggingID = line.draggingID
+        let pressedID = line.pressedID
+        let reorderingID = line.reorder?.draggedID
+        var heldCount = 0
+        for item in line.items where item.held { heldCount += 1 }
+        let gate = MotionGate(
+            isDragging: isDragging,
+            isShowingMenu: menuOpen,
+            pressedID: pressedID,
+            draggingID: draggingID,
+            reorderingID: reorderingID,
+            heldCount: heldCount
+        )
+
+        if stationary && !motionState.needsTick && gate == lastMotionGate {
+            return
+        }
+        lastMotionGate = gate
+
+        let flipped = CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
+        let hitRects = line.hitRects
+        var inputs: [CardMotionInput] = []
+        inputs.reserveCapacity(hitRects.count)
+        for item in line.shown {
+            guard let rect = hitRects[item.id] else { continue }
+            let suppressed = menuOpen || isDragging || item.held || item.falling || item.flying
+                || item.id == draggingID || item.id == pressedID || item.id == reorderingID
+            inputs.append(CardMotionInput(id: item.id, rect: rect, isSuppressed: suppressed))
+        }
+        motionState.step(mouseInPanel: flipped, cards: inputs, globalSuppressed: menuOpen,
+                         now: now.timeIntervalSinceReferenceDate)
     }
 
     /// The panel spans the whole width of the screen, so it only accepts the

@@ -78,6 +78,12 @@ enum Layout {
 
 struct LineView: View {
     @ObservedObject var line: Line
+    let motion: CardMotionState?
+
+    init(line: Line, motion: CardMotionState? = nil) {
+        self.line = line
+        self.motion = motion
+    }
 
     private struct WindowEntry: Identifiable {
         let index: Int
@@ -140,7 +146,7 @@ struct LineView: View {
                         let rest = firstLoose - Layout.cardWidth / 2
                         return min(1, max(0, (cardLeft - gone) / max(1, rest - gone)))
                     } ?? 1)
-                    PeggedView(
+                    let cardView = PeggedView(
                         item: item,
                         copied: line.copiedIDs.contains(item.id),
                         selected: line.selectedIDs.contains(item.id),
@@ -156,7 +162,27 @@ struct LineView: View {
                         line: line
                     )
                         .equatable()
+
+                    Group {
+                        if let motion {
+                            CardMotionHost(motion: motion.card(for: item.id), content: cardView)
+                        } else {
+                            cardView
+                        }
+                    }
                         .frame(width: Layout.cardWidth, height: Layout.panelHeight - ropeY, alignment: .top)
+                        .background(alignment: .top) {
+                            let hitSize = PeggedView.cardSize(for: item)
+                            Color.clear
+                                .frame(width: hitSize.width, height: hitSize.height)
+                                .background(
+                                    GeometryReader { g in
+                                        Color.clear.preference(key: HitRectsKey.self,
+                                                               value: item.falling ? [:] : [item.id: g.frame(in: .global)])
+                                    }
+                                )
+                                .padding(.top, PeggedView.cardOffsetBelowTop)
+                        }
                         // Photos scrolled towards an edge fade out before they reach it.
                         .opacity(isReordering ? 1 : (min(1, max(0, min(x, width - x) / 90)) * fadeIn
                                  * (itemBounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1)))

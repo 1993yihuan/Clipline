@@ -256,12 +256,6 @@ struct PeggedView: View, Equatable {
             .animation(.easeOut(duration: 0.18), value: lifted)
             .animation(copied ? .easeOut(duration: 0.06) : .easeOut(duration: 0.2), value: copied)
             .onHover { hovering = $0 }
-            .background(
-                GeometryReader { g in
-                    Color.clear.preference(key: HitRectsKey.self,
-                                           value: item.falling ? [:] : [item.id: g.frame(in: .global)])
-                }
-            )
     }
 
     private func arrive() {

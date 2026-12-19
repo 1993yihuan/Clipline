@@ -25,7 +25,7 @@ cat > "$CHECK_APP/Contents/Info.plist" <<'PLIST'
 PLIST
 
 SOURCES=()
-for name in Localization UpdatePolicy BundleOnDisk UpdateDownloadLifecycle UpdateReminderPolicy UpdateHelperScript UpdateClient UpdateInstaller UpdateModel UpdateCoordinator UpdatePromptView SettingsTheme SettingsPages SettingsRootView SettingsModel SettingsWindowController AppDelegate AppDelegate+Settings AppDelegate+Updates GrabArea Held HotKey Inbox InboxSettings Line LinePanel LineView Markdown Markup NoteSheet PeggedView QuickLook RevealArea RevealOverlay ScreenshotWatcher SearchBar SearchIndex Share Trim Zoom ClipboardWatcher DoubleTapMonitor FullScreen CaptureFlight; do
+for name in Localization UpdatePolicy BundleOnDisk UpdateDownloadLifecycle UpdateReminderPolicy UpdateHelperScript UpdateClient UpdateInstaller UpdateModel UpdateCoordinator UpdatePromptView SettingsTheme SettingsPages SettingsRootView SettingsModel SettingsWindowController AppDelegate AppDelegate+Settings AppDelegate+Updates CardMotion GrabArea Held HotKey Inbox InboxSettings Line LinePanel LineView Markdown Markup NoteSheet PeggedView QuickLook RevealArea RevealOverlay ScreenshotWatcher SearchBar SearchIndex Share Trim Zoom ClipboardWatcher DoubleTapMonitor FullScreen CaptureFlight; do
     SOURCES+=("Sources/Tendedero/$name.swift")
 done
 
