@@ -162,12 +162,22 @@ final class ScreenshotWatcher {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             let began = Date()
-            let names = self.listNames()
-            // The first listing adopts everything that was already there when
-            // the app launched. Later ones compare against the previous one.
-            let base = previous ?? Set(names.filter { self.creationDate(self.url($0)) < self.launchDate })
-            let fresh = names.subtracting(base).map(self.url).filter(self.isCandidate)
-                .map { ($0, self.creationDate($0)) }.sorted { $0.1 < $1.1 }.map(\.0)
+            let scanned = self.scanDirectory(needDates: previous == nil)
+            let names = scanned.names
+            let fresh: [URL]
+            if let previous {
+                fresh = names.subtracting(previous).map(self.url).filter(self.isCandidate)
+                    .map { ($0, self.creationDate($0)) }.sorted { $0.1 < $1.1 }.map(\.0)
+            } else {
+                let launch = self.launchDate
+                fresh = scanned.freshCandidates(newerOrEqual: launch)
+                    .compactMap { (name, created) -> (URL, Date)? in
+                        let u = self.url(name)
+                        return self.isCandidate(u) ? (u, created) : nil
+                    }
+                    .sorted { $0.1 < $1.1 }
+                    .map(\.0)
+            }
             // Only the listing itself counts, not the wait for the main thread.
             // The first one reads every file's date once and is left out.
             let cost = previous == nil ? 0 : Date().timeIntervalSince(began) * 2
@@ -253,29 +263,49 @@ final class ScreenshotWatcher {
     /// moves them into the folder once they are saved.
     static func isWhole(_ url: URL, size: Int, before: Int?) -> Bool {
         if isRecording(url) { return true }
-        guard size > 0, let handle = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? handle.close() }
-        let head = (try? handle.read(upToCount: 16)) ?? Data()
-        let tailLength = min(size, 32)
-        try? handle.seek(toOffset: UInt64(size - tailLength))
-        let tail = [UInt8]((try? handle.read(upToCount: tailLength)) ?? Data())
-        switch url.pathExtension.lowercased() {
+        guard size > 0 else { return false }
+        let ext = url.pathExtension.lowercased()
+        if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "gif" && ext != "webp" && ext != "heic" && ext != "heif" {
+            return before == size
+        }
+        let fd = url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return open(path, O_RDONLY)
+        }
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+
+        switch ext {
         case "png":
-            // The IEND chunk and its checksum close every PNG.
-            return tail.count >= 12 && Array(tail.suffix(12)) == [0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]
+            guard size >= 12 else { return false }
+            var tail = [UInt8](repeating: 0, count: 12)
+            let readCount = tail.withUnsafeMutableBytes { buf in
+                pread(fd, buf.baseAddress, 12, off_t(size - 12))
+            }
+            return readCount == 12 && tail == [0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]
         case "jpg", "jpeg":
-            // The end of image marker, allowing a few bytes of padding after it.
+            let tailLen = min(size, 32)
+            var tail = [UInt8](repeating: 0, count: tailLen)
+            let readCount = tail.withUnsafeMutableBytes { buf in
+                pread(fd, buf.baseAddress, tailLen, off_t(size - tailLen))
+            }
+            guard readCount == tailLen else { return false }
             return zip(tail, tail.dropFirst()).contains { $0 == 0xFF && $1 == 0xD9 }
         case "gif":
-            return tail.last == 0x3B
+            var lastByte: UInt8 = 0
+            let readCount = pread(fd, &lastByte, 1, off_t(size - 1))
+            return readCount == 1 && lastByte == 0x3B
         case "webp":
-            // RIFF says how long the file is.
-            let h = [UInt8](head)
-            guard h.count >= 8, h[0..<4] == [0x52, 0x49, 0x46, 0x46] else { return false }
+            guard size >= 8 else { return false }
+            var h = [UInt8](repeating: 0, count: 8)
+            let readCount = h.withUnsafeMutableBytes { buf in
+                pread(fd, buf.baseAddress, 8, 0)
+            }
+            guard readCount == 8, h[0] == 0x52, h[1] == 0x49, h[2] == 0x46, h[3] == 0x46 else { return false }
             let declared = Int(h[4]) | Int(h[5]) << 8 | Int(h[6]) << 16 | Int(h[7]) << 24
             return size >= declared + 8
         case "heic", "heif":
-            return isoBoxesEnd(handle, size: size)
+            return isoBoxesEnd(fd: fd, size: size)
         default:
             return before == size
         }
@@ -283,15 +313,17 @@ final class ScreenshotWatcher {
 
     /// HEIC is a chain of boxes, each starting with its length: whole when the
     /// last one ends where the file does.
-    private static func isoBoxesEnd(_ handle: FileHandle, size: Int) -> Bool {
+    private static func isoBoxesEnd(fd: Int32, size: Int) -> Bool {
         var offset = 0
+        var header = [UInt8](repeating: 0, count: 16)
         while offset < size {
-            try? handle.seek(toOffset: UInt64(offset))
-            let header = [UInt8]((try? handle.read(upToCount: 16)) ?? Data())
-            guard header.count >= 8 else { return false }
+            let count = header.withUnsafeMutableBytes { buf in
+                pread(fd, buf.baseAddress, 16, off_t(offset))
+            }
+            guard count >= 8 else { return false }
             var length = header[0..<4].reduce(0) { $0 << 8 | Int($1) }
             if length == 1 {
-                guard header.count >= 16 else { return false }
+                guard count >= 16 else { return false }
                 length = header[8..<16].reduce(0) { $0 << 8 | Int($1) }
             } else if length == 0 {
                 return true
@@ -302,16 +334,58 @@ final class ScreenshotWatcher {
         return offset == size
     }
 
-    /// Names only, which the file system hands over without opening a file.
-    private func listNames() -> Set<String> {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return Set(names.lazy.filter { !$0.hasPrefix(".") })
+    private struct DirectoryScan {
+        var names: Set<String>
+        var candidates: [(String, Date)]
+        func freshCandidates(newerOrEqual date: Date) -> [(String, Date)] {
+            candidates.filter { $0.1 >= date }
+        }
+    }
+
+    /// Uses POSIX opendir/readdir + fstatat on the open directory fd so first-scan
+    /// creation-date filtering avoids 500 path lookups and Foundation URL allocations.
+    private func scanDirectory(needDates: Bool) -> DirectoryScan {
+        guard let dir = folder.withUnsafeFileSystemRepresentation({ opendir($0) }) else {
+            return DirectoryScan(names: [], candidates: [])
+        }
+        defer { closedir(dir) }
+        let dirfd = Darwin.dirfd(dir)
+        var names = Set<String>()
+        var candidates: [(String, Date)] = []
+        let launchThreshold = launchDate
+        while let entry = readdir(dir) {
+            withUnsafePointer(to: &entry.pointee.d_name) { rawPtr in
+                rawPtr.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) { namePtr in
+                    if namePtr[0] == 0x2E { return } // skip ".", "..", and hidden dot-files
+                    let name = String(cString: namePtr)
+                    names.insert(name)
+                    if needDates {
+                        var st = stat()
+                        if fstatat(dirfd, namePtr, &st, AT_SYMLINK_NOFOLLOW) == 0 {
+                            let created = Date(timeIntervalSince1970: TimeInterval(st.st_birthtimespec.tv_sec)
+                                               + TimeInterval(st.st_birthtimespec.tv_nsec) / 1_000_000_000.0)
+                            if created >= launchThreshold {
+                                candidates.append((name, created))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return DirectoryScan(names: names, candidates: candidates)
     }
 
     private func url(_ name: String) -> URL { folder.appendingPathComponent(name) }
 
     private func creationDate(_ url: URL) -> Date {
-        (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+        var st = stat()
+        let ok = url.withUnsafeFileSystemRepresentation { path -> Bool in
+            guard let path else { return false }
+            return stat(path, &st) == 0
+        }
+        guard ok else { return .distantPast }
+        return Date(timeIntervalSince1970: TimeInterval(st.st_birthtimespec.tv_sec)
+                    + TimeInterval(st.st_birthtimespec.tv_nsec) / 1_000_000_000.0)
     }
 
     private func isCandidate(_ url: URL) -> Bool {

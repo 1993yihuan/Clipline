@@ -130,7 +130,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
     }
 
+    func windowDidResignKey(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        store?.cancelRecording()
+    }
+
     func windowWillClose(_ notification: Notification) {
+        store?.cancelRecording()
         if let window {
             savedFrame = window.frame
         }
@@ -173,6 +179,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     private func releaseResources() {
+        store?.cancelRecording()
         window?.delegate = nil
         window?.contentViewController = nil
         window = nil

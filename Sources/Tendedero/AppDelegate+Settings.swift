@@ -1,6 +1,25 @@
 import AppKit
 import ServiceManagement
 
+enum StatusItemLeftClickAction: Equatable {
+    case openSettings
+    case openMenu
+}
+
+enum StatusItemClickPolicy {
+    static func leftClickAction(for event: NSEvent?) -> StatusItemLeftClickAction {
+        leftClickAction(modifierFlags: event?.modifierFlags ?? [])
+    }
+
+    static func leftClickAction(modifierFlags: NSEvent.ModifierFlags) -> StatusItemLeftClickAction {
+        modifierFlags.contains(.control) ? .openMenu : .openSettings
+    }
+
+    static func shouldHandleRightClick(windowMatches: Bool, point: NSPoint, buttonBounds: CGRect) -> Bool {
+        windowMatches && buttonBounds.contains(point)
+    }
+}
+
 extension AppDelegate {
     func openSettingsWindow(section: TendederoSettingsSection? = nil) {
         settingsWindow.open(section: section)
@@ -24,7 +43,7 @@ extension AppDelegate {
             screenshotDefaultFolder: Inbox.defaultFolder,
             screenshotPrivateFolder: Inbox.privateFolder,
             screenshotCustomFolder: Inbox.customFolder,
-            activeWatcherFolder: watcher.folder,
+            activeWatcherFolder: watcher?.folder ?? Inbox.folder,
             copyEachScreenshot: Self.copiesScreenshots,
             extraFolders: Self.extraFolders,
             clipboardImages: ClipboardWatcher.imagesEnabled,
@@ -43,9 +62,9 @@ extension AppDelegate {
             keepOnLine: Line.keepOnLine,
             keepMinutes: Line.keepMinutes,
             trashesOverflow: Line.trashesOverflow,
-            showShortcutDisplay: Shortcut.current?.display,
-            searchShortcutDisplay: Shortcut.search?.display,
-            clearShortcutDisplay: Shortcut.clear?.display
+            showShortcut: Shortcut.current,
+            searchShortcut: Shortcut.search,
+            clearShortcut: Shortcut.clear
         )
     }
 
@@ -61,6 +80,7 @@ extension AppDelegate {
                 if on {
                     self.comeBackIfKeptDown(now: Date())
                 }
+                self.syncMouseTracking()
             },
             setThumbnailSize: { [unowned self] size in
                 self.setSize(size)
@@ -174,14 +194,11 @@ extension AppDelegate {
             setTrashesOverflow: { on in
                 Line.trashesOverflow = on
             },
-            changeShowShortcut: { [unowned self] in
-                self.changeShortcut()
+            setShortcut: { [unowned self] shortcut, slot in
+                self.applyShortcut(shortcut, for: slot)
             },
-            changeSearchShortcut: { [unowned self] in
-                self.changeSearchShortcut()
-            },
-            changeClearShortcut: { [unowned self] in
-                self.changeClearShortcut()
+            setShortcutRecordingActive: { [unowned self] active in
+                self.setShortcutRecordingActive(active)
             },
             checkForUpdates: {
                 NSWorkspace.shared.open(Self.updatesURL)

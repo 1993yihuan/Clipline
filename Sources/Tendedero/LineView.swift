@@ -16,9 +16,12 @@ enum Layout {
         }
     }
 
+    private static let sizeCache = CachedDefault<Size> {
+        Size(rawValue: UserDefaults.standard.string(forKey: "lineSize") ?? "") ?? .medium
+    }
     static var size: Size {
-        get { Size(rawValue: UserDefaults.standard.string(forKey: "lineSize") ?? "") ?? .medium }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: "lineSize") }
+        get { sizeCache.value }
+        set { sizeCache.set(newValue) { UserDefaults.standard.set(newValue.rawValue, forKey: "lineSize") } }
     }
 
     static var photoMaxHeight: CGFloat { (104 * size.scale).rounded() }
@@ -76,6 +79,13 @@ enum Layout {
 struct LineView: View {
     @ObservedObject var line: Line
 
+    private struct WindowEntry: Identifiable {
+        let index: Int
+        let item: Pegged
+        let x: CGFloat
+        var id: UUID { item.id }
+    }
+
     /// While searching, only what matches hangs, from the left as on any
     /// line: no knot, no pinned end, no scroll.
     private var shown: [Pegged] { line.shown }
@@ -85,6 +95,15 @@ struct LineView: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
+            let currentShown = shown
+            let currentPinned = pinned
+            let currentScroll = scroll
+            let currentKnotX = line.isSearching ? nil : knotX(width: width)
+            let bounds = scrollBounds(width: width, shownCount: currentShown.count,
+                                      pinned: currentPinned, knotX: currentKnotX)
+            let firstLoose = firstLooseX(width: width, pinned: currentPinned)
+            let entries = windowEntries(shown: currentShown, width: width,
+                                        pinned: currentPinned, scroll: currentScroll)
             ZStack(alignment: .topLeading) {
                 Rope(width: width)
 
@@ -94,49 +113,63 @@ struct LineView: View {
                         .transition(.opacity)
                 }
 
-                if !line.isSearching, let x = knotX(width: width) {
+                if let x = currentKnotX {
                     Knot()
                         .position(x: x, y: Layout.ropeY(x: x, width: width) + 0.5)
                         .transition(.opacity)
                 }
 
-                ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
-                    let x = Layout.x(index: index, count: shown.count, width: width,
-                                     visible: line.visibleCount, scroll: scroll, pinned: pinned)
+                ForEach(entries) { entry in
+                    let index = entry.index
+                    let item = entry.item
+                    let x = entry.x
                     // On a line that scrolls, a photo reaching the edge of the
                     // screen, or the knot it slips behind, dims and stops taking
                     // clicks as soon as it starts to.
-                    let bounds = index >= pinned ? scrollBounds(width: width) : nil
+                    let itemBounds = index >= currentPinned ? bounds : nil
                     let cardLeft = x - Layout.cardWidth / 2, cardRight = x + Layout.cardWidth / 2
-                    let out = bounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true
+                    let out = itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true
                     // On the left it fades gradually: whole in the first place,
                     // gone once halfway behind the limit.
-                    let fadeIn = bounds.map { bounds -> CGFloat in
-                        let gone = bounds.lowerBound - Layout.cardWidth / 2
-                        let rest = firstLooseX(width: width) - Layout.cardWidth / 2
+                    let fadeIn = itemBounds.map { itemBounds -> CGFloat in
+                        let gone = itemBounds.lowerBound - Layout.cardWidth / 2
+                        let rest = firstLoose - Layout.cardWidth / 2
                         return min(1, max(0, (cardLeft - gone) / max(1, rest - gone)))
                     } ?? 1
                     let ropeY = Layout.ropeY(x: x, width: width)
-                    PeggedView(item: item, line: line)
+                    PeggedView(
+                        item: item,
+                        copied: line.copiedIDs.contains(item.id),
+                        selected: line.selectedIDs.contains(item.id),
+                        dragging: line.draggingID == item.id,
+                        highlighted: line.keyboardID == item.id && !item.held,
+                        pressed: line.pressedID == item.id,
+                        commandNumber: line.showsNumbers ? line.number(of: item.id) : nil,
+                        gust: line.gust,
+                        initiallyArrived: line.hasArrived(item.id),
+                        onArrived: { line.markArrived(item.id) },
+                        line: line
+                    )
+                        .equatable()
                         .frame(width: Layout.cardWidth, height: Layout.panelHeight - ropeY, alignment: .top)
                         // Photos scrolled towards an edge fade out before they reach it.
                         .opacity(min(1, max(0, min(x, width - x) / 90)) * fadeIn
-                                 * (bounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1))
+                                 * (itemBounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1))
                         .animation(.easeOut(duration: 0.2), value: out)
                         .allowsHitTesting(!out)
                         .transformPreference(HitRectsKey.self) { rects in
                             if out { rects[item.id] = nil }
                         }
-                        .zIndex(index < pinned ? 1 : 0)
+                        .zIndex(index < currentPinned ? 1 : 0)
                         // Left out of a search, a photo rises out of sight
                         // instead of falling: it is still on the line.
                         .transition(.opacity.combined(with: .offset(y: -40)))
                         .position(x: x, y: ropeY - Layout.pinAbove + (Layout.panelHeight - ropeY) / 2)
                 }
             }
-            .animation(.spring(response: 0.55, dampingFraction: 0.78), value: shown.map(\.id))
+            .animation(.spring(response: 0.55, dampingFraction: 0.78), value: line.shownVersion)
             .animation(.easeInOut(duration: 0.3), value: line.items.isEmpty)
-            .animation(.spring(response: 0.55, dampingFraction: 0.78), value: line.items.map(\.kept))
+            .animation(.spring(response: 0.55, dampingFraction: 0.78), value: line.keptVersion)
             // Tucked away, the whole line waits above the top edge and slides
             // out from under the menu bar, the way an auto-hiding Dock does.
             .offset(y: line.revealed ? 0 : -(Layout.panelHeight + 12))
@@ -148,9 +181,36 @@ struct LineView: View {
         }
     }
 
+    /// Viewport windowing: keep anchored pinned cards, cards within a 2-spacing
+    /// buffer on each side of the visible width, and any active flying/falling/dragged/highlighted card.
+    private func windowEntries(shown: [Pegged], width: CGFloat, pinned: Int, scroll: CGFloat) -> [WindowEntry] {
+        let count = shown.count
+        guard count > 0 else { return [] }
+        let visible = line.visibleCount
+        let anchorsPinned = Layout.anchorsPinned(pinned, visible: visible)
+        let minX = -Layout.spacing * 2
+        let maxX = width + Layout.spacing * 2
+        let draggingID = line.draggingID
+        let keyboardID = line.keyboardID
+
+        var result: [WindowEntry] = []
+        result.reserveCapacity(width <= 0 ? count : min(count, visible + pinned + 6))
+        for (index, item) in shown.enumerated() {
+            let x = Layout.x(index: index, count: count, width: width,
+                             visible: visible, scroll: scroll, pinned: pinned)
+            if width <= 0
+                || (anchorsPinned && index < pinned)
+                || (x >= minX && x <= maxX)
+                || item.falling || item.flying || item.id == draggingID || item.id == keyboardID {
+                result.append(WindowEntry(index: index, item: item, x: x))
+            }
+        }
+        return result
+    }
+
     /// Where the first photo past the pinned ones hangs at rest on a
     /// scrolling line: the first place, or the one just past the knot.
-    private func firstLooseX(width: CGFloat) -> CGFloat {
+    private func firstLooseX(width: CGFloat, pinned: Int) -> CGFloat {
         let newest = width / 2 + CGFloat(line.visibleCount - 1) * Layout.spacing / 2
         let first = newest - CGFloat(line.visibleCount - 1) * Layout.spacing
         let lead = Layout.anchorsPinned(pinned, visible: line.visibleCount) ? pinned : 0
@@ -160,11 +220,11 @@ struct LineView: View {
     /// Where a photo on a scrolling line stops being whole in view: the
     /// knot when pinned photos stay put, or else the left edge of the screen,
     /// and the right edge. Nil on a line that does not scroll.
-    private func scrollBounds(width: CGFloat) -> ClosedRange<CGFloat>? {
-        guard Line.keepOnLine != nil, shown.count > line.visibleCount else { return nil }
-        let pinnedStay = Layout.pinnedEdge(count: shown.count, width: width,
+    private func scrollBounds(width: CGFloat, shownCount: Int, pinned: Int, knotX: CGFloat?) -> ClosedRange<CGFloat>? {
+        guard Line.keepOnLine != nil, shownCount > line.visibleCount else { return nil }
+        let pinnedStay = Layout.pinnedEdge(count: shownCount, width: width,
                                            visible: line.visibleCount, pinned: pinned) != nil
-        let start = pinnedStay ? knotX(width: width) ?? 0 : 0
+        let start = pinnedStay ? (knotX ?? 0) : 0
         // Reattaching to a Space window briefly gives the view zero width.
         // Collapse the visible range while the knot is past the right edge.
         return min(start, width)...width

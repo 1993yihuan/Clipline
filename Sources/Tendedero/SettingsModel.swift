@@ -142,9 +142,26 @@ struct TendederoSettingsSnapshot: Equatable {
     var keepMinutes: Int?
     var trashesOverflow: Bool
 
-    var showShortcutDisplay: String?
-    var searchShortcutDisplay: String?
-    var clearShortcutDisplay: String?
+    var showShortcut: Shortcut?
+    var searchShortcut: Shortcut?
+    var clearShortcut: Shortcut?
+
+    var showShortcutDisplay: String? { showShortcut?.display }
+    var searchShortcutDisplay: String? { searchShortcut?.display }
+    var clearShortcutDisplay: String? { clearShortcut?.display }
+
+    func shortcut(for slot: ShortcutSlot) -> Shortcut? {
+        switch slot {
+        case .show: return showShortcut
+        case .search: return searchShortcut
+        case .clear: return clearShortcut
+        }
+    }
+}
+
+struct ShortcutSlotError: Equatable {
+    var slot: ShortcutSlot
+    var message: String
 }
 
 @MainActor
@@ -186,9 +203,8 @@ struct TendederoSettingsActions {
     var setKeepMinutes: (Int?) -> Void
     var setTrashesOverflow: (Bool) -> Void
 
-    var changeShowShortcut: () -> Void
-    var changeSearchShortcut: () -> Void
-    var changeClearShortcut: () -> Void
+    var setShortcut: (Shortcut?, ShortcutSlot) -> ShortcutUpdateResult
+    var setShortcutRecordingActive: (Bool) -> Void
 
     var checkForUpdates: () -> Void
     var revealAppInFinder: () -> Void
@@ -208,6 +224,8 @@ final class TendederoSettingsStore: ObservableObject {
     @Published private(set) var snapshot: TendederoSettingsSnapshot
     @Published var lastCustomKeepCount: Int
     @Published var lastCustomKeepMinutes: Int
+    @Published private(set) var recordingSlot: ShortcutSlot?
+    @Published private(set) var shortcutError: ShortcutSlotError?
 
     private let actions: TendederoSettingsActions
 
@@ -431,18 +449,58 @@ final class TendederoSettingsStore: ObservableObject {
 
     // MARK: - Shortcuts
 
-    func changeShowShortcut() {
-        actions.changeShowShortcut()
-        syncFromApp()
+    func beginRecording(for slot: ShortcutSlot) {
+        shortcutError = nil
+        guard recordingSlot != slot else { return }
+        let wasRecording = (recordingSlot != nil)
+        recordingSlot = slot
+        if !wasRecording {
+            actions.setShortcutRecordingActive(true)
+        }
     }
 
-    func changeSearchShortcut() {
-        actions.changeSearchShortcut()
-        syncFromApp()
+    func cancelRecording() {
+        guard recordingSlot != nil else { return }
+        recordingSlot = nil
+        actions.setShortcutRecordingActive(false)
     }
 
-    func changeClearShortcut() {
-        actions.changeClearShortcut()
+    func selectDoubleTap(_ tap: TapModifier, for slot: ShortcutSlot) {
+        applyShortcutUpdate(.doubleTap(tap), for: slot)
+    }
+
+    func clearShortcut(for slot: ShortcutSlot) {
+        applyShortcutUpdate(nil, for: slot)
+    }
+
+    func applyRecordedCombination(_ combination: HotKeyCombination, for slot: ShortcutSlot) {
+        applyShortcutUpdate(.combination(combination), for: slot)
+    }
+
+    func reportInvalidRecordingKey(for slot: ShortcutSlot) {
+        shortcutError = ShortcutSlotError(
+            slot: slot,
+            message: L("Include Command, Control, or Option with another key.")
+        )
+    }
+
+    func clearShortcutError() {
+        shortcutError = nil
+    }
+
+    private func applyShortcutUpdate(_ shortcut: Shortcut?, for slot: ShortcutSlot) {
+        let wasRecording = (recordingSlot != nil)
+        let result = actions.setShortcut(shortcut, slot)
+        if wasRecording {
+            recordingSlot = nil
+            actions.setShortcutRecordingActive(false)
+        }
+        switch result {
+        case .applied:
+            shortcutError = nil
+        case .rejected(let message):
+            shortcutError = ShortcutSlotError(slot: slot, message: message)
+        }
         syncFromApp()
     }
 

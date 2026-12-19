@@ -30,10 +30,8 @@
 "New images saved to this folder will hang on the line." = "このフォルダに保存された新しい画像がロープに吊るされます。";
 "Shortcut" = "ショートカット";
 "Change Shortcut…" = "ショートカットを変更…";
-"Change Shortcut" = "ショートカットを変更";
 "None" = "なし";
 "Space" = "スペース";
-"Press the new shortcut" = "新しいショートカットを押してください";
 "Escape cancels. Delete removes the shortcut." = "escでキャンセル、deleteでショートカットを削除します。";
 "Size" = "サイズ";
 "Small" = "小";

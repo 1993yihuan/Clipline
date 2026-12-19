@@ -30,10 +30,8 @@
 "New images saved to this folder will hang on the line." = "As novas imagens salvas nesta pasta irão para o varal.";
 "Shortcut" = "Atalho";
 "Change Shortcut…" = "Alterar Atalho…";
-"Change Shortcut" = "Alterar Atalho";
 "None" = "Nenhum";
 "Space" = "Espaço";
-"Press the new shortcut" = "Pressione o novo atalho";
 "Escape cancels. Delete removes the shortcut." = "Esc cancela. Delete remove o atalho.";
 "Size" = "Tamanho";
 "Small" = "Pequeno";

@@ -16,62 +16,136 @@ struct GrabArea: NSViewRepresentable {
     let item: Pegged
     let line: Line
 
+    final class Coordinator {
+        var item: Pegged
+        var line: Line
+        init(item: Pegged, line: Line) {
+            self.item = item
+            self.line = line
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(item: item, line: line)
+    }
+
     func makeNSView(context: Context) -> GrabView {
         let view = GrabView()
-        configure(view)
+        wire(view, coordinator: context.coordinator)
+        sync(view, coordinator: context.coordinator)
         return view
     }
 
     func updateNSView(_ view: GrabView, context: Context) {
-        configure(view)
+        context.coordinator.item = item
+        context.coordinator.line = line
+        sync(view, coordinator: context.coordinator)
     }
 
-    private func configure(_ view: GrabView) {
-        let id = item.id
-        let line = line
-        let isRecording = item.isRecording
-        view.url = item.url
-        view.dragImage = item.thumb
-        view.isHeld = item.held
-        view.toolTip = L("Shift-click to select photos")
-        view.onSelect = { line.toggleSelection(id) }
+    private func sync(_ view: GrabView, coordinator: Coordinator) {
+        let item = coordinator.item
+        let targetURL = item.isSecret ? nil : item.url
+        if view.url != targetURL { view.url = targetURL }
+        if view.dragImage !== item.thumb { view.dragImage = item.thumb }
+        if view.isHeld != item.held { view.isHeld = item.held }
+        let tip: String? = item.isSecret ? nil : L("Shift-click to select photos")
+        if view.toolTip != tip { view.toolTip = tip }
+    }
+
+    private func wire(_ view: GrabView, coordinator: Coordinator) {
+        view.onSelect = { [weak coordinator] in
+            guard let coordinator, !coordinator.item.isSecret else { return }
+            coordinator.line.toggleSelection(coordinator.item.id)
+        }
         // Pressing a selected photo keeps the selection, so it can be
         // dragged as a group; a plain click on it clears it when released.
-        view.onPlainPress = { if !line.selectedIDs.contains(id) { line.clearSelection() } }
-        view.onPlainClick = { line.clearSelection() }
-        view.onHangBack = { line.onHangBack?(id) }
-        view.onClick = { line.copy(id) }
-        view.onDoubleClick = { line.open(id) }
-        view.onDragStart = { line.draggingID = id }
-        view.onDragEnd = {
-            line.draggingID = nil
+        view.onPlainPress = { [weak coordinator] in
+            guard let coordinator else { return }
+            if !coordinator.line.selectedIDs.contains(coordinator.item.id) {
+                coordinator.line.clearSelection()
+            }
+        }
+        view.onPlainClick = { [weak coordinator] in
+            coordinator?.line.clearSelection()
+        }
+        view.onHangBack = { [weak coordinator] in
+            guard let coordinator else { return }
+            coordinator.line.onHangBack?(coordinator.item.id)
+        }
+        view.onClick = { [weak coordinator] in
+            guard let coordinator else { return }
+            coordinator.line.copy(coordinator.item.id)
+        }
+        view.onDoubleClick = { [weak coordinator] in
+            guard let coordinator else { return }
+            if coordinator.item.isSecret {
+                coordinator.line.copy(coordinator.item.id)
+            } else {
+                coordinator.line.open(coordinator.item.id)
+            }
+        }
+        view.onDragStart = { [weak coordinator] in
+            guard let coordinator else { return }
+            coordinator.line.draggingID = coordinator.item.id
+        }
+        view.onDragEnd = { [weak coordinator] in
+            guard let coordinator else { return }
+            coordinator.line.draggingID = nil
             // Moved into a folder: it is saved where you wanted it.
-            line.prune()
+            coordinator.line.prune()
+        }
+        view.secret = { [weak coordinator] in
+            guard let coordinator, coordinator.item.isSecret else { return nil }
+            let id = coordinator.item.id
+            return coordinator.line.items.first { $0.id == id }?.secret
         }
         // A photo selected with others drags them all, and they go to the
         // Trash together.
-        let inGroup = { line.selectedIDs.contains(id) && line.selectedIDs.count > 1 }
-        view.dragGroup = { inGroup() ? line.selectedItems.map { ($0.url, $0.thumb) } : [] }
-        view.onTrash = {
-            if inGroup() { line.trash(line.selectedItems.map(\.id)) } else { line.trash(id) }
+        view.dragImageProvider = { [weak coordinator] in
+            guard let coordinator else { return nil }
+            return coordinator.line.resolvedThumb(for: coordinator.item)
         }
-        view.onDiscard = { line.pressCorner(id) }
-        view.onLongPress = { line.markup(id) }
-        view.onForceClick = { line.quickLook(id) }
-        view.onPressChange = { pressed in line.pressedID = pressed ? id : nil }
-        // A hidden password only copies or leaves: no file to drag, open,
-        // look at or keep.
-        if item.isSecret {
-            view.url = nil
-            view.secret = { line.items.first { $0.id == id }?.secret }
-            view.toolTip = nil
-            view.onSelect = {}
-            view.onDoubleClick = { line.copy(id) }
-            view.onLongPress = {}
-            view.onForceClick = {}
-            view.dragGroup = { [] }
-            view.onTrash = { line.discard(id) }
-            view.menuProvider = {
+        view.dragGroup = { [weak coordinator] in
+            guard let coordinator, !coordinator.item.isSecret else { return [] }
+            let line = coordinator.line
+            let id = coordinator.item.id
+            guard line.selectedIDs.contains(id) && line.selectedIDs.count > 1 else { return [] }
+            return line.selectedItems.map { ($0.url, line.resolvedThumb(for: $0)) }
+        }
+        view.onTrash = { [weak coordinator] in
+            guard let coordinator else { return }
+            let line = coordinator.line
+            let id = coordinator.item.id
+            if coordinator.item.isSecret {
+                line.discard(id)
+            } else if line.selectedIDs.contains(id) && line.selectedIDs.count > 1 {
+                line.trash(line.selectedItems.map(\.id))
+            } else {
+                line.trash(id)
+            }
+        }
+        view.onDiscard = { [weak coordinator] in
+            guard let coordinator else { return }
+            coordinator.line.pressCorner(coordinator.item.id)
+        }
+        view.onLongPress = { [weak coordinator] in
+            guard let coordinator, !coordinator.item.isSecret else { return }
+            coordinator.line.markup(coordinator.item.id)
+        }
+        view.onForceClick = { [weak coordinator] in
+            guard let coordinator, !coordinator.item.isSecret else { return }
+            coordinator.line.quickLook(coordinator.item.id)
+        }
+        view.onPressChange = { [weak coordinator] pressed in
+            guard let coordinator else { return }
+            coordinator.line.pressedID = pressed ? coordinator.item.id : nil
+        }
+        view.menuProvider = { [weak view, weak coordinator] in
+            guard let coordinator else { return NSMenu() }
+            let item = coordinator.item
+            let line = coordinator.line
+            let id = item.id
+            if item.isSecret {
                 line.clearSelection()
                 let menu = NSMenu()
                 menu.autoenablesItems = false
@@ -83,11 +157,8 @@ struct GrabArea: NSViewRepresentable {
                 menu.addItem(all)
                 return menu
             }
-            return
-        }
-        view.menuProvider = { [weak view] in
             if line.selectedIDs.contains(id) {
-                return selectionMenu(line.selectedItems, from: view)
+                return Self.selectionMenu(line.selectedItems, line: line, from: view)
             }
             line.clearSelection()
             let menu = NSMenu()
@@ -96,15 +167,15 @@ struct GrabArea: NSViewRepresentable {
             menu.addItem(ClosureMenuItem(L("Copy")) { line.copy(id) })
             menu.addItem(ClosureMenuItem(L("Copy Path")) { line.copyPath([id]) })
             menu.addItem(ClosureMenuItem(L("Open")) { line.openFile(id) })
-            if let url = view?.url { menu.addItem(openWithItem(url, id: id)) }
-            if isText(item.url), Note.cached(item.url)?.link != nil {
+            if let url = view?.url { menu.addItem(Self.openWithItem(url, id: id, line: line)) }
+            if item.isText, Note.cached(item.url)?.link != nil {
                 menu.addItem(ClosureMenuItem(L("Open Link")) { line.openLink(id) })
             }
             menu.addItem(ClosureMenuItem(L("Quick Look")) { line.quickLook(id) })
-            if !isRecording {
+            if !item.isRecording {
                 menu.addItem(ClosureMenuItem(L("Hold")) { line.onHold?(id) })
             }
-            if !isRecording && !isText(item.url) {
+            if !item.isRecording && !item.isText {
                 menu.addItem(ClosureMenuItem(L("Markup")) { line.markup(id) })
             }
             menu.addItem(ClosureMenuItem(L("Show in Finder")) { line.reveal(id) })
@@ -121,20 +192,20 @@ struct GrabArea: NSViewRepresentable {
                 menu.addItem(share)
                 menu.addItem(.separator())
             }
-            let item = line.items.first(where: { $0.id == id })
-            let kept = item?.kept == true
+            let currentItem = line.items.first(where: { $0.id == id })
+            let kept = currentItem?.kept == true
             if !kept {
                 menu.addItem(ClosureMenuItem(L("Pin")) { line.pin(id) })
-            } else if item?.byHand == false {
+            } else if currentItem?.byHand == false {
                 menu.addItem(ClosureMenuItem(L("Unpin")) { line.unpin(id) })
             }
             let inInbox = line.trashesWhenTakenDown(id)
-            menu.addItem(saveToDesktopItem([id]))
+            menu.addItem(Self.saveToDesktopItem([id], line: line))
             menu.addItem(.separator())
             if kept {
                 // A pinned photo never goes to the Trash from here. One hung
                 // by hand comes down; one pinned from the line is unpinned above.
-                if item?.byHand == true {
+                if currentItem?.byHand == true {
                     menu.addItem(ClosureMenuItem(L("Take down")) { line.discard(id) })
                 }
             } else if inInbox {
@@ -160,7 +231,7 @@ struct GrabArea: NSViewRepresentable {
 
     /// A menu captures the selection when it opens. New photos arriving
     /// while it is open cannot become part of an action by accident.
-    private func selectionMenu(_ photos: [Pegged], from view: GrabView?) -> NSMenu {
+    private static func selectionMenu(_ photos: [Pegged], line: Line, from view: GrabView?) -> NSMenu {
         let ids = photos.map(\.id)
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -188,7 +259,7 @@ struct GrabArea: NSViewRepresentable {
         if photos.contains(where: { $0.kept && !$0.byHand }) {
             menu.addItem(ClosureMenuItem(L("Unpin")) { line.unpin(ids) })
         }
-        menu.addItem(saveToDesktopItem(ids))
+        menu.addItem(saveToDesktopItem(ids, line: line))
         menu.addItem(.separator())
         let inInbox = photos.allSatisfy { !$0.kept && line.trashesWhenTakenDown($0.id) }
         let discard = ClosureMenuItem(inInbox ? L("Discard") : L("Take down")) { line.discard(ids) }
@@ -200,7 +271,7 @@ struct GrabArea: NSViewRepresentable {
     /// Open With, as Finder has it: the default app first, then every other
     /// app that opens the file, by name, and Other… for any app at all.
     /// Double click keeps opening in the default one.
-    private func openWithItem(_ url: URL, id: UUID) -> NSMenuItem {
+    private static func openWithItem(_ url: URL, id: UUID, line: Line) -> NSMenuItem {
         let item = NSMenuItem(title: L("Open With"), action: nil, keyEquivalent: "")
         let menu = NSMenu()
         let workspace = NSWorkspace.shared
@@ -246,7 +317,7 @@ struct GrabArea: NSViewRepresentable {
 
     /// Keep the action discoverable for a single photo too, and explain
     /// why other source folders are not handled by this action.
-    private func saveToDesktopItem(_ ids: [UUID]) -> NSMenuItem {
+    private static func saveToDesktopItem(_ ids: [UUID], line: Line) -> NSMenuItem {
         // Preserve the single-photo action, including a photo held in hand.
         let single = ids.count == 1 ? ids.first : nil
         let enabled = single.map { line.canSaveToDesktop($0) } ?? line.canSaveToDesktop(ids)
@@ -269,6 +340,7 @@ final class GrabView: NSView, NSDraggingSource {
     var secret: (() -> String?)?
     private var draggingSecret = false
     var dragImage: NSImage?
+    var dragImageProvider: (() -> NSImage?)?
     /// Every photo that drags along with this one, when it is selected with
     /// others. Empty for a drag of its own.
     var dragGroup: () -> [(URL, NSImage)] = { [] }
@@ -397,7 +469,8 @@ final class GrabView: NSView, NSDraggingSource {
             }
         } else {
             let item = NSDraggingItem(pasteboardWriter: Self.dragWriter(for: url))
-            item.setDraggingFrame(imageFrame(), contents: dragImage)
+            let img = dragImageProvider?() ?? dragImage
+            item.setDraggingFrame(imageFrame(for: img), contents: img)
             items = [item]
         }
         let session = beginDraggingSession(with: items, event: event, source: self)
@@ -519,8 +592,8 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     /// The drag preview keeps the photo's aspect ratio inside the card.
-    private func imageFrame() -> NSRect {
-        guard let size = dragImage?.size, size.width > 0, size.height > 0 else { return bounds }
+    private func imageFrame(for image: NSImage? = nil) -> NSRect {
+        guard let size = (image ?? dragImage)?.size, size.width > 0, size.height > 0 else { return bounds }
         let scale = min(bounds.width / size.width, bounds.height / size.height)
         let w = size.width * scale, h = size.height * scale
         return NSRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)

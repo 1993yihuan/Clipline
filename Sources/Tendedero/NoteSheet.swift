@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -8,9 +9,12 @@ enum NoteFolder {
     /// Fixed, so it stays put even if screenshots ever go somewhere else.
     static let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Tendedero/Notes", isDirectory: true)
+    private static let standardizedPath = url.standardizedFileURL.path
 
     static func contains(_ url: URL) -> Bool {
-        url.deletingLastPathComponent().standardizedFileURL.path == Self.url.standardizedFileURL.path
+        let parent = url.deletingLastPathComponent()
+        if parent.path == standardizedPath { return true }
+        return parent.standardizedFileURL.path == standardizedPath
     }
 
     /// Whether a file from elsewhere, such as Finder, can hang as a note.
@@ -51,7 +55,7 @@ enum NoteFolder {
 
 /// What a copied text shows on the line: its first line as a title, the
 /// rest as the body, or the whole of it as code, and when it was copied.
-struct Note {
+struct Note: Equatable {
     var title: String
     var body: String
     var code: Bool
@@ -62,6 +66,22 @@ struct Note {
     var link: URL? = nil
     /// Written in Markdown: shown formatted, copied back as written.
     var markdown = false
+    /// Pre-folded search string so incremental keystroke filtering does not re-fold.
+    let foldedSearchText: String
+
+    init(title: String, body: String, code: Bool, date: Date,
+         modified: Date? = nil, link: URL? = nil, markdown: Bool = false) {
+        self.title = title
+        self.body = body
+        self.code = code
+        self.date = date
+        self.modified = modified
+        self.link = link
+        self.markdown = markdown
+        var parts = [title, body]
+        if let link { parts += [link.host ?? "", link.path] }
+        self.foldedSearchText = SearchIndex.fold(parts.joined(separator: "\n"))
+    }
 
     /// Read once per thumbnail and kept, so drawing the line never touches
     /// the disk.
@@ -143,13 +163,32 @@ struct Note {
     /// About two lines of a card in bold.
     private static let titleLimit = 60
 
+    private static let linkDetectorLock = OSAllocatedUnfairLock<NSDataDetector?>(
+        initialState: try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    )
+
+    static func detectLinkMatches(in text: String) -> [(range: NSRange, url: URL?)] {
+        let range = NSRange(location: 0, length: (text as NSString).length)
+        return linkDetectorLock.withLock { detector in
+            (detector?.matches(in: text, range: range) ?? []).map { ($0.range, $0.url) }
+        }
+    }
+
     /// The whole copy is one web address, and nothing else.
     static func webAddress(_ text: String) -> URL? {
-        guard !text.contains(where: \.isWhitespace),
-              let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue),
-              let match = detector.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)),
-              match.range.length == (text as NSString).length,
-              let url = match.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        guard !text.isEmpty,
+              !text.contains(where: \.isWhitespace),
+              text.contains(".") || text.contains("://") else { return nil }
+        let length = (text as NSString).length
+        let match: (Int, URL?)? = linkDetectorLock.withLock { detector in
+            guard let first = detector?.firstMatch(in: text, range: NSRange(location: 0, length: length)) else {
+                return nil
+            }
+            return (first.range.length, first.url)
+        }
+        guard let match,
+              match.0 == length,
+              let url = match.1, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
         return url
     }
 
@@ -173,25 +212,41 @@ struct Note {
         return codeLike.count * 2 >= lines.count || symbols * 12 >= text.count
     }
 
+    private static let dateFormatterLock = OSAllocatedUnfairLock<(localeID: String, formatter: DateFormatter)?>(initialState: nil)
+
     /// "Today, 16:02", in the language the menus speak.
     var dateText: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
-        f.dateStyle = .short
-        f.timeStyle = .short
-        f.doesRelativeDateFormatting = true
-        return f.string(from: date)
+        let localeID = Bundle.main.preferredLocalizations.first ?? "en"
+        return Self.dateFormatterLock.withLock { cached in
+            let formatter: DateFormatter
+            if let cached, cached.localeID == localeID {
+                formatter = cached.formatter
+            } else {
+                let f = DateFormatter()
+                f.locale = Locale(identifier: localeID)
+                f.dateStyle = .short
+                f.timeStyle = .short
+                f.doesRelativeDateFormatting = true
+                cached = (localeID, f)
+                formatter = f
+            }
+            return formatter.string(from: date)
+        }
     }
 }
 
 /// A sheet from Notes: the yellow band, the perforation it was torn along,
 /// the title in bold and the date in grey. It sits inside the same glass
 /// frame as a photo, and follows the system's light or dark appearance.
-struct NoteSheet: View {
+struct NoteSheet: View, Equatable {
     let note: Note
     let width: CGFloat
     /// The height the line gives it; none to take what the text needs.
     var height: CGFloat? = nil
+
+    static func == (lhs: NoteSheet, rhs: NoteSheet) -> Bool {
+        lhs.note == rhs.note && lhs.width == rhs.width && lhs.height == rhs.height
+    }
 
     @Environment(\.colorScheme) private var scheme
 
@@ -281,18 +336,26 @@ struct NoteSheet: View {
         .background(dark ? Color(white: 0.118) : Color.white)
     }
 
+    private struct LinkedKey: Hashable {
+        let text: String
+        let dark: Bool
+    }
+    @MainActor private static var linkedCache: [LinkedKey: AttributedString] = [:]
+
     /// Links in the yellow Notes uses for them.
     private func linked(_ text: String) -> AttributedString {
+        let key = LinkedKey(text: text, dark: dark)
+        if let cached = Self.linkedCache[key] { return cached }
         var result = AttributedString(text)
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return result }
-        let ns = text as NSString
-        for match in detector.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+        for match in Note.detectLinkMatches(in: text) {
             guard let range = Range(match.range, in: text),
                   let lower = AttributedString.Index(range.lowerBound, within: result),
                   let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
             result[lower..<upper].foregroundColor = dark ? Color(red: 0.9, green: 0.706, blue: 0.133) : Color(red: 0.788, green: 0.604, blue: 0)
             result[lower..<upper].underlineStyle = .single
         }
+        if Self.linkedCache.count >= 256 { Self.linkedCache.removeAll(keepingCapacity: true) }
+        Self.linkedCache[key] = result
         return result
     }
 
@@ -306,6 +369,35 @@ struct NoteSheet: View {
     }
 }
 
+/// Reusable offscreen hosting view used purely for measuring natural NoteSheet height
+/// without allocating/rasterizing a bitmap via ImageRenderer.
+@MainActor
+private let noteMeasuringHost: NSHostingView<AnyView> = {
+    let host = NSHostingView(rootView: AnyView(EmptyView()))
+    host.sizingOptions = []
+    return host
+}()
+
+/// Computes the exact Note card pixel dimensions without bitmap rasterization,
+/// hitting ThumbnailCache when available.
+@MainActor func noteCardSize(_ url: URL, maxPixels: Int) -> CGSize? {
+    let width: CGFloat = Layout.cardWidth - 14
+    let cap: CGFloat = Layout.photoMaxHeight
+    let scale = max(1, CGFloat(maxPixels) / width)
+    if let cached = ThumbnailCache.cachedSize(for: url, maxPixels: maxPixels) {
+        _ = Note.cached(url)
+        return cached
+    }
+    guard let note = Note.cached(url) else { return nil }
+    noteMeasuringHost.rootView = AnyView(NoteSheet(note: note, width: width).environment(\.colorScheme, .light))
+    noteMeasuringHost.frame = NSRect(x: 0, y: 0, width: width, height: 1000)
+    let measured = noteMeasuringHost.fittingSize.height
+    let height = min(cap, max(width * 0.42, measured > 0 ? measured : cap))
+    let size = CGSize(width: (width * scale).rounded(), height: (height * scale).rounded())
+    ThumbnailCache.saveSize(size, for: url, maxPixels: maxPixels)
+    return size
+}
+
 /// The note as a picture, measured in pixels like a photo's thumbnail. For
 /// the line and the flight it has the card's shape; held in front of you it
 /// is a bigger sheet with the whole text.
@@ -315,9 +407,10 @@ struct NoteSheet: View {
     let cap: CGFloat = full ? 700 : Layout.photoMaxHeight
     let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     let scheme: ColorScheme = dark ? .dark : .light
-    let natural = ImageRenderer(content: NoteSheet(note: note, width: width).environment(\.colorScheme, scheme))
-    natural.proposedSize = ProposedViewSize(width: width, height: nil)
-    let height = min(cap, max(width * 0.42, natural.nsImage?.size.height ?? cap))
+    noteMeasuringHost.rootView = AnyView(NoteSheet(note: note, width: width).environment(\.colorScheme, scheme))
+    noteMeasuringHost.frame = NSRect(x: 0, y: 0, width: width, height: 1000)
+    let measured = noteMeasuringHost.fittingSize.height
+    let height = min(cap, max(width * 0.42, measured > 0 ? measured : cap))
     let renderer = ImageRenderer(content: NoteSheet(note: note, width: width, height: height).environment(\.colorScheme, scheme))
     renderer.scale = full ? 2 : max(1, CGFloat(maxPixels) / width)
     guard let cg = renderer.cgImage else { return nil }
@@ -510,12 +603,9 @@ private struct NoteText: NSViewRepresentable {
             .font: NSFont.systemFont(ofSize: (note.title.isEmpty ? 9.5 : 8.5) * u),
             .foregroundColor: dark ? NSColor(white: 1, alpha: 0.75) : NSColor(white: 0.24, alpha: 1),
             .paragraphStyle: style]))
-        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
-            let body = note.body as NSString
-            for match in detector.matches(in: note.body, range: NSRange(location: 0, length: body.length)) {
-                guard let url = match.url else { continue }
-                result.addAttribute(.link, value: url, range: NSRange(location: start + match.range.location, length: match.range.length))
-            }
+        for match in Note.detectLinkMatches(in: note.body) {
+            guard let url = match.url else { continue }
+            result.addAttribute(.link, value: url, range: NSRange(location: start + match.range.location, length: match.range.length))
         }
         return result
     }

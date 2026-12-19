@@ -30,10 +30,8 @@
 "New images saved to this folder will hang on the line." = "Bu klasöre kaydedilen yeni görseller ipe asılır.";
 "Shortcut" = "Kısayol";
 "Change Shortcut…" = "Kısayolu değiştir…";
-"Change Shortcut" = "Kısayolu değiştir";
 "None" = "Yok";
 "Space" = "Boşluk";
-"Press the new shortcut" = "Yeni kısayolu basın";
 "Escape cancels. Delete removes the shortcut." = "Escape iptal eder. Sil kısayolu kaldırır.";
 "Size" = "Boyut";
 "Small" = "Küçük";

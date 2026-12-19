@@ -30,10 +30,8 @@
 "New images saved to this folder will hang on the line." = "Οι νέες εικόνες που αποθηκεύονται σε αυτόν τον φάκελο θα κρεμιούνται στο σχοινί.";
 "Shortcut" = "Συντόμευση";
 "Change Shortcut…" = "Αλλαγή συντόμευσης…";
-"Change Shortcut" = "Αλλαγή συντόμευσης";
 "None" = "Καμία";
 "Space" = "Διάστημα";
-"Press the new shortcut" = "Πατήστε τη νέα συντόμευση";
 "Escape cancels. Delete removes the shortcut." = "Το Escape ακυρώνει. Το Delete αφαιρεί τη συντόμευση.";
 "Size" = "Μέγεθος";
 "Small" = "Μικρό";

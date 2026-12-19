@@ -30,33 +30,37 @@ final class ClipboardWatcher {
     private static let textKey = "clipboardTextEnabled"
     private static let linksKey = "clipboardLinksEnabled"
 
+    private static let imagesEnabledCache = CachedDefault { UserDefaults.standard.bool(forKey: enabledKey) }
     /// Hang copied images.
     static var imagesEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: enabledKey) }
-        set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
+        get { imagesEnabledCache.value }
+        set { imagesEnabledCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: enabledKey) } }
     }
 
+    private static let textEnabledCache = CachedDefault { UserDefaults.standard.bool(forKey: textKey) }
     /// Hang copied text. Off until chosen: nothing you copy is kept on disk
     /// unless you asked for it.
     static var textEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: textKey) }
-        set { UserDefaults.standard.set(newValue, forKey: textKey) }
+        get { textEnabledCache.value }
+        set { textEnabledCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: textKey) } }
     }
 
+    private static let linksEnabledCache = CachedDefault { UserDefaults.standard.bool(forKey: linksKey) }
     /// Hang copied links: a copy that is one web address and nothing else.
     /// Off until chosen, apart from text.
     static var linksEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: linksKey) }
-        set { UserDefaults.standard.set(newValue, forKey: linksKey) }
+        get { linksEnabledCache.value }
+        set { linksEnabledCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: linksKey) } }
     }
 
     /// Passwords: how long a password copied from a password manager hangs
     /// hidden on the line, in seconds, or 0 for not at all, the default. It
     /// is kept in memory only, never on disk.
     static let passwordChoices = [30, 90, 300]
+    private static let passwordSecondsCache = CachedDefault { UserDefaults.standard.integer(forKey: "passwordSeconds") }
     static var passwordSeconds: Int {
-        get { UserDefaults.standard.integer(forKey: "passwordSeconds") }
-        set { UserDefaults.standard.set(newValue, forKey: "passwordSeconds") }
+        get { passwordSecondsCache.value }
+        set { passwordSecondsCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: "passwordSeconds") } }
     }
 
     /// The clipboard is watched while any kind is on.
@@ -92,6 +96,7 @@ final class ClipboardWatcher {
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
+        timer.tolerance = 0.15
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -254,10 +259,14 @@ final class ClipboardWatcher {
         }
     }
 
-    private static func stamp() -> String {
+    private static let stampFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        return f.string(from: Date())
+        return f
+    }()
+
+    private static func stamp() -> String {
+        stampFormatter.string(from: Date())
     }
 }

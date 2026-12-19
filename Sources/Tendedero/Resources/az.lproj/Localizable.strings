@@ -32,10 +32,8 @@
 "New images saved to this folder will hang on the line." = "Bu qovluğa saxlanan yeni şəkillər ipdən asılacaq.";
 "Shortcut" = "Qısayol";
 "Change Shortcut…" = "Qısayolu dəyiş…";
-"Change Shortcut" = "Qısayolu dəyiş";
 "None" = "Yoxdur";
 "Space" = "Boşluq";
-"Press the new shortcut" = "Yeni qısayolu basın";
 "Escape cancels. Delete removes the shortcut." = "Escape ləğv edir. Sil qısayolu silir.";
 "Size" = "Ölçü";
 "Small" = "Kiçik";

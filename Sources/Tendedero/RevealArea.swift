@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import os
 
 /// A stretch of the menu bar, as fractions of its width so it means the same
 /// on every screen.
@@ -36,33 +37,65 @@ enum RevealArea: Equatable {
 
     // MARK: Kept across launches
 
+    private struct DefaultsCacheState {
+        var current: RevealArea?
+        var drawn: RevealArea??
+        var delay: TimeInterval?
+        var leavesOutNotch: Bool?
+    }
+
+    private static let defaultsCache = OSAllocatedUnfairLock(initialState: DefaultsCacheState())
+    private static let defaultsObserver: NSObjectProtocol = NotificationCenter.default.addObserver(
+        forName: UserDefaults.didChangeNotification,
+        object: UserDefaults.standard,
+        queue: nil
+    ) { _ in
+        defaultsCache.withLock { $0 = DefaultsCacheState() }
+    }
+
     static var current: RevealArea {
         get {
+            _ = defaultsObserver
+            if let cached = defaultsCache.withLock({ $0.current }) { return cached }
             let defaults = UserDefaults.standard
+            let value: RevealArea
             switch defaults.string(forKey: "revealArea") {
-            case "smallMiddle": return .smallMiddle
-            case "whole": return .whole
-            case "topLeft": return .topLeft
-            case "topRight": return .topRight
-            case "icon": return .icon
-            case "custom": return drawn ?? .middle
-            default: return .middle
+            case "smallMiddle": value = .smallMiddle
+            case "whole": value = .whole
+            case "topLeft": value = .topLeft
+            case "topRight": value = .topRight
+            case "icon": value = .icon
+            case "custom": value = drawn ?? .middle
+            default: value = .middle
             }
+            defaultsCache.withLock { $0.current = value }
+            return value
         }
         set {
+            _ = defaultsObserver
             let defaults = UserDefaults.standard
             defaults.set(newValue.key, forKey: "revealArea")
             if case let .custom(spans) = newValue {
                 defaults.set(spans.map { [Double($0.from), Double($0.to)] }, forKey: "revealAreaSpans")
+                defaultsCache.withLock {
+                    $0.current = newValue
+                    $0.drawn = .some(newValue)
+                }
+            } else {
+                defaultsCache.withLock { $0.current = newValue }
             }
         }
     }
 
     /// The drawn area stays on offer after picking another, so it is not lost.
     static var drawn: RevealArea? {
+        _ = defaultsObserver
+        if let cached = defaultsCache.withLock({ $0.drawn }) { return cached }
         let stored = UserDefaults.standard.array(forKey: "revealAreaSpans") as? [[Double]] ?? []
         let spans = merged(stored.compactMap { $0.count == 2 ? Span(from: $0[0], to: $0[1]) : nil })
-        return spans.isEmpty ? nil : .custom(spans)
+        let value: RevealArea? = spans.isEmpty ? nil : .custom(spans)
+        defaultsCache.withLock { $0.drawn = .some(value) }
+        return value
     }
 
     private var key: String {
@@ -83,16 +116,34 @@ enum RevealArea: Equatable {
 
     static var delay: TimeInterval {
         get {
+            _ = defaultsObserver
+            if let cached = defaultsCache.withLock({ $0.delay }) { return cached }
             let stored = UserDefaults.standard.double(forKey: "revealDelay")
-            return delays.contains(stored) ? stored : delays[0]
+            let value = delays.contains(stored) ? stored : delays[0]
+            defaultsCache.withLock { $0.delay = value }
+            return value
         }
-        set { UserDefaults.standard.set(newValue, forKey: "revealDelay") }
+        set {
+            _ = defaultsObserver
+            UserDefaults.standard.set(newValue, forKey: "revealDelay")
+            defaultsCache.withLock { $0.delay = newValue }
+        }
     }
 
     /// Whether the notch is left out of the area, whichever it is. On out of the box.
     static var leavesOutNotch: Bool {
-        get { !UserDefaults.standard.bool(forKey: "revealOverNotch") }
-        set { UserDefaults.standard.set(!newValue, forKey: "revealOverNotch") }
+        get {
+            _ = defaultsObserver
+            if let cached = defaultsCache.withLock({ $0.leavesOutNotch }) { return cached }
+            let value = !UserDefaults.standard.bool(forKey: "revealOverNotch")
+            defaultsCache.withLock { $0.leavesOutNotch = value }
+            return value
+        }
+        set {
+            _ = defaultsObserver
+            UserDefaults.standard.set(!newValue, forKey: "revealOverNotch")
+            defaultsCache.withLock { $0.leavesOutNotch = newValue }
+        }
     }
 
     /// How far the pointer may drift and still count as resting, in points.

@@ -30,10 +30,8 @@
 "New images saved to this folder will hang on the line." = "Ảnh mới lưu vào thư mục này sẽ được treo lên dây phơi.";
 "Shortcut" = "Phím tắt";
 "Change Shortcut…" = "Đổi phím tắt…";
-"Change Shortcut" = "Đổi phím tắt";
 "None" = "Không có";
 "Space" = "Space";
-"Press the new shortcut" = "Nhấn tổ hợp phím tắt mới";
 "Escape cancels. Delete removes the shortcut." = "Nhấn Escape để hủy. Nhấn Delete để xóa phím tắt.";
 "Size" = "Kích thước";
 "Small" = "Nhỏ";

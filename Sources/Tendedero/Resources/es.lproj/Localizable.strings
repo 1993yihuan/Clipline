@@ -30,10 +30,8 @@
 "New images saved to this folder will hang on the line." = "Las imágenes nuevas que se guarden en esta carpeta se colgarán en la cuerda.";
 "Shortcut" = "Atajo";
 "Change Shortcut…" = "Cambiar atajo…";
-"Change Shortcut" = "Cambiar atajo";
 "None" = "Ninguno";
 "Space" = "Espacio";
-"Press the new shortcut" = "Pulsa el nuevo atajo";
 "Escape cancels. Delete removes the shortcut." = "Escape cancela. Borrar quita el atajo.";
 "Size" = "Tamaño";
 "Small" = "Pequeño";

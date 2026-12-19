@@ -2,30 +2,71 @@ import SwiftUI
 
 /// One photo with its clothespin. All the charm lives here: it drops onto
 /// the line, swings, sways with the breeze and falls when you pull it off.
-struct PeggedView: View {
+struct PeggedView: View, Equatable {
     let item: Pegged
-    @ObservedObject var line: Line
+    let copied: Bool
+    let selected: Bool
+    let dragging: Bool
+    let highlighted: Bool
+    let pressed: Bool
+    let commandNumber: Int?
+    let gust: Int
+    let initiallyArrived: Bool
+    let onArrived: () -> Void
+    let line: Line
 
     @State private var swing: Double = 0
-    @State private var arrived = false
+    @State private var arrived: Bool
     @State private var hovering = false
 
-    private var copied: Bool { line.copiedIDs.contains(item.id) }
-    private var selected: Bool { line.selectedIDs.contains(item.id) }
-    private var dragging: Bool { line.draggingID == item.id }
-    /// Where the arrow keys rest: it lifts as under the pointer, with the
-    /// keyboard's focus ring around it.
-    private var highlighted: Bool { line.keyboardID == item.id && !item.held }
+    init(
+        item: Pegged,
+        copied: Bool,
+        selected: Bool,
+        dragging: Bool,
+        highlighted: Bool,
+        pressed: Bool,
+        commandNumber: Int?,
+        gust: Int,
+        initiallyArrived: Bool,
+        onArrived: @escaping () -> Void,
+        line: Line
+    ) {
+        self.item = item
+        self.copied = copied
+        self.selected = selected
+        self.dragging = dragging
+        self.highlighted = highlighted
+        self.pressed = pressed
+        self.commandNumber = commandNumber
+        self.gust = gust
+        self.initiallyArrived = initiallyArrived
+        self.onArrived = onArrived
+        self.line = line
+        _arrived = State(initialValue: initiallyArrived)
+    }
+
+    static func == (lhs: PeggedView, rhs: PeggedView) -> Bool {
+        lhs.item == rhs.item
+            && lhs.copied == rhs.copied
+            && lhs.selected == rhs.selected
+            && lhs.dragging == rhs.dragging
+            && lhs.highlighted == rhs.highlighted
+            && lhs.pressed == rhs.pressed
+            && lhs.commandNumber == rhs.commandNumber
+            && lhs.gust == rhs.gust
+            && lhs.line === rhs.line
+    }
+
     private var lifted: Bool { hovering || highlighted }
 
     private var cornerSymbol: String {
-        switch line.corner(of: item.id) {
+        switch item.corner {
         case .trash: "xmark"
         case .hide: "eye.slash"
         case .unpin: "pin.slash"
         }
     }
-    private var pressed: Bool { line.pressedID == item.id }
 
     var body: some View {
         VStack(spacing: -12) {
@@ -46,7 +87,7 @@ struct PeggedView: View {
         .animation(.easeOut(duration: 0.16), value: item.flying)
         .onAppear(perform: arrive)
         .onChange(of: item.flying) { was, now in if was && !now { land() } }
-        .onChange(of: line.gust) { _, _ in breeze() }
+        .onChange(of: gust) { _, _ in breeze() }
         .onChange(of: copied) { _, isCopied in if isCopied { nudge(3) } }
     }
 
@@ -86,8 +127,10 @@ struct PeggedView: View {
             // Not the system's Liquid Glass: it does not turn with a card
             // swinging on its clip, and draws over its whole bounding box.
             SecretFace()
-        } else if isText(item.url), let note = Note.cached(item.url) {
+        } else if item.isText, let note = Note.cached(item.url) {
             NoteSheet(note: note, width: photoSize.width, height: photoSize.height)
+        } else if item.thumb.representations.isEmpty {
+            Color.clear
         } else {
             Image(nsImage: item.thumb)
                 .resizable()
@@ -184,7 +227,7 @@ struct PeggedView: View {
             }
             .overlay(alignment: .bottom) {
                 // Holding Command shows which number copies each of the newest.
-                if line.showsNumbers, let n = line.number(of: item.id) {
+                if let n = commandNumber {
                     Text("\u{2318}\(n)")
                         .font(.system(size: 12, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.primary)
@@ -197,7 +240,7 @@ struct PeggedView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .animation(.easeOut(duration: 0.15), value: line.showsNumbers)
+            .animation(.easeOut(duration: 0.15), value: commandNumber != nil)
             .animation(.easeOut(duration: 0.18), value: lifted)
             .animation(.easeOut(duration: 0.2), value: copied)
             .onHover { hovering = $0 }
@@ -211,10 +254,13 @@ struct PeggedView: View {
 
     private func arrive() {
         // A capture that flew in is already in place; the flight did the arriving.
-        if item.flying {
+        // Restored or scrolled-back cards also mount already arrived without replaying drop-in.
+        if initiallyArrived || item.flying {
             arrived = true
+            onArrived()
             return
         }
+        onArrived()
         swing = 16
         withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) { arrived = true }
         withAnimation(.interpolatingSpring(stiffness: 46, damping: 2.6)) { swing = 0 }

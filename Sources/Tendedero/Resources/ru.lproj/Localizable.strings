@@ -32,10 +32,8 @@
 "New images saved to this folder will hang on the line." = "Новые изображения, сохранённые в эту папку, будут подвешены на верёвку.";
 "Shortcut" = "Комбинация клавиш";
 "Change Shortcut…" = "Изменить комбинацию…";
-"Change Shortcut" = "Замена комбинации клавиш";
 "None" = "Ничего";
 "Space" = "Пробел";
-"Press the new shortcut" = "Нажмите новую комбинацию";
 "Escape cancels. Delete removes the shortcut." = "Escape отменяет. Delete удаляет комбинацию.";
 "Size" = "Размер";
 "Small" = "Маленький";

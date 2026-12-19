@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Screenshot settings and folder selection, independent of AppKit and the
 /// global preference domain so restoration can be checked with isolated data.
@@ -18,6 +19,15 @@ final class InboxSettings {
     private let folderKey = "inboxFolder"
     private let appliedKey = "inboxAppliedFolder"
 
+    private struct CacheState {
+        var isEnabled: Bool?
+        var wasOffered: Bool?
+        var folder: URL?
+        var resolvedCustom: (folder: URL, path: String)?
+    }
+    private let cache = OSAllocatedUnfairLock(initialState: CacheState())
+    private var defaultsObserver: NSObjectProtocol?
+
     init(defaultFolder: URL, privateFolder: URL? = nil, defaults: UserDefaults,
          fileManager: FileManager = .default,
          read: @escaping (String) -> Any?, write: @escaping (String, Any?) -> Void) {
@@ -27,16 +37,49 @@ final class InboxSettings {
         self.fm = fileManager
         self.read = read
         self.write = write
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: defaults,
+            queue: nil
+        ) { [weak self] _ in
+            self?.invalidateCache()
+        }
+    }
+
+    deinit {
+        if let defaultsObserver {
+            NotificationCenter.default.removeObserver(defaultsObserver)
+        }
+    }
+
+    private func invalidateCache() {
+        cache.withLock { $0 = CacheState() }
     }
 
     var isEnabled: Bool {
-        get { defaults.bool(forKey: "inboxEnabled") }
-        set { defaults.set(newValue, forKey: "inboxEnabled") }
+        get {
+            if let cached = cache.withLock({ $0.isEnabled }) { return cached }
+            let val = defaults.bool(forKey: "inboxEnabled")
+            cache.withLock { $0.isEnabled = val }
+            return val
+        }
+        set {
+            defaults.set(newValue, forKey: "inboxEnabled")
+            cache.withLock { $0.isEnabled = newValue }
+        }
     }
 
     var wasOffered: Bool {
-        get { defaults.bool(forKey: "inboxOffered") }
-        set { defaults.set(newValue, forKey: "inboxOffered") }
+        get {
+            if let cached = cache.withLock({ $0.wasOffered }) { return cached }
+            let val = defaults.bool(forKey: "inboxOffered")
+            cache.withLock { $0.wasOffered = val }
+            return val
+        }
+        set {
+            defaults.set(newValue, forKey: "inboxOffered")
+            cache.withLock { $0.wasOffered = newValue }
+        }
     }
 
     /// Decided once, on the first launch of a version that lets you choose.
@@ -48,27 +91,52 @@ final class InboxSettings {
     func settle() {
         guard defaults.string(forKey: folderKey) == nil else { return }
         let upgrading = defaults.object(forKey: "inboxOffered") != nil || fm.fileExists(atPath: privateFolder.path)
-        defaults.set((upgrading ? privateFolder : defaultFolder).path, forKey: folderKey)
+        let chosen = (upgrading ? privateFolder : defaultFolder)
+        defaults.set(chosen.path, forKey: folderKey)
+        cache.withLock {
+            $0.folder = chosen
+            $0.resolvedCustom = nil
+        }
     }
 
     var folder: URL {
-        defaults.string(forKey: folderKey).map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultFolder
+        if let cached = cache.withLock({ $0.folder }) { return cached }
+        let resolved = defaults.string(forKey: folderKey).map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultFolder
+        cache.withLock { $0.folder = resolved }
+        return resolved
     }
 
     /// A folder you chose, whose files stay when they leave the line. Nil for
     /// Tendedero's own folders.
-    var customFolder: URL? { isOwn(folder) ? nil : folder }
+    var customFolder: URL? {
+        let current = folder
+        return isOwn(current) ? nil : current
+    }
 
     /// Whether a file sits right in the folder you chose for screenshots.
     func isInCustomFolder(_ url: URL) -> Bool {
         guard let custom = customFolder else { return false }
-        return Self.resolved(url.deletingLastPathComponent()) == Self.resolved(custom)
+        let customResolved: String
+        if let cached = cache.withLock({ $0.resolvedCustom }), cached.folder == custom {
+            customResolved = cached.path
+        } else {
+            let p = Self.resolved(custom)
+            cache.withLock { $0.resolvedCustom = (custom, p) }
+            customResolved = p
+        }
+        return Self.resolved(url.deletingLastPathComponent()) == customResolved
     }
 
     /// Whether this is one of Tendedero's own folders.
     func isOwn(_ url: URL) -> Bool {
-        [defaultFolder, privateFolder].contains { Self.resolved($0) == Self.resolved(url) }
+        let r = Self.resolved(url)
+        return ownResolvedPaths.contains(r)
     }
+
+    private lazy var ownResolvedPaths: [String] = [
+        Self.resolved(defaultFolder),
+        Self.resolved(privateFolder),
+    ]
 
     private static func resolved(_ url: URL) -> String {
         url.resolvingSymlinksInPath().standardizedFileURL.path
@@ -119,6 +187,10 @@ final class InboxSettings {
         try prepare(destination)
         if isEnabled { try apply(to: destination) }
         defaults.set(destination.path, forKey: folderKey)
+        cache.withLock {
+            $0.folder = destination
+            $0.resolvedCustom = nil
+        }
     }
 
     private func prepare(_ destination: URL) throws {

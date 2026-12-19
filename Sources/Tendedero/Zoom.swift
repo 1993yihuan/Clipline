@@ -12,9 +12,10 @@ import SwiftUI
 @MainActor
 final class Zoom {
     /// Zoom on hover, from the menu bar. Off until chosen.
+    private static let isEnabledCache = CachedDefault { UserDefaults.standard.bool(forKey: "zoomOn") }
     static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "zoomOn") }
-        set { UserDefaults.standard.set(newValue, forKey: "zoomOn") }
+        get { isEnabledCache.value }
+        set { isEnabledCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: "zoomOn") } }
     }
 
     /// How long the pointer rests on a card before it opens. Long enough
@@ -81,6 +82,8 @@ final class Zoom {
             show(item, card: card, on: screen)
         }
     }
+
+    var needsTick: Bool { candidate != nil || lostSince != nil }
 
     func hide() {
         candidate = nil

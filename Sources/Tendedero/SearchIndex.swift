@@ -38,26 +38,40 @@ final class SearchIndex {
         let before = entries.count
         entries = entries.filter { live.contains($0.key) }
         if entries.count != before { scheduleSave() }
-        for url in urls where !isText(url) { read(url) }
-    }
-
-    private func read(_ url: URL) {
-        let path = url.path
-        guard !reading.contains(path), let modified = Note.modificationDate(url)?.timeIntervalSince1970 else { return }
-        if entries[path]?.modified == modified { return }
-        reading.insert(path)
+        let candidates = urls.filter { !isText($0) && !reading.contains($0.path) }
+        guard !candidates.isEmpty else { return }
+        let knownModified = candidates.map { ($0, entries[$0.path]?.modified) }
         queue.async { [weak self] in
-            let text = Self.recognize(url)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.reading.remove(path)
-                    self.entries[path] = Entry(modified: modified, text: Self.fold(text ?? ""))
-                    self.scheduleSave()
-                    self.onChange()
+            var skipped: [String] = []
+            for (url, beforeMod) in knownModified {
+                let path = url.path
+                guard let modified = Note.modificationDate(url)?.timeIntervalSince1970,
+                      beforeMod != modified else {
+                    skipped.append(path)
+                    continue
+                }
+                let text = Self.recognize(url)
+                let folded = Self.fold(text ?? "")
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.reading.remove(path)
+                        self.entries[path] = Entry(modified: modified, text: folded)
+                        self.scheduleSave()
+                        self.onChange()
+                    }
+                }
+            }
+            if !skipped.isEmpty {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        for path in skipped { self.reading.remove(path) }
+                    }
                 }
             }
         }
+        for url in candidates { reading.insert(url.path) }
     }
 
     /// The text in a picture, or in a recording's first frame.
@@ -82,9 +96,7 @@ final class SearchIndex {
         let text: String
         if isText(url) {
             guard let note = Note.cached(url) else { return false }
-            var parts = [note.title, note.body]
-            if let link = note.link { parts += [link.host ?? "", link.path] }
-            text = Self.fold(parts.joined(separator: "\n"))
+            text = note.foldedSearchText
         } else {
             text = entries[url.path]?.text ?? ""
         }
@@ -101,14 +113,19 @@ final class SearchIndex {
     }
 
     /// Written a moment after the last change, private to the user, like the
-    /// screenshots it comes from.
+    /// screenshots it comes from. Encoding and disk I/O run off the main actor.
     private func scheduleSave() {
         saveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, let data = try? JSONEncoder().encode(self.entries) else { return }
-            try? FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: Self.file, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.file.path)
+            guard let self else { return }
+            let snapshot = self.entries
+            let fileURL = Self.file
+            self.queue.async {
+                guard let data = try? JSONEncoder().encode(snapshot) else { return }
+                try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: fileURL, options: .atomic)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+            }
         }
         saveWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)

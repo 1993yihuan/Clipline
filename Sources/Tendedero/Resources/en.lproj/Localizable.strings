@@ -32,10 +32,8 @@
 "New images saved to this folder will hang on the line." = "New images saved to this folder will hang on the line.";
 "Shortcut" = "Shortcut";
 "Change Shortcut…" = "Change Shortcut…";
-"Change Shortcut" = "Change Shortcut";
 "None" = "None";
 "Space" = "Space";
-"Press the new shortcut" = "Press the new shortcut";
 "Escape cancels. Delete removes the shortcut." = "Escape cancels. Delete removes the shortcut.";
 "Size" = "Size";
 "Small" = "Small";
@@ -203,4 +201,12 @@
 "Bring the line down or tuck it away" = "Bring the line down or tuck it away";
 "Lower the line and open the search field" = "Lower the line and open the search field";
 "Clear all current items from the line" = "Clear all current items from the line";
+"Double Option (⌥⌥)" = "Double Option (⌥⌥)";
+"Double Command (⌘⌘)" = "Double Command (⌘⌘)";
+"Record Combination" = "Record Combination";
+"Press shortcut…" = "Press shortcut…";
+"Include Command, Control, or Option with another key." = "Include Command, Control, or Option with another key.";
+"Already used by “%@”." = "Already used by “%@”.";
+"This shortcut is reserved by macOS." = "This shortcut is reserved by macOS.";
+"Could not register this shortcut because it is already used by another app." = "Could not register this shortcut because it is already used by another app.";
 "Screenshots, copied images, text, and links hung neatly at the top of your screen." = "Screenshots, copied images, text, and links hung neatly at the top of your screen.";

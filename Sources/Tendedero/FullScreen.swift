@@ -15,9 +15,10 @@ enum FullScreen {
     /// Whether the line also comes down over full screen apps, so screenshots
     /// stay within reach while you work in one. Off unless turned on: a video
     /// or a presentation should not get a clothesline across the top.
+    private static let showLineOverCache = CachedDefault { UserDefaults.standard.bool(forKey: "showOverFullScreen") }
     static var showLineOver: Bool {
-        get { UserDefaults.standard.bool(forKey: "showOverFullScreen") }
-        set { UserDefaults.standard.set(newValue, forKey: "showOverFullScreen") }
+        get { showLineOverCache.value }
+        set { showLineOverCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: "showOverFullScreen") } }
     }
 
     /// True when the line should keep away from the given screen.
@@ -58,9 +59,10 @@ enum FullScreen {
 /// main screen has an empty one, and the screen still tells it apart.
 enum OneDesktop {
     /// The chosen desktop, or nil for every desktop.
+    private static let chosenCache = CachedDefault<String?> { UserDefaults.standard.string(forKey: "onlyDesktop") }
     static var chosen: String? {
-        get { UserDefaults.standard.string(forKey: "onlyDesktop") }
-        set { UserDefaults.standard.set(newValue, forKey: "onlyDesktop") }
+        get { chosenCache.value }
+        set { chosenCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: "onlyDesktop") } }
     }
 
     /// The desktop a screen is showing now.
@@ -75,19 +77,24 @@ enum OneDesktop {
     /// nowhere to come down.
     static func blocksLine(on screen: NSScreen) -> Bool {
         guard let chosen else { return false }
-        guard exists(chosen) else {
+        guard let displays = CGSCopyManagedDisplaySpaces(CGSMainConnectionID()) as? [[String: Any]],
+              !displays.isEmpty else { return true }
+        let chosenExists = displays.contains { entry in
+            (entry["Spaces"] as? [[String: Any]] ?? []).contains { key(entry, $0) == chosen }
+        }
+        guard chosenExists else {
             Self.chosen = nil
             return false
         }
-        return current(on: screen) != chosen
-    }
-
-    private static func exists(_ wanted: String) -> Bool {
-        guard let displays = CGSCopyManagedDisplaySpaces(CGSMainConnectionID()) as? [[String: Any]],
-              !displays.isEmpty else { return true }
-        return displays.contains { entry in
-            (entry["Spaces"] as? [[String: Any]] ?? []).contains { key(entry, $0) == wanted }
+        let entry: [String: Any]?
+        if displays.count == 1 {
+            entry = displays.first
+        } else {
+            let uuid = FullScreen.uuidString(for: screen)
+            entry = displays.first { ($0["Display Identifier"] as? String) == uuid }
         }
+        guard let entry, let space = entry["Current Space"] as? [String: Any] else { return true }
+        return key(entry, space) != chosen
     }
 
     private static func key(_ entry: [String: Any], _ space: [String: Any]) -> String {

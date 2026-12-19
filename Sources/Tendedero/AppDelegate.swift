@@ -9,7 +9,9 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let line = Line()
     private var panel: LinePanel!
-    private var statusItem: NSStatusItem!
+    private(set) var statusItem: NSStatusItem!
+    private(set) var statusMenu: NSMenu!
+    private(set) var statusRightClickMonitor: Any?
     var watcher: ScreenshotWatcher!
     /// In inbox mode, a second watcher on the Desktop. If a macOS version
     /// ignores the screenshot settings (macOS 27 renamed one), captures keep
@@ -21,10 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var noteWatcher: NoteWatcher!
     private var signalSources: [DispatchSourceSignal] = []
     private var hotKey: HotKey?
-    /// ⌃⌥F searches the line. Fixed, apart from the shortcut that shows it.
+    /// Searches the line.
     private var searchHotKey: HotKey?
     /// Takes everything down, from anywhere. None unless chosen.
     private var clearHotKey: HotKey?
+    private let doubleTapMonitor = DoubleTapMonitor()
+    private var isRecordingShortcuts = false
     private var searchBar: SearchBar!
     var zoom = Zoom()
     private var cancellables = Set<AnyCancellable>()
@@ -32,6 +36,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.makeSettingsActions()
     })
     private var mouseTimer: Timer?
+    private var keepDownTimer: Timer?
+    private var mouseMoveMonitors: [Any] = []
+    private var lastTickMouse: NSPoint?
+    private var lastTickHitVersion: UInt64 = .max
+    private var lastTickPanelFrame: NSRect = .zero
+    private var lastTickInside = false
+    private var lastTickSearching = false
+    private static var menuBarBandCache: [CGDirectDisplayID: NSRect] = [:]
+    private static var notchCache: [CGDirectDisplayID: NSRect?] = [:]
     /// Once a minute, photos past Keep on line's For how long leave the line.
     private var expiryTimer: Timer?
 
@@ -76,9 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Keep the line down, from the menu: once down, the line stays while
     /// something hangs on it, for photos to keep in view as you work. Off
     /// unless turned on.
+    private static let keepsDownCache = CachedDefault { UserDefaults.standard.bool(forKey: "keepLineDown") }
     static var keepsDown: Bool {
-        get { UserDefaults.standard.bool(forKey: "keepLineDown") }
-        set { UserDefaults.standard.set(newValue, forKey: "keepLineDown") }
+        get { keepsDownCache.value }
+        set { keepsDownCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: "keepLineDown") } }
     }
 
     // What brings the line down, from the menu bar's "Bring the line down".
@@ -86,16 +100,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Resting the pointer in the menu bar. Off, only the shortcut and the
     /// menu open it.
+    private static let opensFromMenuBarCache = CachedDefault { !UserDefaults.standard.bool(forKey: "menuBarRevealOff") }
     static var opensFromMenuBar: Bool {
-        get { !UserDefaults.standard.bool(forKey: "menuBarRevealOff") }
-        set { UserDefaults.standard.set(!newValue, forKey: "menuBarRevealOff") }
+        get { opensFromMenuBarCache.value }
+        set { opensFromMenuBarCache.set(newValue) { UserDefaults.standard.set(!newValue, forKey: "menuBarRevealOff") } }
     }
 
     /// Something new hanging shows itself for a moment. Off, it hangs
     /// quietly and waits for you to bring the line down.
+    private static let peeksAtNewCache = CachedDefault { !UserDefaults.standard.bool(forKey: "quietHang") }
     static var peeksAtNew: Bool {
-        get { !UserDefaults.standard.bool(forKey: "quietHang") }
-        set { UserDefaults.standard.set(!newValue, forKey: "quietHang") }
+        get { peeksAtNewCache.value }
+        set { peeksAtNewCache.set(newValue) { UserDefaults.standard.set(!newValue, forKey: "quietHang") } }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -134,7 +150,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         noteWatcher.start()
 
-        registerShortcut()
         searchBar = SearchBar(line: line)
         searchBar.onReturn = { [weak self] in self?.copyFirstMatch() }
         // Escape ends the search; a line kept down stays where it is.
@@ -146,8 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.line.copy(id)
             self.tuckAfterCopy()
         }
-        registerSearchShortcut()
-        registerClearShortcut()
+        registerGlobalShortcuts()
 
         let expiry = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.line.expire() }
@@ -188,6 +202,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Entering or leaving full screen switches Space. Check again once the
         // switch animation has settled.
         let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.doubleTapMonitor.resetBaselines()
+            }
+        }
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
             workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -208,6 +227,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                Self.menuBarBandCache.removeAll()
+                Self.notchCache.removeAll()
                 self?.panel.placeOnScreen()
                 self?.updateCapacity()
             }
@@ -241,6 +262,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        removeStatusMonitors()
+        doubleTapMonitor.update(bindings: [:])
         settingsWindow.invalidate()
         if Inbox.isEnabled { Inbox.restore() }
         Share.shared.clearAll()
@@ -282,6 +305,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             folderWatchers.append(copies)
         }
         settingsDidChange()
+        line.refreshPathFlags()
     }
 
     /// Up to three folders: enough for another screenshot app or an export
@@ -303,9 +327,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Each new screenshot goes to the clipboard as it hangs.
+    private static let copiesScreenshotsCache = CachedDefault { UserDefaults.standard.bool(forKey: "copyScreenshots") }
     static var copiesScreenshots: Bool {
-        get { UserDefaults.standard.bool(forKey: "copyScreenshots") }
-        set { UserDefaults.standard.set(newValue, forKey: "copyScreenshots") }
+        get { copiesScreenshotsCache.value }
+        set { copiesScreenshotsCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: "copyScreenshots") } }
     }
 
     func chooseExtraFolder() {
@@ -354,6 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func setScreenshotFolder(_ url: URL?) {
         do {
             try Inbox.selectFolder(url)
+            line.refreshPathFlags()
             if Inbox.isEnabled {
                 startWatcher()
             } else {
@@ -484,6 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if ClipboardWatcher.isEnabled { clipboardWatcher.start() } else { clipboardWatcher.stop() }
         updateStatusIcon()
         settingsDidChange()
+        line.refreshPathFlags()
     }
 
     /// Quitting from the menu or logging out runs applicationWillTerminate.
@@ -507,6 +534,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func itemsChanged() {
         updateStatusIcon()
         Held.forget(except: Set(line.items.filter { !$0.falling && $0.held }.map(\.id)))
+        syncMouseTracking()
         guard line.liveCount == 0, !keepOpen, undoAnchor == nil else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
             guard let self, self.line.liveCount == 0, !self.keepOpen, self.undoAnchor == nil else { return }
@@ -601,7 +629,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func fall(_ item: Pegged) {
         guard isPresent, isRevealed, !item.flying, !Self.reducesMotion, let screen = panel.screen,
               let card = cardFrame(for: item.id),
-              let image = item.thumb.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+              let image = line.resolvedThumb(for: item).cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
         CaptureFlight.fall(image: image, card: card, tilt: CGFloat(item.tilt), pinned: item.kept, on: screen)
     }
 
@@ -635,7 +663,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // The cursor is watched while there is a line, even tucked away,
         // to notice it pushing against the top edge.
-        if wanted { startMouseTracking() } else { stopMouseTracking() }
+        syncMouseTracking()
     }
 
     private func present() {
@@ -690,6 +718,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         isRevealed = on
         if on { tuckedByHand = false }
         line.revealed = on
+        lastTickMouse = nil
+        lastTickHitVersion = .max
         // It always comes down showing the newest.
         if on { line.scroll = 0 }
         // Tucked away, the line leaves no window behind: an invisible strip
@@ -728,6 +758,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 refresh()
             }
         }
+        syncMouseTracking()
     }
 
     // MARK: Searching the line
@@ -790,19 +821,109 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func startMouseTracking() {
+    func syncMouseTracking() {
+        guard wanted else {
+            stopMouseTracking()
+            return
+        }
+        if isRevealed {
+            removeMouseMoveMonitors()
+            stopKeepDownTimer()
+            ensureMouseTimer()
+        } else {
+            installMouseMoveMonitors()
+            if Self.keepsDown && !tuckedByHand && line.liveCount > 0 {
+                ensureKeepDownTimer()
+            } else {
+                stopKeepDownTimer()
+            }
+            if hotZoneSince != nil || line.hasFallingItems {
+                ensureMouseTimer()
+            } else {
+                stopMouseTimerOnly()
+            }
+        }
+    }
+
+    private func ensureMouseTimer() {
         guard mouseTimer == nil else { return }
         let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        timer.tolerance = 0.005
         RunLoop.main.add(timer, forMode: .common)
         mouseTimer = timer
     }
 
-    private func stopMouseTracking() {
+    private func stopMouseTimerOnly() {
         mouseTimer?.invalidate()
         mouseTimer = nil
-        panel.ignoresMouseEvents = true
+    }
+
+    private func ensureKeepDownTimer() {
+        guard keepDownTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.comeBackIfKeptDown(now: Date())
+            }
+        }
+        timer.tolerance = 0.15
+        RunLoop.main.add(timer, forMode: .common)
+        keepDownTimer = timer
+    }
+
+    private func stopKeepDownTimer() {
+        keepDownTimer?.invalidate()
+        keepDownTimer = nil
+    }
+
+    private func installMouseMoveMonitors() {
+        guard mouseMoveMonitors.isEmpty else { return }
+        let handler: (NSEvent?) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleHiddenMouseMove() }
+        }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: handler) {
+            mouseMoveMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { e in handler(e); return e }) {
+            mouseMoveMonitors.append(local)
+        }
+    }
+
+    private func removeMouseMoveMonitors() {
+        for monitor in mouseMoveMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        mouseMoveMonitors.removeAll()
+    }
+
+    private func handleHiddenMouseMove() {
+        guard wanted, !isRevealed else { return }
+        let mouse = NSEvent.mouseLocation
+        let screenUnderPointer = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
+        let inMenuBar = screenUnderPointer.map { NSMouseInRect(mouse, Self.menuBarBand(of: $0), false) } ?? false
+        if !inMenuBar { menuBarSuppressed = false }
+        guard line.liveCount > 0, Self.opensFromMenuBar, !menuBarSuppressed, !AreaEditor.isOpen,
+              let screen = screenUnderPointer,
+              revealRects(RevealArea.current, on: screen).contains(where: { NSMouseInRect(mouse, $0, false) }) else {
+            return
+        }
+        if hotZoneSince == nil {
+            hotZoneAnchor = mouse
+            hotZoneSince = Date()
+        }
+        ensureMouseTimer()
+    }
+
+    private func stopMouseTracking() {
+        stopMouseTimerOnly()
+        stopKeepDownTimer()
+        removeMouseMoveMonitors()
+        hotZoneSince = nil
+        hotZoneAnchor = nil
+        lastTickMouse = nil
+        lastTickHitVersion = .max
+        panel?.ignoresMouseEvents = true
         holdPutBackKey(false)
         holdPhotoKeys(over: nil)
         holdSelectionKeys(false)
@@ -814,9 +935,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The menu bar strip at the top of a screen. With an auto-hiding menu
     /// bar the visible frame reaches the top, so the system thickness is used.
     static func menuBarBand(of screen: NSScreen) -> NSRect {
+        if let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+           let cached = menuBarBandCache[id] {
+            return cached
+        }
         var h = screen.frame.maxY - screen.visibleFrame.maxY
         if h < 1 { h = max(NSStatusBar.system.thickness, screen.safeAreaInsets.top) }
-        return NSRect(x: screen.frame.minX, y: screen.frame.maxY - h, width: screen.frame.width, height: h)
+        let rect = NSRect(x: screen.frame.minX, y: screen.frame.maxY - h, width: screen.frame.width, height: h)
+        if let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID {
+            menuBarBandCache[id] = rect
+        }
+        return rect
     }
 
     /// Whether Mission Control is open. There is no API for it, but while it
@@ -843,16 +972,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The camera housing, on screens that have one. Never part of the area.
     static func notch(of screen: NSScreen) -> NSRect? {
-        guard var left = screen.auxiliaryTopLeftArea, var right = screen.auxiliaryTopRightArea else { return nil }
+        let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        if let displayID, let cached = notchCache[displayID] {
+            return cached
+        }
+        guard var left = screen.auxiliaryTopLeftArea, var right = screen.auxiliaryTopRightArea else {
+            if let displayID { notchCache[displayID] = .some(nil) }
+            return nil
+        }
         // Given relative to the screen on some systems, in global coordinates
         // on others. The area left of the notch starts at the screen's left edge.
         if abs(left.minX - screen.frame.minX) > 1 {
             left = left.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY)
             right = right.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY)
         }
-        guard right.minX > left.maxX else { return nil }
+        guard right.minX > left.maxX else {
+            if let displayID { notchCache[displayID] = .some(nil) }
+            return nil
+        }
         let bar = menuBarBand(of: screen)
-        return NSRect(x: left.maxX, y: bar.minY, width: right.minX - left.maxX, height: bar.height)
+        let rect = NSRect(x: left.maxX, y: bar.minY, width: right.minX - left.maxX, height: bar.height)
+        if let displayID { notchCache[displayID] = .some(rect) }
+        return rect
     }
 
     /// The parts of a screen's menu bar that bring the line down with `area`,
@@ -860,7 +1001,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func revealRects(_ area: RevealArea, on screen: NSScreen, leavingOutNotch: Bool? = nil) -> [NSRect] {
         area.rects(bar: Self.menuBarBand(of: screen),
                    notch: (leavingOutNotch ?? RevealArea.leavesOutNotch) ? Self.notch(of: screen) : nil,
-                   icon: statusItem?.button?.window?.frame)
+                   icon: area == .icon ? statusItem?.button?.window?.frame : nil)
     }
 
 
@@ -868,18 +1009,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func watchMenuBarClicks() {
         let handler: (NSEvent?) -> Void = { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                // A new click ends the previous menu interaction. If this
-                // click performs another undoable action it gets a new anchor.
-                self.releaseUndoAnchor()
-                let p = NSEvent.mouseLocation
-                guard NSScreen.screens.contains(where: { NSMouseInRect(p, Self.menuBarBand(of: $0), false) }) else { return }
-                self.menuBarSuppressed = true
-                self.hotZoneSince = nil
-                if self.isRevealed {
-                    self.pinned = false
-                    self.setRevealed(false)
-                }
+                self?.handleMenuBarClick()
             }
         }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: handler) {
@@ -889,6 +1019,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             clickMonitors.append(local)
         }
     }
+
+    private func handleMenuBarClick(at point: NSPoint = NSEvent.mouseLocation) {
+        // A new click ends the previous menu interaction. If this
+        // click performs another undoable action it gets a new anchor.
+        releaseUndoAnchor()
+        guard NSScreen.screens.contains(where: { NSMouseInRect(point, Self.menuBarBand(of: $0), false) }) else { return }
+        suppressLineInMenuBar()
+    }
+
+    func suppressLineInMenuBar() {
+        releaseUndoAnchor()
+        menuBarSuppressed = true
+        hotZoneSince = nil
+        if isRevealed {
+            pinned = false
+            setRevealed(false)
+        }
+    }
     /// How long the cursor is away before the line tucks back up.
     private static let retractDelay: TimeInterval = 0.5
 
@@ -896,18 +1044,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let mouse = NSEvent.mouseLocation
         let now = Date()
 
-        let screenUnderPointer = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
-        let inMenuBar = screenUnderPointer.map { NSMouseInRect(mouse, Self.menuBarBand(of: $0), false) } ?? false
-        if !inMenuBar { menuBarSuppressed = false }
-        let inRevealBand = screenUnderPointer.map { screen in
-            revealRects(RevealArea.current, on: screen).contains { NSMouseInRect(mouse, $0, false) }
-        } ?? false
-
         guard isRevealed else {
+            let screenUnderPointer = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
+            let inMenuBar = screenUnderPointer.map { NSMouseInRect(mouse, Self.menuBarBand(of: $0), false) } ?? false
+            if !inMenuBar { menuBarSuppressed = false }
+            let inRevealBand = screenUnderPointer.map { screen in
+                revealRects(RevealArea.current, on: screen).contains { NSMouseInRect(mouse, $0, false) }
+            } ?? false
+
             holdPutBackKey(false)
             holdPhotoKeys(over: nil)
             holdSelectionKeys(false)
-            line.closeGaps()
+            if line.hasFallingItems { line.closeGaps() }
             // Resting in the middle of the menu bar brings the line down on
             // that screen. Pushing against the top edge is part of it, and it
             // also works when another display sits above and the pointer
@@ -943,6 +1091,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else {
                 hotZoneSince = nil
                 comeBackIfKeptDown(now: now)
+                if !line.hasFallingItems {
+                    stopMouseTimerOnly()
+                }
             }
             return
         }
@@ -958,25 +1109,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        updateMousePassThrough(mouse)
-        updateZoom(mouse)
+        let searching = searchBar?.isShown == true
+        let stationary = lastTickMouse == mouse
+            && lastTickHitVersion == line.hitRectsVersion
+            && lastTickPanelFrame == panel.frame
+            && lastTickSearching == searching
+            && !GrabView.isDragging
+            && !GrabView.isShowingMenu
+            && !keyboardHasLine
 
-        // The line's zone runs from its lowest point up to the top of the
-        // screen, menu bar included, so moving up never hides it.
-        var zone = panel.frame
-        if let screen = panel.screen { zone.size.height = screen.frame.maxY - zone.minY }
-        let inside = NSMouseInRect(mouse, zone, false)
+        let inside: Bool
+        if stationary {
+            inside = lastTickInside
+            if zoom.needsTick {
+                updateZoom(mouse)
+            }
+        } else {
+            lastTickMouse = mouse
+            lastTickHitVersion = line.hitRectsVersion
+            lastTickPanelFrame = panel.frame
+            lastTickSearching = searching
+            let screenUnderPointer = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
+            let inMenuBar = screenUnderPointer.map { NSMouseInRect(mouse, Self.menuBarBand(of: $0), false) } ?? false
+            if !inMenuBar { menuBarSuppressed = false }
+            updateMousePassThrough(mouse)
+            updateZoom(mouse)
+
+            // The line's zone runs from its lowest point up to the top of the
+            // screen, menu bar included, so moving up never hides it.
+            var zone = panel.frame
+            if let screen = panel.screen { zone.size.height = screen.frame.maxY - zone.minY }
+            inside = NSMouseInRect(mouse, zone, false)
+            lastTickInside = inside
+            holdPhotoKeys(over: inside && !searching ? photo(under: mouse) : nil)
+        }
+
         // While searching, the keys belong to the search field: Space and
         // Delete type, and ⌘Z undoes typing.
-        let searching = searchBar?.isShown == true
         let atUndoAnchor = isAtUndoAnchor(mouse)
         if inside && pinned && !searching { pinned = false }
         holdPutBackKey((inside || atUndoAnchor) && !searching && !GrabView.isShowingMenu && !Share.shared.isOpen)
-        holdPhotoKeys(over: inside && !searching ? photo(under: mouse) : nil)
         holdSelectionKeys(inside && !searching && !GrabView.isShowingMenu && !Share.shared.isOpen)
         watchKeyboard(now: now)
         // Gaps left by discarded photos close once the pointer moves away.
-        if !inside { line.closeGaps() }
+        if !inside && line.hasFallingItems { line.closeGaps() }
 
         // A search keeps the line down until Escape or a click elsewhere, and
         // Keep the line down while something hangs on it.
@@ -1351,65 +1527,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Shortcut
 
-    private func registerShortcut() {
-        hotKey = nil
-        guard let shortcut = Shortcut.current else { return }
-        hotKey = HotKey(shortcut) { [weak self] in self?.toggle() }
+    private func action(for slot: ShortcutSlot) -> () -> Void {
+        switch slot {
+        case .show: return { [weak self] in self?.toggle() }
+        case .search: return { [weak self] in self?.startSearch() }
+        case .clear: return { [weak self] in self?.line.clear() }
+        }
     }
 
-    private func registerSearchShortcut() {
-        searchHotKey = nil
-        guard let shortcut = Shortcut.search else { return }
-        searchHotKey = HotKey(shortcut) { [weak self] in self?.startSearch() }
-    }
-
-    /// Takes everything down without asking: Put back brings it all back.
-    private func registerClearShortcut() {
-        clearHotKey = nil
-        guard let shortcut = Shortcut.clear else { return }
-        clearHotKey = HotKey(shortcut) { [weak self] in self?.line.clear() }
-    }
-
-    func changeShortcut() {
-        record(\.current, register: registerShortcut, others: [registerSearchShortcut, registerClearShortcut],
-               registered: { [weak self] in self?.hotKey != nil })
-    }
-
-    func changeSearchShortcut() {
-        record(\.search, register: registerSearchShortcut, others: [registerShortcut, registerClearShortcut],
-               registered: { [weak self] in self?.searchHotKey != nil })
-    }
-
-    func changeClearShortcut() {
-        record(\.clear, register: registerClearShortcut, others: [registerShortcut, registerSearchShortcut],
-               registered: { [weak self] in self?.clearHotKey != nil })
-    }
-
-    /// Every shortcut is off while recording, so pressing one records it
-    /// instead of doing what it does.
-    private func record(_ setting: ReferenceWritableKeyPath<Shortcut.Type, Shortcut?>,
-                        register: @escaping () -> Void, others: [() -> Void],
-                        registered: @escaping () -> Bool) {
+    func registerGlobalShortcuts() {
         hotKey = nil
         searchHotKey = nil
         clearHotKey = nil
-        ShortcutRecorder.shared.record { [weak self] result in
-            // The others first, so taking their keys fails below.
-            others.forEach { $0() }
-            if let result {
-                let previous = Shortcut.self[keyPath: setting]
-                Shortcut.self[keyPath: setting] = result
-                register()
-                // Taken by another app, or by another of these shortcuts:
-                // keep the one that worked.
-                if result != nil && !registered() {
-                    NSSound.beep()
-                    Shortcut.self[keyPath: setting] = previous
+        guard !isRecordingShortcuts else {
+            doubleTapMonitor.update(bindings: [:])
+            return
+        }
+
+        var tapBindings: [TapModifier: () -> Void] = [:]
+        for slot in ShortcutSlot.allCases {
+            guard let shortcut = Shortcut.shortcut(for: slot) else { continue }
+            let slotAction = action(for: slot)
+            switch shortcut {
+            case .combination(let combo):
+                let registered = HotKey(combo, action: slotAction)
+                switch slot {
+                case .show: hotKey = registered
+                case .search: searchHotKey = registered
+                case .clear: clearHotKey = registered
+                }
+            case .doubleTap(let tap):
+                // First slot wins if external defaults somehow contain duplicates.
+                if tapBindings[tap] == nil {
+                    tapBindings[tap] = slotAction
                 }
             }
-            register()
-            self?.settingsDidChange()
         }
+        doubleTapMonitor.update(bindings: tapBindings)
+    }
+
+    func setShortcutRecordingActive(_ active: Bool) {
+        guard isRecordingShortcuts != active else { return }
+        isRecordingShortcuts = active
+        registerGlobalShortcuts()
+    }
+
+    func applyShortcut(_ shortcut: Shortcut?, for slot: ShortcutSlot) -> ShortcutUpdateResult {
+        if let shortcut {
+            if let conflicting = Shortcut.conflictingSlot(for: shortcut, assigningTo: slot) {
+                return .rejected(String(format: L("Already used by “%@”."), conflicting.title))
+            }
+            if case .combination(let combo) = shortcut {
+                if let reason = combo.reservedReason {
+                    return .rejected(reason)
+                }
+                let unchangedCombination = Shortcut.shortcut(for: slot)?.combination?.matchesTrigger(combo) ?? false
+                if !unchangedCombination {
+                    if !isRecordingShortcuts {
+                        switch slot {
+                        case .show: hotKey = nil
+                        case .search: searchHotKey = nil
+                        case .clear: clearHotKey = nil
+                        }
+                    }
+                    let status = HotKey.probeRegistration(of: combo)
+                    if status != noErr {
+                        if !isRecordingShortcuts {
+                            registerGlobalShortcuts()
+                        }
+                        return .rejected(L("Could not register this shortcut because it is already used by another app."))
+                    }
+                }
+            }
+        }
+
+        Shortcut.set(shortcut, for: slot)
+        if !isRecordingShortcuts {
+            registerGlobalShortcuts()
+        }
+        return .applied
     }
 
     /// Keep on line's own number, from 1 to 100: a field with arrows, as in
@@ -1483,6 +1679,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Line.keepMinutes = minutes
         line.expire()
         settingsDidChange()
+        line.refreshPathFlags()
     }
 
     func setKeep(_ n: Int?) {
@@ -1491,6 +1688,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateCapacity()
         line.trim()
         settingsDidChange()
+        line.refreshPathFlags()
     }
 
     func setSize(_ size: Layout.Size) {
@@ -1500,6 +1698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateCapacity()
         line.reloadThumbnails()
         settingsDidChange()
+        line.refreshPathFlags()
     }
 
     private func updateCapacity() {
@@ -1561,7 +1760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return text
     }
 
-    private func setUpStatusItem() {
+    func setUpStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         updateStatusIcon()
         let menu = NSMenu()
@@ -1569,7 +1768,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // down on an empty line.
         menu.autoenablesItems = false
         menu.delegate = self
-        statusItem.menu = menu
+        statusMenu = menu
+
+        // Keep statusItem.menu nil so AppKit invokes button.action on left click;
+        // right clicks are intercepted by statusRightClickMonitor.
+        if let button = statusItem.button {
+            button.target = self
+            button.action = #selector(statusItemClicked(_:))
+            button.sendAction(on: [.leftMouseUp])
+        }
+        installStatusRightClickMonitor()
+    }
+
+    private func installStatusRightClickMonitor() {
+        guard statusRightClickMonitor == nil else { return }
+        statusRightClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown]) { [weak self] event in
+            let shouldConsume = MainActor.assumeIsolated {
+                guard let self,
+                      let button = self.statusItem?.button,
+                      let statusWindow = button.window,
+                      self.statusMenu != nil
+                else { return false }
+                let point = button.convert(event.locationInWindow, from: nil)
+                guard StatusItemClickPolicy.shouldHandleRightClick(
+                    windowMatches: event.window === statusWindow,
+                    point: point,
+                    buttonBounds: button.bounds
+                ) else { return false }
+                self.showStatusMenu(from: button)
+                return true
+            }
+            return shouldConsume ? nil : event
+        }
+    }
+
+    @objc func statusItemClicked(_ sender: Any?) {
+        switch StatusItemClickPolicy.leftClickAction(for: NSApp.currentEvent) {
+        case .openSettings:
+            suppressLineInMenuBar()
+            openSettingsWindow()
+        case .openMenu:
+            if let button = statusItem?.button {
+                showStatusMenu(from: button)
+            }
+        }
+    }
+
+    func showStatusMenu(from button: NSStatusBarButton) {
+        // Ensure the line tucks away before the tracking loop runs, without
+        // relying on monitor registration order when rightMouseDown is consumed.
+        suppressLineInMenuBar()
+        let menuEdge = button.isFlipped ? button.bounds.maxY : button.bounds.minY
+        statusMenu?.popUp(positioning: nil, at: NSPoint(x: 0, y: menuEdge), in: button)
+    }
+
+    func removeStatusMonitors() {
+        stopMouseTracking()
+        if let statusRightClickMonitor {
+            NSEvent.removeMonitor(statusRightClickMonitor)
+            self.statusRightClickMonitor = nil
+        }
+        for monitor in clickMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        clickMonitors.removeAll()
     }
 
     /// The shirt fills in while copied images are hung, so it shows at a
@@ -1602,9 +1864,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.toggle()
             }
         }
-        if let shortcut = Shortcut.current, shortcut.key.count == 1 {
-            toggleItem.keyEquivalent = shortcut.key
-            toggleItem.keyEquivalentModifierMask = shortcut.modifiers
+        if let equiv = Shortcut.current?.menuKeyEquivalent {
+            toggleItem.keyEquivalent = equiv.key
+            toggleItem.keyEquivalentModifierMask = equiv.modifiers
         }
         menu.addItem(toggleItem)
 
@@ -1616,15 +1878,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.tuckedByHand = false
             self.keepDownCheckedAt = .distantPast
             if Self.keepsDown { self.comeBackIfKeptDown(now: Date()) }
+            self.syncMouseTracking()
             self.settingsDidChange()
         }
         keepDownItem.state = Self.keepsDown ? .on : .off
         menu.addItem(keepDownItem)
 
         let searchItem = ClosureMenuItem(L("Search the line")) { [weak self] in self?.startSearch() }
-        if let shortcut = Shortcut.search, shortcut.key.count == 1 {
-            searchItem.keyEquivalent = shortcut.key
-            searchItem.keyEquivalentModifierMask = shortcut.modifiers
+        if let equiv = Shortcut.search?.menuKeyEquivalent {
+            searchItem.keyEquivalent = equiv.key
+            searchItem.keyEquivalentModifierMask = equiv.modifiers
         }
         searchItem.isEnabled = line.liveCount > 0
         menu.addItem(searchItem)
@@ -1632,9 +1895,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let clearItem = ClosureMenuItem(L("Take everything down")) { [weak self] in
             self?.line.clear()
         }
-        if let shortcut = Shortcut.clear, shortcut.key.count == 1 {
-            clearItem.keyEquivalent = shortcut.key
-            clearItem.keyEquivalentModifierMask = shortcut.modifiers
+        if let equiv = Shortcut.clear?.menuKeyEquivalent {
+            clearItem.keyEquivalent = equiv.key
+            clearItem.keyEquivalentModifierMask = equiv.modifiers
         }
         clearItem.isEnabled = line.liveCount > 0
         menu.addItem(clearItem)
@@ -1929,11 +2192,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let shortcutItem = NSMenuItem(title: L("Shortcut"), action: nil, keyEquivalent: "")
         let shortcuts = NSMenu()
         // One for showing the line, one for searching it and one for taking
-        // everything down, each with its own Change Shortcut….
-        let shortcutKinds: [(String, Shortcut?, () -> Void)] = [
-            (L("Show line"), Shortcut.current, { [weak self] in self?.changeShortcut() }),
-            (L("Search the line"), Shortcut.search, { [weak self] in self?.changeSearchShortcut() }),
-            (L("Take everything down"), Shortcut.clear, { [weak self] in self?.changeClearShortcut() }),
+        // everything down; clicking Change Shortcut… opens the Settings pane.
+        let shortcutKinds: [(String, Shortcut?)] = [
+            (L("Show line"), Shortcut.current),
+            (L("Search the line"), Shortcut.search),
+            (L("Take everything down"), Shortcut.clear),
         ]
         for (i, kind) in shortcutKinds.enumerated() {
             if i > 0 { shortcuts.addItem(.separator()) }
@@ -1941,7 +2204,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let current = NSMenuItem(title: kind.1?.display ?? L("None"), action: nil, keyEquivalent: "")
             current.isEnabled = false
             shortcuts.addItem(current)
-            shortcuts.addItem(ClosureMenuItem(L("Change Shortcut…"), handler: kind.2))
+            shortcuts.addItem(ClosureMenuItem(L("Change Shortcut…")) { [weak self] in
+                self?.openSettingsWindow(section: .shortcuts)
+            })
         }
         shortcutItem.submenu = shortcuts
         menu.addItem(shortcutItem)

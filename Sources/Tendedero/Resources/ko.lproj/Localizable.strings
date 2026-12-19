@@ -30,10 +30,8 @@
 "New images saved to this folder will hang on the line." = "이 폴더에 새로 저장되는 이미지가 빨랫줄에 걸려요.";
 "Shortcut" = "단축키";
 "Change Shortcut…" = "단축키 변경…";
-"Change Shortcut" = "단축키 변경";
 "None" = "없음";
 "Space" = "스페이스";
-"Press the new shortcut" = "새 단축키를 누르세요";
 "Escape cancels. Delete removes the shortcut." = "Esc 키를 누르면 취소되고, Delete 키를 누르면 단축키가 지워져요.";
 "Size" = "크기";
 "Small" = "작게";

@@ -422,9 +422,63 @@ struct CheckFailed: Error { let message: String }
         try check(pinnedFull.hangKept(try png("Hung by hand.png")) && pinnedFull.items.filter { !$0.falling && $0.byHand }.count == 1,
                   "Hang on Tendedero pins a photo even on a full line")
         try checkKeyboard()
+        try checkViewportWindowingAndCaches()
         try checkHEICCopies()
         try checkDesktopCopies()
         try checkEditedElsewhere()
+    }
+
+    func checkViewportWindowingAndCaches() throws {
+        func allGrabViews(_ view: NSView) -> [GrabView] {
+            (view as? GrabView).map { [$0] } ?? view.subviews.flatMap(allGrabViews)
+        }
+        let defaults = UserDefaults.standard
+        let savedSize = defaults.object(forKey: "lineSize")
+        let savedTrash = defaults.object(forKey: "overflowToTrash")
+        let savedMinutes = defaults.object(forKey: "keepMinutes")
+        defer {
+            defaults.set(savedSize, forKey: "lineSize")
+            defaults.set(savedTrash, forKey: "overflowToTrash")
+            defaults.set(savedMinutes, forKey: "keepMinutes")
+            Line.keepOnLine = nil
+        }
+
+        defaults.set("large", forKey: "lineSize")
+        try check(Layout.size == .large, "Layout.size cache invalidates immediately on UserDefaults update")
+        defaults.set("medium", forKey: "lineSize")
+        try check(Layout.size == .medium, "Layout.size cache restores medium immediately")
+        defaults.set(true, forKey: "overflowToTrash")
+        defaults.set(45, forKey: "keepMinutes")
+        try check(Line.trashesOverflow && Line.keepMinutes == 45,
+                  "Line cached UserDefaults flags reflect external defaults writes immediately")
+
+        let line = self.line()
+        Line.keepOnLine = 100
+        line.visibleCount = 6
+        var ids: [UUID] = []
+        for i in 0..<30 {
+            let id = line.hang(try png("Win-\(i).png"), quietly: true)!
+            ids.append(id)
+        }
+        line.pin(ids[0], quietly: true)
+        line.pin(ids[1], quietly: true)
+        show(line)
+
+        let initialGrabCount = allGrabViews(window.contentView!).count
+        let initialHits = Set(line.hitRects.keys)
+        try check(line.items.count == 30 && initialGrabCount < 20 && initialGrabCount >= 6,
+                  "Viewport windowing mounts only visible, pinned, and buffered cards (\(initialGrabCount)/30)")
+        try check(!initialHits.isEmpty && initialHits.count <= 8 && !initialHits.contains(ids[10]),
+                  "Viewport windowing keeps hitRects restricted to on-screen cards")
+        try check(initialHits.allSatisfy { line.hasArrived($0) },
+                  "Mounted cards record arrived state so scrolling back will not replay drop-in")
+
+        line.scroll(by: 1600)
+        pump(0.2)
+        let scrolledGrabCount = allGrabViews(window.contentView!).count
+        let scrolledHits = Set(line.hitRects.keys)
+        try check(scrolledGrabCount < 20 && scrolledHits != initialHits && scrolledHits.contains(ids[0]),
+                  "Scrolling shifts visible hit regions while keeping pinned anchors and bounded mounted views")
     }
 
     /// Preview saves over a file by writing a new one and renaming it into

@@ -7,6 +7,46 @@ import UniformTypeIdentifiers
 
 let log = Logger(subsystem: "app.tendedero.Tendedero", category: "line")
 
+/// Thread-safe in-memory cache for a UserDefaults-backed setting, automatically
+/// invalidated whenever UserDefaults.standard notifies of a change.
+final class CachedDefault<Value>: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock<Value?>(initialState: nil)
+    private let loader: () -> Value
+    private var observer: NSObjectProtocol?
+
+    init(_ loader: @escaping () -> Value) {
+        self.loader = loader
+        observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard,
+            queue: nil
+        ) { [weak self] _ in
+            self?.lock.withLock { $0 = nil }
+        }
+    }
+
+    deinit {
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    var value: Value {
+        if let cached = lock.withLock({ $0 }) { return cached }
+        let fresh = loader()
+        return lock.withLock { state in
+            if let existing = state { return existing }
+            state = fresh
+            return fresh
+        }
+    }
+
+    func set(_ newValue: Value, persist: () -> Void) {
+        persist()
+        lock.withLock { $0 = newValue }
+    }
+}
+
 /// One screenshot hanging on the line.
 struct Pegged: Identifiable, Equatable {
     let id = UUID()
@@ -30,22 +70,59 @@ struct Pegged: Identifiable, Equatable {
     /// A password a password manager copied, hung hidden. It lives only in
     /// memory: its card shows dots, it has no file, and it can only be
     /// copied again or taken down.
-    var secret: String?
+    var secret: String? {
+        didSet {
+            if secret != nil {
+                inInbox = false
+                inCustomFolder = false
+            }
+        }
+    }
     var isSecret: Bool { secret != nil }
     /// When the file was last written, as the card shows it. A newer date
     /// means it was edited in another app and the card is out of date.
     var modified: Date?
     /// A screen recording rather than a screenshot.
-    var isRecording: Bool { Tendedero.isRecording(url) }
+    let isRecording: Bool
+    /// A text note in NoteFolder rather than an image or recording.
+    let isText: Bool
+    /// Precomputed path ownership so corner/trash checks avoid repeated syscalls.
+    var inInbox: Bool
+    var inCustomFolder: Bool
+    /// Whether this item still needs its decoded bitmap loaded asynchronously (images/videos during restore).
+    var needsAsyncThumb: Bool = false
 
-    init(url: URL, thumb: NSImage) {
+    init(url: URL, thumb: NSImage, needsAsyncThumb: Bool = false) {
         self.url = url
         self.thumb = thumb
+        self.needsAsyncThumb = needsAsyncThumb
+        self.isRecording = Tendedero.isRecording(url)
+        self.isText = Tendedero.isText(url)
+        self.inInbox = Inbox.isTemporaryFile(url) || NoteFolder.contains(url)
+        self.inCustomFolder = Inbox.isInCustomFolder(url)
         modified = Note.modificationDate(url)
     }
 
+    mutating func refreshPathFlags() {
+        if isSecret {
+            inInbox = false
+            inCustomFolder = false
+        } else {
+            inInbox = Inbox.isTemporaryFile(url) || NoteFolder.contains(url)
+            inCustomFolder = Inbox.isInCustomFolder(url)
+        }
+    }
+
+    var corner: Line.Corner {
+        if kept { return byHand ? .hide : .unpin }
+        if !isSecret && (inInbox || (!byHand && inCustomFolder)) { return .trash }
+        return .hide
+    }
+
     static func == (a: Pegged, b: Pegged) -> Bool {
-        a.id == b.id && a.falling == b.falling && a.flying == b.flying && a.kept == b.kept && a.byHand == b.byHand && a.held == b.held && a.thumb === b.thumb
+        a.id == b.id && a.falling == b.falling && a.flying == b.flying && a.kept == b.kept
+            && a.byHand == b.byHand && a.held == b.held && a.thumb === b.thumb
+            && a.inInbox == b.inInbox && a.inCustomFolder == b.inCustomFolder
     }
 }
 
@@ -53,7 +130,9 @@ struct Pegged: Identifiable, Equatable {
 /// The files never move. The line is only a view onto them.
 @MainActor
 final class Line: ObservableObject {
-    @Published private(set) var items: [Pegged] = []
+    @Published private(set) var items: [Pegged] = [] {
+        didSet { rebuildItemCaches() }
+    }
     @Published private(set) var gust = 0
     @Published private(set) var copiedIDs: Set<UUID> = []
     @Published private(set) var selectedIDs: Set<UUID> = []
@@ -75,7 +154,14 @@ final class Line: ObservableObject {
 
     /// Card frames in window coordinates, reported by the views. The panel
     /// uses them to only catch clicks over photos and let the rest through.
-    var hitRects: [UUID: CGRect] = [:]
+    var hitRects: [UUID: CGRect] = [:] {
+        didSet {
+            if hitRects != oldValue {
+                hitRectsVersion &+= 1
+            }
+        }
+    }
+    private(set) var hitRectsVersion: UInt64 = 0
 
     var maxItems = 8
     /// How many photos fit across the screen. With Keep on line set, the
@@ -89,12 +175,18 @@ final class Line: ObservableObject {
     /// 1 to 100, or nil for as many as fit across the screen. Earlier versions
     /// offered only 25, 50 and 100, which read the same.
     nonisolated static let keepRange = 1...100
+    nonisolated private static let keepOnLineCache = CachedDefault<Int?> {
+        let n = UserDefaults.standard.integer(forKey: "keepOnLine")
+        return keepRange.contains(n) ? n : nil
+    }
     nonisolated static var keepOnLine: Int? {
-        get {
-            let n = UserDefaults.standard.integer(forKey: "keepOnLine")
-            return keepRange.contains(n) ? n : nil
+        get { keepOnLineCache.value }
+        set {
+            let normalized = newValue.flatMap { keepRange.contains($0) ? $0 : nil }
+            keepOnLineCache.set(normalized) {
+                UserDefaults.standard.set(newValue ?? 0, forKey: "keepOnLine")
+            }
         }
-        set { UserDefaults.standard.set(newValue ?? 0, forKey: "keepOnLine") }
     }
 
     /// What a full line does with its oldest photo, from Keep on line. Out of
@@ -106,12 +198,18 @@ final class Line: ObservableObject {
     /// minutes after it came, as the oldest leaves a full one. Nil, the
     /// default, for always. Up to 30 days.
     nonisolated static let keepMinutesRange = 1...(30 * 24 * 60)
+    nonisolated private static let keepMinutesCache = CachedDefault<Int?> {
+        let n = UserDefaults.standard.integer(forKey: "keepMinutes")
+        return keepMinutesRange.contains(n) ? n : nil
+    }
     nonisolated static var keepMinutes: Int? {
-        get {
-            let n = UserDefaults.standard.integer(forKey: "keepMinutes")
-            return keepMinutesRange.contains(n) ? n : nil
+        get { keepMinutesCache.value }
+        set {
+            let normalized = newValue.flatMap { keepMinutesRange.contains($0) ? $0 : nil }
+            keepMinutesCache.set(normalized) {
+                UserDefaults.standard.set(newValue ?? 0, forKey: "keepMinutes")
+            }
         }
-        set { UserDefaults.standard.set(newValue ?? 0, forKey: "keepMinutes") }
     }
 
     /// A short time in the app's language: "30 seconds", "90 seconds",
@@ -138,44 +236,156 @@ final class Line: ObservableObject {
         return formatter.string(from: TimeInterval(minutes * 60)) ?? "\(minutes) min"
     }
 
+    nonisolated private static let trashesOverflowCache = CachedDefault { UserDefaults.standard.bool(forKey: "overflowToTrash") }
     nonisolated static var trashesOverflow: Bool {
-        get { UserDefaults.standard.bool(forKey: "overflowToTrash") }
-        set { UserDefaults.standard.set(newValue, forKey: "overflowToTrash") }
+        get { trashesOverflowCache.value }
+        set { trashesOverflowCache.set(newValue) { UserDefaults.standard.set(newValue, forKey: "overflowToTrash") } }
     }
 
-
+    private static let soundOnCache = CachedDefault { !UserDefaults.standard.bool(forKey: "soundOff") }
     var soundOn: Bool {
-        get { !UserDefaults.standard.bool(forKey: "soundOff") }
-        set { UserDefaults.standard.set(!newValue, forKey: "soundOff") }
+        get { Self.soundOnCache.value }
+        set { Self.soundOnCache.set(newValue) { UserDefaults.standard.set(!newValue, forKey: "soundOff") } }
     }
 
-    var liveCount: Int { items.filter { !$0.falling }.count }
+    private(set) var liveCount: Int = 0
+    private(set) var hasFallingItems: Bool = false
 
     // MARK: Searching
 
     /// The words of what hangs, read once per item.
     let search = SearchIndex()
     /// What is typed in the search field under the line.
-    @Published var query = ""
-    var isSearching: Bool { !SearchIndex.words(query).isEmpty }
+    @Published var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            rebuildSearchCaches()
+        }
+    }
+    private var searchWords: [String] = []
+    private(set) var isSearching: Bool = false
 
     /// What hangs, narrowed by the search. A photo that is falling stays,
     /// so its fall is not cut short.
-    var shown: [Pegged] {
-        let words = SearchIndex.words(query)
-        guard !words.isEmpty else { return items }
-        return items.filter { $0.falling || search.matches($0.url, words) }
+    private(set) var shown: [Pegged] = []
+    private(set) var shownCount: Int = 0
+    private(set) var keptCount: Int = 0
+    private(set) var pinnedLead: Int = 0
+    private var itemIndexByID: [UUID: Int] = [:]
+    private var numberByID: [UUID: Int] = [:]
+    private(set) var shownVersion: UInt64 = 0
+    private(set) var keptVersion: UInt64 = 0
+    private var lastShownIDs: [UUID] = []
+    private var lastKeptStates: [Bool] = []
+    /// Tracks cards that have already played (or skipped) their initial drop-in animation
+    /// so viewport windowing never replays arrival animations when scrolling.
+    private var arrivedIDs: Set<UUID> = []
+    private var thumbnailTask: Task<Void, Never>?
+    private var thumbnailContinuations: [CheckedContinuation<Void, Never>] = []
+    private(set) var isLoadingThumbnails = false
+
+    func waitForThumbnailsReady() async {
+        guard isLoadingThumbnails else { return }
+        await withCheckedContinuation { continuation in
+            thumbnailContinuations.append(continuation)
+        }
     }
 
-    var shownCount: Int { shown.filter { !$0.falling }.count }
+    private func finishThumbnailLoading() {
+        isLoadingThumbnails = false
+        let continuations = thumbnailContinuations
+        thumbnailContinuations.removeAll()
+        for c in continuations { c.resume() }
+        ThumbnailCache.scheduleCleanupIfNeeded()
+    }
 
-    /// Photos hung by hand. They hang together at the left end of the line,
-    /// before the knot, and never fall to make room.
-    var keptCount: Int { items.filter { !$0.falling && $0.kept }.count }
+    func hasArrived(_ id: UUID) -> Bool {
+        arrivedIDs.contains(id)
+    }
 
-    /// How many photos at the start of the line are pinned, the empty
-    /// places of pinned ones that just came down included.
-    var pinnedLead: Int { items.prefix { $0.kept }.count }
+    func markArrived(_ id: UUID) {
+        arrivedIDs.insert(id)
+    }
+
+    private func rebuildItemCaches() {
+        var idxMap: [UUID: Int] = [:]
+        idxMap.reserveCapacity(items.count)
+        var live = 0
+        var kept = 0
+        var lead = 0
+        var hasFalling = false
+        var countingLead = true
+        var keptStates: [Bool] = []
+        keptStates.reserveCapacity(items.count)
+        for (i, item) in items.enumerated() {
+            idxMap[item.id] = i
+            if item.falling {
+                hasFalling = true
+            } else {
+                live += 1
+                if item.kept { kept += 1 }
+            }
+            if countingLead {
+                if item.kept { lead += 1 } else { countingLead = false }
+            }
+            keptStates.append(item.kept)
+        }
+        itemIndexByID = idxMap
+        liveCount = live
+        hasFallingItems = hasFalling
+        keptCount = kept
+        pinnedLead = lead
+        if !arrivedIDs.isEmpty {
+            arrivedIDs = arrivedIDs.filter { idxMap[$0] != nil }
+        }
+        if keptStates != lastKeptStates {
+            lastKeptStates = keptStates
+            keptVersion &+= 1
+        }
+        rebuildShown()
+    }
+
+    private func rebuildSearchCaches() {
+        searchWords = SearchIndex.words(query)
+        isSearching = !searchWords.isEmpty
+        rebuildShown()
+    }
+
+    private func rebuildShown() {
+        let filtered: [Pegged]
+        if searchWords.isEmpty {
+            filtered = items
+        } else {
+            let words = searchWords
+            filtered = items.filter { $0.falling || search.matches($0.url, words) }
+        }
+        shown = filtered
+        var count = 0
+        var numbers: [UUID: Int] = [:]
+        for item in filtered where !item.falling {
+            count += 1
+        }
+        var rank = 1
+        for item in filtered.reversed() where !item.falling && !item.held && !item.kept {
+            numbers[item.id] = rank
+            rank += 1
+            if rank > 9 { break }
+        }
+        shownCount = count
+        numberByID = numbers
+        let ids = filtered.map(\.id)
+        if ids != lastShownIDs {
+            lastShownIDs = ids
+            shownVersion &+= 1
+        }
+    }
+
+    /// Refreshes precomputed inbox/custom folder flags when folder preferences change.
+    func refreshPathFlags() {
+        for i in items.indices {
+            items[i].refreshPathFlags()
+        }
+    }
 
     /// The oldest photo that can fall: the first one past the knot.
     private var oldestLoose: Pegged? { items.first { !$0.falling && !$0.kept && !$0.held } }
@@ -189,7 +399,10 @@ final class Line: ObservableObject {
         self.pasteboard = pasteboard
         self.desktop = desktop
         restore()
-        search.onChange = { [weak self] in self?.objectWillChange.send() }
+        search.onChange = { [weak self] in
+            self?.rebuildShown()
+            self?.objectWillChange.send()
+        }
         // What already hangs is read once, a moment after launch.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.indexForSearch() }
     }
@@ -202,13 +415,22 @@ final class Line: ObservableObject {
 
     @discardableResult
     func hang(_ url: URL, quietly: Bool = false, flying: Bool = false, byHand: Bool = false) -> UUID? {
-        guard !items.contains(where: { $0.url == url && !$0.falling }),
-              let thumb = makeThumbnail(url) else { return nil }
+        guard !items.contains(where: { $0.url == url && !$0.falling }) else { return nil }
+        let thumb: NSImage
+        if Tendedero.isText(url) {
+            let maxPixels = Int(320 * Layout.size.scale)
+            guard let size = noteCardSize(url, maxPixels: maxPixels) else { return nil }
+            thumb = NSImage(size: size)
+        } else {
+            guard let loaded = makeThumbnail(url) else { return nil }
+            thumb = loaded
+        }
         var item = Pegged(url: url, thumb: thumb)
         item.flying = flying
         // Hung by hand, it is pinned from the start, among the pinned ones.
         item.kept = byHand
         item.byHand = byHand
+        if flying { arrivedIDs.insert(item.id) }
         // The line moves anyway for a new photo, so the gaps close with it.
         sweepFallen()
         if byHand { items.insert(item, at: keptCount) } else { items.append(item) }
@@ -326,10 +548,42 @@ final class Line: ObservableObject {
         }
     }
 
+    private var isPruning = false
+    private var prunePending = false
+
     /// Photos whose file was deleted or moved away fall off by themselves.
+    /// File-existence checks run off the main thread; only confirmed missing items drop on MainActor.
     func prune() {
-        for item in items where !item.falling && !item.isSecret && !FileManager.default.fileExists(atPath: item.url.path) {
-            drop(item.id, quietly: true)
+        if isPruning {
+            prunePending = true
+            return
+        }
+        let candidates: [(UUID, String)] = items.compactMap { item in
+            guard !item.falling && !item.isSecret else { return nil }
+            return (item.id, item.url.path)
+        }
+        guard !candidates.isEmpty else { return }
+        isPruning = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let missing = candidates.compactMap { id, path in
+                access(path, F_OK) != 0 ? id : nil
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isPruning = false
+                    for id in missing {
+                        if let idx = self.itemIndexByID[id], !self.items[idx].falling,
+                           access(self.items[idx].url.path, F_OK) != 0 {
+                            self.drop(id, quietly: true)
+                        }
+                    }
+                    if self.prunePending {
+                        self.prunePending = false
+                        self.prune()
+                    }
+                }
+            }
         }
     }
 
@@ -382,10 +636,7 @@ final class Line: ObservableObject {
     }
 
     func number(of id: UUID) -> Int? {
-        let loose = keyboardOrder.filter { !$0.kept }
-        guard let i = loose.lastIndex(where: { $0.id == id }) else { return nil }
-        let n = loose.count - i
-        return n <= 9 ? n : nil
+        numberByID[id]
     }
 
     /// Scrolls just enough for a photo to hang whole in view.
@@ -674,9 +925,8 @@ final class Line: ObservableObject {
     /// to the Trash, or the folder would fill up with forgotten screenshots.
     /// Files anywhere else, like the Desktop, stay where they are.
     func isInInbox(_ id: UUID) -> Bool {
-        guard let item = items.first(where: { $0.id == id }) else { return false }
-        // Copied text and links are Tendedero's own files too.
-        return Inbox.isTemporaryFile(item.url) || NoteFolder.contains(item.url)
+        guard let idx = itemIndexByID[id] else { return false }
+        return items[idx].inInbox
     }
 
     /// Whether taking the photo down sends its file to the Trash: one in
@@ -686,13 +936,15 @@ final class Line: ObservableObject {
     /// Take everything down. A full line or a photo's time running out leaves
     /// the file where it is, and so does anything hung by hand.
     func trashesWhenTakenDown(_ id: UUID) -> Bool {
-        guard let item = items.first(where: { $0.id == id }), !item.isSecret else { return false }
-        return isInInbox(id) || (!item.byHand && Inbox.isInCustomFolder(item.url))
+        guard let idx = itemIndexByID[id] else { return false }
+        let item = items[idx]
+        guard !item.isSecret else { return false }
+        return item.inInbox || (!item.byHand && item.inCustomFolder)
     }
 
     func isOnDesktop(_ id: UUID) -> Bool {
-        guard let item = items.first(where: { $0.id == id }) else { return false }
-        return item.url.deletingLastPathComponent().standardizedFileURL == desktop.standardizedFileURL
+        guard let idx = itemIndexByID[id] else { return false }
+        return items[idx].url.deletingLastPathComponent().standardizedFileURL == desktop.standardizedFileURL
     }
 
     /// What the button in a photo's corner does.
@@ -706,9 +958,8 @@ final class Line: ObservableObject {
     }
 
     func corner(of id: UUID) -> Corner {
-        guard let item = items.first(where: { $0.id == id }) else { return .hide }
-        if item.kept { return item.byHand ? .hide : .unpin }
-        return trashesWhenTakenDown(id) ? .trash : .hide
+        guard let idx = itemIndexByID[id] else { return .hide }
+        return items[idx].corner
     }
 
     /// The button in the corner.
@@ -867,6 +1118,7 @@ final class Line: ObservableObject {
         items[i].thumb = thumb
         items[i].modified = Note.modificationDate(url)
         indexForSearch()
+        rebuildShown()
     }
 
     /// Quick Look on this photo, with the rest of the line a key press away.
@@ -876,18 +1128,26 @@ final class Line: ObservableObject {
         QuickLook.shared.show(live.map(\.url), at: index)
     }
 
+    private var isRefreshingEdited = false
+    private var refreshEditedPending = false
+
     /// A file edited in another app shows the new version, on the line and
     /// held in front of you: a note its new words, a screenshot saved over
     /// in Preview its new picture.
     /// The dates are read off the main thread: a photo may live on a network
     /// drive that is slow to answer. Only what changed is redrawn.
     func refreshEdited() {
+        if isRefreshingEdited {
+            refreshEditedPending = true
+            return
+        }
         // A note is compared with the words last read, a photo with its card.
-        let known: [(URL, Date?, Bool)] = items.filter { !$0.falling }.map { item in
-            let text = isText(item.url)
-            return (item.url, text ? Note.peek(item.url)?.modified : item.modified, text)
+        let known: [(URL, Date?, Bool)] = items.compactMap { item in
+            guard !item.falling else { return nil }
+            return (item.url, item.isText ? Note.peek(item.url)?.modified : item.modified, item.isText)
         }
         guard !known.isEmpty else { return }
+        isRefreshingEdited = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let changed = known.compactMap { url, before, text -> URL? in
                 guard let modified = Note.modificationDate(url) else { return nil }
@@ -895,23 +1155,64 @@ final class Line: ObservableObject {
                 if text && before == nil { return nil }
                 return modified != before ? url : nil
             }
-            guard !changed.isEmpty else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isRefreshingEdited = false
                     for url in changed {
-                        self?.reloadThumbnail(for: url)
+                        self.reloadThumbnail(for: url)
                         Held.reload(url)
+                    }
+                    if self.refreshEditedPending {
+                        self.refreshEditedPending = false
+                        self.refreshEdited()
                     }
                 }
             }
         }
     }
 
+    /// Lazily resolves a real rasterized NSImage for notes or pending async items
+    /// when needed for drag previews, falling cards, or fallback zoom.
+    func resolvedThumb(for id: UUID) -> NSImage? {
+        guard let idx = itemIndexByID[id] else { return nil }
+        return resolvedThumb(for: items[idx])
+    }
+
+    func resolvedThumb(for item: Pegged) -> NSImage {
+        if !item.thumb.representations.isEmpty { return item.thumb }
+        let maxPixels = Int(320 * Layout.size.scale)
+        if item.isText, let rendered = noteCard(item.url, maxPixels: maxPixels) {
+            if let idx = itemIndexByID[item.id] {
+                items[idx].thumb = rendered
+            }
+            return rendered
+        }
+        if !item.isSecret, let decoded = makeThumbnail(item.url, maxPixels: maxPixels) {
+            if let idx = itemIndexByID[item.id] {
+                items[idx].thumb = decoded
+                items[idx].needsAsyncThumb = false
+            }
+            return decoded
+        }
+        return item.thumb
+    }
+
     /// After a change of size, every photo is redrawn sharp at the new one.
     func reloadThumbnails() {
+        let maxPixels = Int(320 * Layout.size.scale)
         for i in items.indices where !items[i].falling {
-            if let thumb = items[i].isSecret ? secretCard() : makeThumbnail(items[i].url) { items[i].thumb = thumb }
+            if items[i].isSecret {
+                if let thumb = secretCard() { items[i].thumb = thumb }
+            } else if items[i].isText {
+                if let size = noteCardSize(items[i].url, maxPixels: maxPixels) {
+                    items[i].thumb = NSImage(size: size)
+                }
+            } else {
+                items[i].needsAsyncThumb = true
+            }
         }
+        startThumbnailPipeline(maxPixels: maxPixels)
     }
 
     func reveal(_ id: UUID) {
@@ -1183,16 +1484,104 @@ final class Line: ObservableObject {
         // A photo from before For how long existed counts from now, so no
         // line empties all at once on updating.
         let hungAt = UserDefaults.standard.dictionary(forKey: hungAtKey) as? [String: Date] ?? [:]
-        for path in paths where FileManager.default.fileExists(atPath: path) {
+        let maxPixels = Int(320 * Layout.size.scale)
+        var restored: [Pegged] = []
+        var seenURLs: Set<URL> = []
+        restored.reserveCapacity(paths.count)
+        for path in paths where access(path, F_OK) == 0 {
             let url = URL(fileURLWithPath: path)
-            guard !items.contains(where: { $0.url == url }), let thumb = makeThumbnail(url) else { continue }
-            var item = Pegged(url: url, thumb: thumb)
+            guard seenURLs.insert(url).inserted else { continue }
+            let thumb: NSImage
+            let needsAsync: Bool
+            if Tendedero.isText(url) {
+                guard let size = noteCardSize(url, maxPixels: maxPixels) else { continue }
+                thumb = NSImage(size: size)
+                needsAsync = false
+            } else if Tendedero.isRecording(url) {
+                let size = ThumbnailCache.cachedSize(for: url, maxPixels: maxPixels)
+                    ?? CGSize(width: CGFloat(maxPixels), height: max(1, (CGFloat(maxPixels) * 9.0 / 16.0).rounded()))
+                thumb = NSImage(size: size)
+                needsAsync = true
+            } else {
+                guard let size = ThumbnailCache.imagePixelSize(url, maxPixels: maxPixels) else { continue }
+                thumb = NSImage(size: size)
+                needsAsync = true
+            }
+            var item = Pegged(url: url, thumb: thumb, needsAsyncThumb: needsAsync)
             item.byHand = byHand.contains(path)
             item.kept = kept.contains(path) || item.byHand
             if let date = hungAt[path] { item.hungAt = date }
-            items.append(item)
+            arrivedIDs.insert(item.id)
+            restored.append(item)
         }
-        keepKeptFirst()
+        let keptItems = restored.filter { $0.kept && !$0.falling }
+        if restored.prefix(keptItems.count).map(\.id) != keptItems.map(\.id) {
+            restored = keptItems + restored.filter { !($0.kept && !$0.falling) }
+        }
+        items = restored
+        startThumbnailPipeline(maxPixels: maxPixels)
+    }
+
+    private func startThumbnailPipeline(maxPixels: Int) {
+        thumbnailTask?.cancel()
+        var priorityWork: [(UUID, URL)] = []
+        var backgroundWork: [(UUID, URL)] = []
+        let count = items.count
+        let tailStart = max(0, count - visibleCount)
+        for (idx, item) in items.enumerated() where item.needsAsyncThumb && !item.falling && !item.isSecret {
+            if item.kept || idx >= tailStart {
+                priorityWork.append((item.id, item.url))
+            } else {
+                backgroundWork.append((item.id, item.url))
+            }
+        }
+        guard !priorityWork.isEmpty || !backgroundWork.isEmpty else {
+            finishThumbnailLoading()
+            return
+        }
+        isLoadingThumbnails = true
+        thumbnailTask = Task { [weak self] in
+            if !priorityWork.isEmpty {
+                let decoded = await Self.decodeBatch(priorityWork, maxPixels: maxPixels)
+                guard !Task.isCancelled, let self else { return }
+                self.applyDecodedThumbnails(decoded)
+            }
+            if !backgroundWork.isEmpty {
+                let decoded = await Self.decodeBatch(backgroundWork, maxPixels: maxPixels)
+                guard !Task.isCancelled, let self else { return }
+                self.applyDecodedThumbnails(decoded)
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.finishThumbnailLoading()
+        }
+    }
+
+    private func applyDecodedThumbnails(_ decoded: [(UUID, NSImage)]) {
+        guard !decoded.isEmpty else { return }
+        for (id, image) in decoded {
+            guard let idx = itemIndexByID[id] else { continue }
+            items[idx].thumb = image
+            items[idx].needsAsyncThumb = false
+        }
+    }
+
+    nonisolated private static func decodeBatch(_ batch: [(UUID, URL)], maxPixels: Int) async -> [(UUID, NSImage)] {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let results = UnsafeMutableBufferPointer<(UUID, NSImage)?>.allocate(capacity: batch.count)
+                results.initialize(repeating: nil)
+                DispatchQueue.concurrentPerform(iterations: batch.count) { i in
+                    let (id, url) = batch[i]
+                    if let image = makeThumbnail(url, maxPixels: maxPixels, syncCacheWrite: true) {
+                        results[i] = (id, image)
+                    }
+                }
+                let compacted = results.compactMap { $0 }
+                results.deinitialize()
+                results.deallocate()
+                continuation.resume(returning: compacted)
+            }
+        }
     }
 
     // MARK: Helpers
@@ -1251,9 +1640,255 @@ final class Line: ObservableObject {
 
     private func pngData(_ url: URL) -> Data? {
         if url.pathExtension.lowercased() == "png" { return try? Data(contentsOf: url) }
-        guard let tiff = NSImage(contentsOf: url)?.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff) else { return nil }
-        return rep.representation(using: .png, properties: [:])
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImageFromSource(dest, source, 0, nil)
+        return CGImageDestinationFinalize(dest) ? data as Data : nil
+    }
+}
+
+/// Pre-decoded disk thumbnail and size cache under the user's Caches directory.
+/// Respects CFFIXED_USER_HOME / HOME in isolated test sandboxes.
+enum ThumbnailCache {
+    nonisolated private static let magic: UInt32 = 0x54484D31 // "THM1"
+    nonisolated private static let maxCachedPixelEdge = 512
+    nonisolated private static let maxCacheBytes: Int64 = 64 * 1024 * 1024
+    nonisolated private static let targetCacheBytes: Int64 = 48 * 1024 * 1024
+    nonisolated private static let maxCacheAge: TimeInterval = 30 * 24 * 60 * 60
+    nonisolated private static let activeFileGrace: TimeInterval = 60
+    nonisolated private static let srgbSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    nonisolated private static let bgraBitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+    nonisolated private static let writeQueue = DispatchQueue(label: "app.tendedero.thumb-cache-write", qos: .utility)
+    nonisolated private static let cleanupQueue = DispatchQueue(label: "app.tendedero.thumb-cache-cleanup", qos: .background)
+    nonisolated private static let cleanupScheduled = OSAllocatedUnfairLock(initialState: false)
+
+    nonisolated private static var cacheDir: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Tendedero", isDirectory: true)
+            .appendingPathComponent("ThumbCache", isDirectory: true)
+    }
+
+    nonisolated private static let dirReady: Bool = {
+        (try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)) != nil
+    }()
+
+    nonisolated private static func fileKey(for url: URL, maxPixels: Int) -> String? {
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { return nil }
+        let input = "\(url.path)|\(st.st_mtimespec.tv_sec)|\(st.st_mtimespec.tv_nsec)|\(st.st_size)|\(maxPixels)"
+        var h1: UInt64 = 0xcbf29ce484222325
+        var h2: UInt64 = 0x84222325cbf29ce4
+        for byte in input.utf8 {
+            h1 ^= UInt64(byte)
+            h1 &*= 0x100000001b3
+            h2 &*= 0x100000001b3
+            h2 ^= UInt64(byte)
+        }
+        return String(format: "%016llx%016llx", h1, h2)
+    }
+
+    nonisolated static func imagePixelSize(_ url: URL, maxPixels: Int) -> CGSize? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let rawW = props[kCGImagePropertyPixelWidth] as? CGFloat,
+              let rawH = props[kCGImagePropertyPixelHeight] as? CGFloat,
+              rawW > 0, rawH > 0 else { return nil }
+        let swapped: Bool
+        if let orientation = props[kCGImagePropertyOrientation] as? UInt32, (5...8).contains(orientation) {
+            swapped = true
+        } else {
+            swapped = false
+        }
+        let w = swapped ? rawH : rawW
+        let h = swapped ? rawW : rawH
+        let scale = min(1, CGFloat(maxPixels) / max(w, h))
+        return CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
+    }
+
+    nonisolated static func cachedSize(for url: URL, maxPixels: Int) -> CGSize? {
+        guard let key = fileKey(for: url, maxPixels: maxPixels) else { return nil }
+        let file = cacheDir.appendingPathComponent("\(key).size")
+        guard let data = try? Data(contentsOf: file), data.count == MemoryLayout<Double>.size * 2 else { return nil }
+        let w = data.withUnsafeBytes { $0.load(fromByteOffset: 0, as: Double.self) }
+        let h = data.withUnsafeBytes { $0.load(fromByteOffset: MemoryLayout<Double>.size, as: Double.self) }
+        guard w > 0, h > 0 else { return nil }
+        return CGSize(width: w, height: h)
+    }
+
+    nonisolated static func saveSize(_ size: CGSize, for url: URL, maxPixels: Int) {
+        guard dirReady, let key = fileKey(for: url, maxPixels: maxPixels) else { return }
+        let file = cacheDir.appendingPathComponent("\(key).size")
+        var values = (Double(size.width), Double(size.height))
+        let data = withUnsafeBytes(of: &values) { Data($0) }
+        try? data.write(to: file, options: .atomic)
+    }
+
+    nonisolated static func load(for url: URL, maxPixels: Int) -> NSImage? {
+        guard maxPixels <= maxCachedPixelEdge,
+              let key = fileKey(for: url, maxPixels: maxPixels) else { return nil }
+        let file = cacheDir.appendingPathComponent("\(key).thumb")
+        guard let data = try? Data(contentsOf: file), data.count > 16 else { return nil }
+        let (magicVal, width, height, bytesPerRow) = data.withUnsafeBytes { ptr -> (UInt32, Int, Int, Int) in
+            let m = ptr.load(fromByteOffset: 0, as: UInt32.self)
+            let w = Int(ptr.load(fromByteOffset: 4, as: UInt32.self))
+            let h = Int(ptr.load(fromByteOffset: 8, as: UInt32.self))
+            let bpr = Int(ptr.load(fromByteOffset: 12, as: UInt32.self))
+            return (m, w, h, bpr)
+        }
+        guard magicVal == magic,
+              width > 0, width <= maxCachedPixelEdge,
+              height > 0, height <= maxCachedPixelEdge,
+              bytesPerRow == width * 4,
+              data.count == 16 + height * bytesPerRow else { return nil }
+        let pixelData = data.subdata(in: 16..<data.count)
+        guard let provider = CGDataProvider(data: pixelData as CFData),
+              let cg = CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: bytesPerRow,
+                space: srgbSpace,
+                bitmapInfo: CGBitmapInfo(rawValue: bgraBitmapInfo),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: true,
+                intent: .defaultIntent
+              ) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: width, height: height))
+    }
+
+    nonisolated static func saveAsync(_ cg: CGImage, for url: URL, maxPixels: Int) {
+        guard maxPixels <= maxCachedPixelEdge, dirReady else { return }
+        writeQueue.async {
+            _ = saveSync(cg, for: url, maxPixels: maxPixels)
+        }
+    }
+
+    @discardableResult
+    nonisolated static func saveSync(_ cg: CGImage, for url: URL, maxPixels: Int) -> NSImage? {
+        let w = cg.width, h = cg.height
+        guard w > 0, h > 0 else { return nil }
+        guard maxPixels <= maxCachedPixelEdge,
+              w <= maxCachedPixelEdge, h <= maxCachedPixelEdge,
+              dirReady,
+              let key = fileKey(for: url, maxPixels: maxPixels) else {
+            return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
+        }
+        let bpr = w * 4
+        let pixelBytesCount = h * bpr
+        var buffer = Data(count: 16 + pixelBytesCount)
+        let ok = buffer.withUnsafeMutableBytes { rawPtr -> Bool in
+            guard let base = rawPtr.baseAddress else { return false }
+            base.storeBytes(of: magic, toByteOffset: 0, as: UInt32.self)
+            base.storeBytes(of: UInt32(w), toByteOffset: 4, as: UInt32.self)
+            base.storeBytes(of: UInt32(h), toByteOffset: 8, as: UInt32.self)
+            base.storeBytes(of: UInt32(bpr), toByteOffset: 12, as: UInt32.self)
+            guard let ctx = CGContext(
+                data: base.advanced(by: 16),
+                width: w,
+                height: h,
+                bitsPerComponent: 8,
+                bytesPerRow: bpr,
+                space: srgbSpace,
+                bitmapInfo: bgraBitmapInfo
+            ) else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard ok else { return NSImage(cgImage: cg, size: NSSize(width: w, height: h)) }
+        let file = cacheDir.appendingPathComponent("\(key).thumb")
+        try? buffer.write(to: file, options: .atomic)
+        saveSize(CGSize(width: w, height: h), for: url, maxPixels: maxPixels)
+        let pixelData = buffer.subdata(in: 16..<buffer.count)
+        if let provider = CGDataProvider(data: pixelData as CFData),
+           let decoded = CGImage(
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: bpr,
+            space: srgbSpace,
+            bitmapInfo: CGBitmapInfo(rawValue: bgraBitmapInfo),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: true,
+            intent: .defaultIntent
+           ) {
+            return NSImage(cgImage: decoded, size: NSSize(width: w, height: h))
+        }
+        return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
+    }
+
+    nonisolated static func scheduleCleanupIfNeeded() {
+        let shouldRun = cleanupScheduled.withLock { ran -> Bool in
+            if ran { return false }
+            ran = true
+            return true
+        }
+        guard shouldRun else { return }
+        cleanupQueue.async {
+            performCleanup()
+        }
+    }
+
+    nonisolated private static func performCleanup() {
+        guard let dir = cacheDir.withUnsafeFileSystemRepresentation({ opendir($0) }) else { return }
+        defer { closedir(dir) }
+        let dirfd = Darwin.dirfd(dir)
+        let now = Date().timeIntervalSince1970
+        struct Entry {
+            let name: String
+            let size: Int64
+            let mtime: TimeInterval
+            let lastAccess: TimeInterval
+        }
+        var entries: [Entry] = []
+        var totalBytes: Int64 = 0
+        while let entry = readdir(dir) {
+            withUnsafePointer(to: &entry.pointee.d_name) { rawPtr in
+                rawPtr.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) { namePtr in
+                    if namePtr[0] == 0x2E { return }
+                    var st = stat()
+                    guard fstatat(dirfd, namePtr, &st, AT_SYMLINK_NOFOLLOW) == 0,
+                          (st.st_mode & S_IFMT) == S_IFREG else { return }
+                    let name = String(cString: namePtr)
+                    let size = Int64(st.st_size)
+                    let mtime = TimeInterval(st.st_mtimespec.tv_sec)
+                        + TimeInterval(st.st_mtimespec.tv_nsec) / 1_000_000_000.0
+                    let atime = TimeInterval(st.st_atimespec.tv_sec)
+                        + TimeInterval(st.st_atimespec.tv_nsec) / 1_000_000_000.0
+                    totalBytes += size
+                    entries.append(Entry(name: name, size: size, mtime: mtime, lastAccess: max(mtime, atime)))
+                }
+            }
+        }
+        guard !entries.isEmpty else { return }
+
+        var remaining: [Entry] = []
+        remaining.reserveCapacity(entries.count)
+        for item in entries {
+            let ageSinceWrite = now - item.mtime
+            let ageSinceAccess = now - item.lastAccess
+            if ageSinceWrite > activeFileGrace && ageSinceAccess > maxCacheAge {
+                if item.name.withCString({ unlinkat(dirfd, $0, 0) }) == 0 {
+                    totalBytes -= item.size
+                    continue
+                }
+            }
+            remaining.append(item)
+        }
+
+        guard totalBytes > maxCacheBytes else { return }
+        remaining.sort { $0.mtime < $1.mtime }
+        for item in remaining {
+            guard totalBytes > targetCacheBytes else { break }
+            if now - item.mtime <= activeFileGrace { continue }
+            if item.name.withCString({ unlinkat(dirfd, $0, 0) }) == 0 {
+                totalBytes -= item.size
+            }
+        }
     }
 }
 
@@ -1325,24 +1960,42 @@ let selfCopyType = NSPasteboard.PasteboardType("app.tendedero.SelfCopy")
 
 /// The default size covers a card at twice its size in points, as on a
 /// Retina screen, and no more: every photo on the line keeps one in memory.
-func makeThumbnail(_ url: URL, maxPixels: Int = Int(320 * Layout.size.scale), full: Bool = false) -> NSImage? {
-    if isRecording(url) { return firstFrame(url, maxPixels: maxPixels) }
+func makeThumbnail(_ url: URL, maxPixels: Int = Int(320 * Layout.size.scale), full: Bool = false, syncCacheWrite: Bool = false) -> NSImage? {
     if isText(url) { return MainActor.assumeIsolated { noteCard(url, maxPixels: maxPixels, full: full) } }
+    if !full, let cached = ThumbnailCache.load(for: url, maxPixels: maxPixels) {
+        return cached
+    }
+    if isRecording(url) {
+        guard let cg = firstFrameCG(url, maxPixels: maxPixels) else { return nil }
+        if !full, maxPixels <= 512 {
+            if syncCacheWrite {
+                return ThumbnailCache.saveSync(cg, for: url, maxPixels: maxPixels)
+            }
+            ThumbnailCache.saveAsync(cg, for: url, maxPixels: maxPixels)
+        }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    }
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
     let options: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
         kCGImageSourceCreateThumbnailWithTransform: true,
         kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        kCGImageSourceShouldCacheImmediately: true,
     ]
     guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+    if !full, maxPixels <= 512 {
+        if syncCacheWrite {
+            return ThumbnailCache.saveSync(cg, for: url, maxPixels: maxPixels)
+        }
+        ThumbnailCache.saveAsync(cg, for: url, maxPixels: maxPixels)
+    }
     return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
 }
 
 /// A recording shows its first frame.
-private func firstFrame(_ url: URL, maxPixels: Int) -> NSImage? {
+private func firstFrameCG(_ url: URL, maxPixels: Int) -> CGImage? {
     let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
     generator.appliesPreferredTrackTransform = true
     generator.maximumSize = CGSize(width: maxPixels, height: maxPixels)
-    guard let cg = try? generator.copyCGImage(at: .zero, actualTime: nil) else { return nil }
-    return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    return try? generator.copyCGImage(at: .zero, actualTime: nil)
 }

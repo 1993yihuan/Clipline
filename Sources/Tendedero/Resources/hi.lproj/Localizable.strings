@@ -32,10 +32,8 @@
 "New images saved to this folder will hang on the line." = "इस फ़ोल्डर में सेव होने वाली नई तस्वीरें रस्सी पर टँग जाएँगी।";
 "Shortcut" = "शॉर्टकट";
 "Change Shortcut…" = "शॉर्टकट बदलें…";
-"Change Shortcut" = "शॉर्टकट बदलें";
 "None" = "कोई नहीं";
 "Space" = "Space";
-"Press the new shortcut" = "नया शॉर्टकट दबाएँ";
 "Escape cancels. Delete removes the shortcut." = "Escape दबाने से रद्द होता है। Delete से शॉर्टकट हट जाता है।";
 "Size" = "आकार";
 "Small" = "छोटा";
