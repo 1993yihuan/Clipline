@@ -173,6 +173,10 @@ extension AppDelegate {
             if searchBar?.isShown == true { endSearch(tuckAway: false) }
             zoom.hide()
             undoAnchor = nil
+            isExternalDropActive = false
+            line.dropZone = nil
+            externalDropMouseUpWork?.cancel()
+            externalDropMouseUpWork = nil
             holdPutBackKey(false)
             line.clearSelection()
             holdSelectionKeys(false)
@@ -562,9 +566,23 @@ extension AppDelegate {
         // Keep the line down while something hangs on it.
         let keptDown = Self.keepsDown && line.liveCount > 0
         let busy = keptDown || pinned || searching || atUndoAnchor || GrabView.isDragging || GrabView.isShowingMenu || Share.shared.isOpen
-            || line.pressedID != nil || now < peekUntil
+            || isExternalDropActive || line.pressedID != nil || now < peekUntil
+        if isExternalDropActive && NSEvent.pressedMouseButtons == 0 && !(dropView?.isPerformingDrop ?? false) {
+            scheduleExternalDropCleanupIfNeeded()
+        }
         if inside || busy {
-            awaySince = nil
+            if inside {
+                awaySince = nil
+            } else if isExternalDropActive {
+                let since = awaySince ?? now
+                awaySince = since
+                if now.timeIntervalSince(since) >= Self.retractDelay {
+                    awaySince = nil
+                    endExternalDrop()
+                }
+            } else {
+                awaySince = nil
+            }
         } else {
             let since = awaySince ?? now
             awaySince = since
@@ -666,11 +684,127 @@ extension AppDelegate {
     /// whatever is underneath.
     private func updateMousePassThrough(_ mouse: NSPoint) {
         guard !GrabView.isDragging else { return }
+        if isExternalDropActive {
+            if panel.ignoresMouseEvents { panel.ignoresMouseEvents = false }
+            return
+        }
         let local = panel.convertPoint(fromScreen: mouse)
         let flipped = CGPoint(x: local.x, y: panel.frame.height - local.y)
         let overPhoto = line.hitRects.values.contains { $0.insetBy(dx: -4, dy: -4).contains(flipped) }
         if panel.ignoresMouseEvents == overPhoto {
             panel.ignoresMouseEvents = !overPhoto
+        }
+    }
+
+    // MARK: External Drop-to-Hang Wakeup
+
+    func installExternalDragMonitors() {
+        guard externalDragMonitors.isEmpty else { return }
+        let down: (NSEvent?) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleExternalMouseDown() }
+        }
+        let drag: (NSEvent?) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleExternalMouseDragged() }
+        }
+        let up: (NSEvent?) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleExternalMouseUp() }
+        }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown, handler: down) {
+            externalDragMonitors.append(m)
+        }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged, handler: drag) {
+            externalDragMonitors.append(m)
+        }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: up) {
+            externalDragMonitors.append(m)
+        }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown, handler: { e in down(e); return e }) {
+            externalDragMonitors.append(m)
+        }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDragged, handler: { e in drag(e); return e }) {
+            externalDragMonitors.append(m)
+        }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp, handler: { e in up(e); return e }) {
+            externalDragMonitors.append(m)
+        }
+    }
+
+    func removeExternalDragMonitors() {
+        for monitor in externalDragMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        externalDragMonitors.removeAll()
+        externalDropMouseUpWork?.cancel()
+        externalDropMouseUpWork = nil
+    }
+
+    private func handleExternalMouseDown() {
+        externalDropMouseUpWork?.cancel()
+        externalDropMouseUpWork = nil
+        dragPasteboardCountAtMouseDown = NSPasteboard(name: .drag).changeCount
+        externalDragConfirmed = false
+    }
+
+    private func handleExternalMouseDragged() {
+        guard !GrabView.isDragging, line.draggingID == nil, line.reorder == nil else { return }
+        if !externalDragConfirmed {
+            guard let baseCount = dragPasteboardCountAtMouseDown else { return }
+            let dragPB = NSPasteboard(name: .drag)
+            guard dragPB.changeCount != baseCount, DropPayload.canAccept(dragPB) else { return }
+            externalDragConfirmed = true
+        }
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) else { return }
+        let triggerBand = Self.menuBarBand(of: screen).insetBy(dx: 0, dy: -4)
+        guard NSMouseInRect(mouse, triggerBand, false), !AreaEditor.isOpen else { return }
+        guard !FullScreen.blocksLine(on: screen), !OneDesktop.blocksLine(on: screen), !Self.missionControlIsOpen else {
+            return
+        }
+        activateExternalDrop(on: screen)
+    }
+
+    private func handleExternalMouseUp() {
+        dragPasteboardCountAtMouseDown = nil
+        externalDragConfirmed = false
+        if isExternalDropActive {
+            scheduleExternalDropCleanupIfNeeded()
+        }
+    }
+
+    private func scheduleExternalDropCleanupIfNeeded() {
+        guard externalDropMouseUpWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.externalDropMouseUpWork = nil
+            guard self.isExternalDropActive, !(self.dropView?.isPerformingDrop ?? false) else { return }
+            self.endExternalDrop()
+        }
+        externalDropMouseUpWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
+    }
+
+    func activateExternalDrop(on screen: NSScreen) {
+        if panel.screen != screen {
+            panel.placeOnScreen(screen)
+            updateCapacity()
+        }
+        isExternalDropActive = true
+        panel.ignoresMouseEvents = false
+        wanted = true
+        refresh()
+        reveal()
+    }
+
+    func endExternalDrop() {
+        externalDropMouseUpWork?.cancel()
+        externalDropMouseUpWork = nil
+        guard isExternalDropActive || line.dropZone != nil else { return }
+        isExternalDropActive = false
+        line.dropZone = nil
+        updateMousePassThrough(NSEvent.mouseLocation)
+        if line.liveCount == 0 && !keepOpen && undoAnchor == nil {
+            wanted = false
+            refresh()
         }
     }
 

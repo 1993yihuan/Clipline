@@ -158,7 +158,7 @@ extension Line {
         let keptCount = items.filter { !$0.falling && $0.kept }.count
         let undoIndex = item.kept ? originInZone : keptCount + originInZone
         remember(TakenDown(url: item.url, index: undoIndex, trashed: nil,
-                           kept: item.kept, byHand: item.byHand,
+                           kept: item.kept, byHand: item.byHand, droppedManually: item.droppedManually,
                            itemID: item.id, reorderChange: true), in: UUID())
         if !item.isSecret { save() }
     }

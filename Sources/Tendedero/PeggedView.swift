@@ -109,6 +109,16 @@ struct PeggedView: View, Equatable {
         return CGSize(width: size.width * scale, height: size.height * scale)
     }
 
+    static func photoSize(for item: Pegged) -> CGSize {
+        if item.isSecret {
+            return CGSize(width: SecretFace.side, height: SecretFace.side)
+        }
+        if item.isGenericFile && !item.hasContentThumbnail {
+            return FileCardView.fallbackInnerSize
+        }
+        return photoSize(for: item.thumb.size)
+    }
+
     /// The card around the photo: the photo plus the glass inset.
     static func cardSize(for size: CGSize) -> CGSize {
         let p = photoSize(for: size)
@@ -120,12 +130,12 @@ struct PeggedView: View, Equatable {
 
     /// A hidden password is a small square of its own, not a picture.
     private var photoSize: CGSize {
-        item.isSecret ? CGSize(width: SecretFace.side, height: SecretFace.side) : Self.photoSize(for: item.thumb.size)
+        Self.photoSize(for: item)
     }
 
     static func cardSize(for item: Pegged) -> CGSize {
-        guard item.isSecret else { return cardSize(for: item.thumb.size) }
-        return CGSize(width: SecretFace.side + Frame.inset * 2, height: SecretFace.side + Frame.inset * 2)
+        let p = photoSize(for: item)
+        return CGSize(width: p.width + Frame.inset * 2, height: p.height + Frame.inset * 2)
     }
 
     /// A photo shows its picture. Copied text is drawn live as a sheet from
@@ -138,6 +148,13 @@ struct PeggedView: View, Equatable {
             SecretFace()
         } else if item.isText, let note = Note.cached(item.url) {
             NoteSheet(note: note, width: photoSize.width, height: photoSize.height)
+        } else if item.isGenericFile {
+            FileCardView(
+                url: item.url,
+                thumb: item.thumb,
+                hasContentThumbnail: item.hasContentThumbnail,
+                size: photoSize
+            )
         } else if item.thumb.representations.isEmpty {
             Color.clear
         } else {

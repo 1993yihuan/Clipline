@@ -73,6 +73,8 @@
 
 /* LineView */
 "Take a screenshot and it will hang here" = "Take a screenshot and it will hang here";
+"Drop to hang" = "Drop to hang";
+"Drop to pin" = "Drop to pin";
 
 /* PeggedView */
 "Copied" = "Copied";

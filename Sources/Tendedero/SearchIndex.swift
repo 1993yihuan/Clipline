@@ -37,10 +37,30 @@ final class SearchIndex {
         let live = Set(urls.map(\.path))
         let before = entries.count
         entries = entries.filter { live.contains($0.key) }
-        if entries.count != before { scheduleSave() }
-        let candidates = urls.filter { !isText($0) && !reading.contains($0.path) }
-        guard !candidates.isEmpty else { return }
-        let knownModified = candidates.map { ($0, entries[$0.path]?.modified) }
+        var changed = entries.count != before
+
+        var ocrCandidates: [URL] = []
+        for url in urls {
+            switch classify(url) {
+            case .text:
+                continue
+            case .file:
+                let modified = Note.modificationDate(url)?.timeIntervalSince1970 ?? 0
+                let existing = entries[url.path]
+                if existing?.modified != modified || existing?.text.isEmpty != false {
+                    let folded = Self.fold(FileThumbnail.searchText(for: url))
+                    entries[url.path] = Entry(modified: modified, text: folded)
+                    changed = true
+                }
+            case .image, .recording:
+                if !reading.contains(url.path) {
+                    ocrCandidates.append(url)
+                }
+            }
+        }
+        if changed { scheduleSave() }
+        guard !ocrCandidates.isEmpty else { return }
+        let knownModified = ocrCandidates.map { ($0, entries[$0.path]?.modified) }
         queue.async { [weak self] in
             var skipped: [String] = []
             for (url, beforeMod) in knownModified {
@@ -71,7 +91,7 @@ final class SearchIndex {
                 }
             }
         }
-        for url in candidates { reading.insert(url.path) }
+        for url in ocrCandidates { reading.insert(url.path) }
     }
 
     /// The text in a picture, or in a recording's first frame.
@@ -97,8 +117,12 @@ final class SearchIndex {
         if isText(url) {
             guard let note = Note.cached(url) else { return false }
             text = note.foldedSearchText
+        } else if let indexed = entries[url.path]?.text {
+            text = indexed
+        } else if classify(url) == .file {
+            text = Self.fold(FileThumbnail.searchText(for: url))
         } else {
-            text = entries[url.path]?.text ?? ""
+            text = ""
         }
         return words.allSatisfy { text.contains($0) }
     }

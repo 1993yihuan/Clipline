@@ -30,6 +30,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var isRecordingShortcuts = false
     var searchBar: SearchBar!
     var zoom = Zoom()
+    var dropView: LineDropView!
+    var isExternalDropActive = false
+    var externalDragMonitors: [Any] = []
+    var dragPasteboardCountAtMouseDown: Int?
+    var externalDragConfirmed = false
+    var externalDropMouseUpWork: DispatchWorkItem?
     private var cancellables = Set<AnyCancellable>()
     lazy var updateCoordinator: UpdateCoordinator = makeUpdateCoordinator()
     lazy var settingsWindow = SettingsWindowController(
@@ -145,7 +151,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let host = NSHostingView(rootView: LineView(line: line, motion: motionState))
         host.sizingOptions = []
-        panel = LinePanel(content: host)
+        dropView = LineDropView(line: line, content: host)
+        dropView.onDragExit = { [weak self] in
+            self?.line.dropZone = nil
+        }
+        dropView.onDropComplete = { [weak self] succeeded in
+            guard let self else { return }
+            if succeeded {
+                self.peekUntil = Date().addingTimeInterval(2.5)
+            }
+            self.endExternalDrop()
+        }
+        panel = LinePanel(content: dropView)
         panel.placeOnScreen()
         updateCapacity()
 
@@ -202,6 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateCoordinator.start()
         watchMenuBarClicks()
         watchPutBackKey()
+        installExternalDragMonitors()
 
         // Hang on Tendedero, in the menu of images in Finder and other apps.
         NSApp.servicesProvider = self
@@ -302,6 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard didCompleteLaunch else { return }
         updateCoordinator.stop()
         removeStatusMonitors()
+        removeExternalDragMonitors()
         doubleTapMonitor.update(bindings: [:])
         settingsWindow.invalidate()
         if Inbox.isEnabled { Inbox.restore() }
@@ -574,9 +593,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatusIcon()
         Held.forget(except: Set(line.items.filter { !$0.falling && $0.held }.map(\.id)))
         syncMouseTracking()
-        guard line.liveCount == 0, !keepOpen, undoAnchor == nil else { return }
+        guard line.liveCount == 0, !keepOpen, undoAnchor == nil, !isExternalDropActive else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
-            guard let self, self.line.liveCount == 0, !self.keepOpen, self.undoAnchor == nil else { return }
+            guard let self, self.line.liveCount == 0, !self.keepOpen, self.undoAnchor == nil, !self.isExternalDropActive else { return }
             self.wanted = false
             self.refresh()
         }

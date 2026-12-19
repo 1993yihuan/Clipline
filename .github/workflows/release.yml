@@ -79,6 +79,8 @@ jobs:
           ./scripts/test-motion.sh
           ./scripts/test-install.sh
           ./scripts/test-clipboard.sh
+          ./scripts/test-files.sh
+          ./scripts/test-drop.sh
           ./scripts/test-release-notes.sh
 
       - name: Build release DMG

@@ -82,22 +82,42 @@ struct Pegged: Identifiable, Equatable {
     /// When the file was last written, as the card shows it. A newer date
     /// means it was edited in another app and the card is out of date.
     var modified: Date?
+    /// Whether this item still needs its decoded bitmap loaded asynchronously (images/videos during restore).
+    var needsAsyncThumb: Bool = false
+    /// Authoritative kind of item on the line.
+    let kind: PeggedKind
+    /// Whether `thumb` for a generic file is a real QuickLook content preview rather than a system icon fallback.
+    var hasContentThumbnail: Bool = false
+    /// Hung by dragging from outside the app into the line.
+    var droppedManually: Bool = false
+
     /// A screen recording rather than a screenshot.
-    let isRecording: Bool
-    /// A text note in NoteFolder rather than an image or recording.
-    let isText: Bool
+    var isRecording: Bool { kind == .recording }
+    /// A text note in NoteFolder rather than an image, recording, or generic file.
+    var isText: Bool { kind == .text }
+    /// Any non-note, non-recording, non-image file or folder.
+    var isGenericFile: Bool { !isSecret && kind == .file }
+    /// A regular image item.
+    var isImage: Bool { !isSecret && kind == .image }
     /// Precomputed path ownership so corner/trash checks avoid repeated syscalls.
     var inInbox: Bool
     var inCustomFolder: Bool
-    /// Whether this item still needs its decoded bitmap loaded asynchronously (images/videos during restore).
-    var needsAsyncThumb: Bool = false
 
-    init(url: URL, thumb: NSImage, needsAsyncThumb: Bool = false) {
+    init(
+        url: URL,
+        thumb: NSImage,
+        kind: PeggedKind? = nil,
+        needsAsyncThumb: Bool = false,
+        hasContentThumbnail: Bool = false,
+        droppedManually: Bool = false
+    ) {
+        let resolvedKind = kind ?? classify(url)
         self.url = url
         self.thumb = thumb
+        self.kind = resolvedKind
         self.needsAsyncThumb = needsAsyncThumb
-        self.isRecording = TendederoCore.isRecording(url)
-        self.isText = TendederoCore.isText(url)
+        self.hasContentThumbnail = hasContentThumbnail
+        self.droppedManually = droppedManually
         self.inInbox = Inbox.isTemporaryFile(url) || NoteFolder.contains(url)
         self.inCustomFolder = Inbox.isInCustomFolder(url)
         modified = Note.modificationDate(url)
@@ -115,13 +135,17 @@ struct Pegged: Identifiable, Equatable {
 
     var corner: Line.Corner {
         if kept { return byHand ? .hide : .unpin }
-        if !isSecret && (inInbox || (!byHand && inCustomFolder)) { return .trash }
+        if !isSecret && (inInbox || (!byHand && !droppedManually && kind != .file && inCustomFolder)) {
+            return .trash
+        }
         return .hide
     }
 
     static func == (a: Pegged, b: Pegged) -> Bool {
         a.id == b.id && a.falling == b.falling && a.flying == b.flying && a.kept == b.kept
-            && a.byHand == b.byHand && a.held == b.held && a.thumb === b.thumb
+            && a.byHand == b.byHand && a.droppedManually == b.droppedManually
+            && a.held == b.held && a.thumb === b.thumb
+            && a.hasContentThumbnail == b.hasContentThumbnail && a.kind == b.kind
             && a.inInbox == b.inInbox && a.inCustomFolder == b.inCustomFolder
     }
 }
@@ -140,6 +164,7 @@ final class Line: ObservableObject {
     @Published var draggingID: UUID?
     @Published var pressedID: UUID?
     @Published var reorder: ReorderState?
+    @Published var dropZone: DropZone?
     /// Incremented per item when an in-line reorder finishes so the card
     /// settles with a gentle clothespin sway.
     @Published var settleTokens: [UUID: UInt64] = [:]
@@ -422,18 +447,39 @@ final class Line: ObservableObject {
     // MARK: Hanging and dropping
 
     @discardableResult
-    func hang(_ url: URL, quietly: Bool = false, flying: Bool = false, byHand: Bool = false) -> UUID? {
-        guard !items.contains(where: { $0.url == url && !$0.falling }) else { return nil }
+    func hang(_ url: URL, quietly: Bool = false, flying: Bool = false, byHand: Bool = false,
+              droppedManually: Bool = false) -> UUID? {
+        guard !items.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.falling }) else { return nil }
+        let kind = classify(url)
+        let maxPixels = Int(320 * Layout.size.scale)
         let thumb: NSImage
-        if TendederoCore.isText(url) {
-            let maxPixels = Int(320 * Layout.size.scale)
+        var hasContentThumb = false
+        var needsQL = false
+        switch kind {
+        case .text:
             guard let size = noteCardSize(url, maxPixels: maxPixels) else { return nil }
             thumb = NSImage(size: size)
-        } else {
+        case .recording, .image:
             guard let loaded = makeThumbnail(url) else { return nil }
             thumb = loaded
+            hasContentThumb = true
+        case .file:
+            guard access(url.path, F_OK) == 0 else { return nil }
+            if let cached = ThumbnailCache.load(for: url, maxPixels: maxPixels) {
+                thumb = cached
+                hasContentThumb = true
+            } else {
+                thumb = FileThumbnail.fallbackIcon(for: url, maxPixels: maxPixels)
+                needsQL = true
+            }
         }
-        var item = Pegged(url: url, thumb: thumb)
+        var item = Pegged(
+            url: url,
+            thumb: thumb,
+            kind: kind,
+            hasContentThumbnail: hasContentThumb,
+            droppedManually: droppedManually
+        )
         item.flying = flying
         // Hung by hand, it is pinned from the start, among the pinned ones.
         item.kept = byHand
@@ -451,8 +497,39 @@ final class Line: ObservableObject {
             letGo(oldest.id)
         }
         save()
+        if needsQL {
+            scheduleFileThumbnail(for: item.id, url: url, maxPixels: maxPixels)
+        }
         if !quietly { play("Tink", volume: 0.35) }
         return item.id
+    }
+
+    /// Hangs one or more external items dropped onto the line in the requested zone.
+    /// Existing items are never duplicated; dropping an unpinned item into `.pinned` pins it.
+    @discardableResult
+    func hangDropped(_ urls: [URL], zone: DropZone, quietly: Bool = false) -> [UUID] {
+        guard !urls.isEmpty else { return [] }
+        var affected: [UUID] = []
+        var anyChanged = false
+        for url in urls {
+            let std = url.standardizedFileURL
+            if let existing = items.first(where: { $0.url.standardizedFileURL == std && !$0.falling }) {
+                if zone == .pinned && !existing.kept {
+                    pin(existing.id, quietly: true)
+                    anyChanged = true
+                }
+                affected.append(existing.id)
+                continue
+            }
+            if let id = hang(std, quietly: true, flying: false, byHand: zone == .pinned, droppedManually: true) {
+                affected.append(id)
+                anyChanged = true
+            }
+        }
+        if anyChanged && !quietly {
+            play("Tink", volume: 0.35)
+        }
+        return affected
     }
 
     /// A password copied from a password manager hangs hidden for a while,
@@ -801,6 +878,11 @@ final class Line: ObservableObject {
                 entry.setString(url.absoluteString, forType: .fileURL)
                 return entry
             }
+            if classify(url) == .file {
+                entry.setString(url.absoluteString, forType: .fileURL)
+                entry.setData(Data(), forType: selfCopyType)
+                return entry
+            }
             // Each photo registers lazy data providers so copying large PNG/JPG/HEIC
             // files never blocks the main thread on disk I/O or ImageIO encoding.
             let heic = isHEIC(url)
@@ -979,7 +1061,7 @@ final class Line: ObservableObject {
         guard let idx = itemIndexByID[id] else { return false }
         let item = items[idx]
         guard !item.isSecret else { return false }
-        return item.inInbox || (!item.byHand && item.inCustomFolder)
+        return item.inInbox || (!item.byHand && !item.droppedManually && item.kind != .file && item.inCustomFolder)
     }
 
     func isOnDesktop(_ id: UUID) -> Bool {
@@ -1016,7 +1098,8 @@ final class Line: ObservableObject {
             trash(id, quietly: quietly, step: step)
         } else if let item = items.first(where: { $0.id == id && !$0.falling }), let index = liveIndex(of: id) {
             drop(id, quietly: quietly)
-            remember(TakenDown(url: item.url, index: index, trashed: nil, kept: item.kept, byHand: item.byHand), in: step)
+            remember(TakenDown(url: item.url, index: index, trashed: nil,
+                               kept: item.kept, byHand: item.byHand, droppedManually: item.droppedManually), in: step)
         }
     }
 
@@ -1146,6 +1229,8 @@ final class Line: ObservableObject {
             NSWorkspace.shared.open(item.url)
         } else if item.isRecording {
             Trim.shared.edit(item.url, size: item.thumb.size)
+        } else if item.isGenericFile {
+            NSWorkspace.shared.open(item.url)
         } else {
             Markup.shared.edit(item.url)
         }
@@ -1153,10 +1238,22 @@ final class Line: ObservableObject {
 
     /// After editing, the photo on the line shows the new version.
     func reloadThumbnail(for url: URL) {
-        guard let i = items.firstIndex(where: { $0.url == url && !$0.falling }),
-              let thumb = makeThumbnail(url) else { return }
-        items[i].thumb = thumb
-        items[i].modified = Note.modificationDate(url)
+        guard let i = items.firstIndex(where: { $0.url == url && !$0.falling }) else { return }
+        if items[i].isGenericFile {
+            let maxPixels = Int(320 * Layout.size.scale)
+            items[i].thumb = ThumbnailCache.load(for: url, maxPixels: maxPixels)
+                ?? FileThumbnail.fallbackIcon(for: url, maxPixels: maxPixels)
+            items[i].hasContentThumbnail = ThumbnailCache.load(for: url, maxPixels: maxPixels) != nil
+            items[i].modified = Note.modificationDate(url)
+            if !items[i].hasContentThumbnail {
+                scheduleFileThumbnail(for: items[i].id, url: url, maxPixels: maxPixels)
+            }
+        } else if let thumb = makeThumbnail(url) {
+            items[i].thumb = thumb
+            items[i].modified = Note.modificationDate(url)
+        } else {
+            return
+        }
         indexForSearch()
         rebuildShown()
     }
@@ -1220,6 +1317,19 @@ final class Line: ObservableObject {
     }
 
     func resolvedThumb(for item: Pegged) -> NSImage {
+        if item.isGenericFile {
+            let targetSize = PeggedView.photoSize(for: item)
+            if let rendered = fileCardImage(
+                url: item.url,
+                thumb: item.thumb,
+                hasContentThumbnail: item.hasContentThumbnail,
+                size: targetSize,
+                scale: Layout.size.scale * 2
+            ) {
+                return rendered
+            }
+            return item.thumb
+        }
         if !item.thumb.representations.isEmpty { return item.thumb }
         let maxPixels = Int(320 * Layout.size.scale)
         if item.isText, let rendered = noteCard(item.url, maxPixels: maxPixels) {
@@ -1248,11 +1358,37 @@ final class Line: ObservableObject {
                 if let size = noteCardSize(items[i].url, maxPixels: maxPixels) {
                     items[i].thumb = NSImage(size: size)
                 }
+            } else if items[i].isGenericFile {
+                if let cached = ThumbnailCache.load(for: items[i].url, maxPixels: maxPixels) {
+                    items[i].thumb = cached
+                    items[i].hasContentThumbnail = true
+                    items[i].needsAsyncThumb = false
+                } else {
+                    items[i].thumb = FileThumbnail.fallbackIcon(for: items[i].url, maxPixels: maxPixels)
+                    items[i].hasContentThumbnail = false
+                    items[i].needsAsyncThumb = true
+                }
             } else {
                 items[i].needsAsyncThumb = true
             }
         }
         startThumbnailPipeline(maxPixels: maxPixels)
+    }
+
+    func scheduleFileThumbnail(for id: UUID, url: URL, maxPixels: Int) {
+        Task { [weak self] in
+            guard let result = await FileThumbnail.generateQuickLookThumbnail(for: url, maxPixels: maxPixels),
+                  result.isContentThumbnail else { return }
+            await MainActor.run {
+                guard let self,
+                      let idx = self.itemIndexByID[id],
+                      !self.items[idx].falling,
+                      self.items[idx].url.standardizedFileURL == url.standardizedFileURL else { return }
+                self.items[idx].thumb = result.image
+                self.items[idx].hasContentThumbnail = true
+                self.items[idx].needsAsyncThumb = false
+            }
+        }
     }
 
     func reveal(_ id: UUID) {
@@ -1277,6 +1413,7 @@ final class Line: ObservableObject {
         let trashed: URL?
         var kept = false
         var byHand = false
+        var droppedManually = false
         var moved: URL?
         var copied: URL?
         var copyIdentity: DesktopSave?
@@ -1381,6 +1518,7 @@ final class Line: ObservableObject {
 
     let keptKey = "kept"
     let byHandKey = "byHand"
+    let droppedManuallyKey = "droppedManually"
     /// When each photo came onto the line, by path, for For how long.
     let hungAtKey = "hungAt"
 
@@ -1526,6 +1664,13 @@ func makeThumbnail(_ url: URL, maxPixels: Int = Int(320 * Layout.size.scale), fu
             ThumbnailCache.saveAsync(cg, for: url, maxPixels: maxPixels)
         }
         return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    }
+    if classify(url) == .file {
+        guard access(url.path, F_OK) == 0 else { return nil }
+        if let cached = ThumbnailCache.load(for: url, maxPixels: min(maxPixels, Int(320 * Layout.size.scale))) {
+            return cached
+        }
+        return FileThumbnail.fallbackIcon(for: url, maxPixels: maxPixels)
     }
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
     let options: [CFString: Any] = [

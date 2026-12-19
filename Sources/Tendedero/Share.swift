@@ -93,6 +93,10 @@ final class Share: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDel
     }
 
     private func snapshot(of url: URL) -> URL {
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+            return url
+        }
         let directory = Self.folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let link = directory.appendingPathComponent(url.lastPathComponent)
         do {

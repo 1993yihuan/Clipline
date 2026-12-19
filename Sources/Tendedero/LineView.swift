@@ -74,6 +74,23 @@ enum Layout {
         let step = gaps > 0 ? min(spacing, max(0, width - 200) / gaps) : spacing
         return width / 2 - gaps * step / 2 + CGFloat(index) * step
     }
+
+    /// Halfway between the last pinned item and the next one, or half a step
+    /// past it when nothing hangs loose.
+    @MainActor
+    static func knotX(for line: Line, width: CGFloat) -> CGFloat? {
+        guard let last = line.items.lastIndex(where: \.kept) else { return nil }
+        let xAt = { (i: Int) in
+            x(index: i, count: line.items.count, width: width,
+              visible: line.visibleCount, scroll: line.scroll, pinned: line.pinnedLead)
+        }
+        if pinnedEdge(count: line.items.count, width: width,
+                      visible: line.visibleCount, pinned: line.pinnedLead) != nil {
+            return xAt(last) + spacing / 2
+        }
+        let next = last + 1 < line.items.count ? xAt(last + 1) : xAt(last) + spacing
+        return (xAt(last) + next) / 2
+    }
 }
 
 struct LineView: View {
@@ -111,9 +128,18 @@ struct LineView: View {
             let entries = windowEntries(shown: currentShown, width: width,
                                         pinned: currentPinned, scroll: currentScroll)
             ZStack(alignment: .topLeading) {
+                if let zone = line.dropZone {
+                    DropHighlight(width: width, knotX: currentKnotX, zone: zone)
+                        .transition(.opacity)
+                }
+
                 Rope(width: width)
 
-                if line.items.isEmpty {
+                if let zone = line.dropZone, line.items.isEmpty {
+                    DropHint(zone: zone)
+                        .position(x: width / 2, y: Layout.ropeY(x: width / 2, width: width) + 34)
+                        .transition(.opacity)
+                } else if line.items.isEmpty {
                     Hint()
                         .position(x: width / 2, y: Layout.ropeY(x: width / 2, width: width) + 34)
                         .transition(.opacity)
@@ -122,6 +148,16 @@ struct LineView: View {
                 if let x = currentKnotX {
                     Knot()
                         .position(x: x, y: Layout.ropeY(x: x, width: width) + 0.5)
+                        .transition(.opacity)
+                }
+
+                if let zone = line.dropZone, !line.items.isEmpty {
+                    DropHint(zone: zone)
+                        .position(
+                            x: dropHintX(width: width, knotX: currentKnotX, zone: zone),
+                            y: Layout.panelHeight - 24
+                        )
+                        .zIndex(20)
                         .transition(.opacity)
                 }
 
@@ -205,6 +241,7 @@ struct LineView: View {
             .animation(.spring(response: 0.55, dampingFraction: 0.78), value: line.shownVersion)
             .animation(.easeInOut(duration: 0.3), value: line.items.isEmpty)
             .animation(.spring(response: 0.55, dampingFraction: 0.78), value: line.keptVersion)
+            .animation(.easeOut(duration: 0.16), value: line.dropZone)
             // Tucked away, the whole line waits above the top edge and slides
             // out from under the menu bar, the way an auto-hiding Dock does.
             .offset(y: line.revealed ? 0 : -(Layout.panelHeight + 12))
@@ -270,16 +307,17 @@ struct LineView: View {
     /// step past it when nothing hangs loose. The empty place a pinned photo
     /// leaves still counts, so the knot stays put until the gaps close.
     private func knotX(width: CGFloat) -> CGFloat? {
-        guard let last = line.items.lastIndex(where: \.kept) else { return nil }
-        let x = { (i: Int) in Layout.x(index: i, count: line.items.count, width: width,
-                                       visible: line.visibleCount, scroll: line.scroll, pinned: line.pinnedLead) }
-        // On a line that scrolls, the pinned photos stay put, and the knot with them.
-        if Layout.pinnedEdge(count: line.items.count, width: width,
-                             visible: line.visibleCount, pinned: line.pinnedLead) != nil {
-            return x(last) + Layout.spacing / 2
+        Layout.knotX(for: line, width: width)
+    }
+
+    private func dropHintX(width: CGFloat, knotX: CGFloat?, zone: DropZone) -> CGFloat {
+        guard let knotX else { return width / 2 }
+        switch zone {
+        case .pinned:
+            return max(90, knotX / 2)
+        case .loose:
+            return min(width - 90, knotX + (width - knotX) / 2)
         }
-        let next = last + 1 < line.items.count ? x(last + 1) : x(last) + Layout.spacing
-        return (x(last) + next) / 2
     }
 }
 
@@ -314,6 +352,49 @@ private struct Hint: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(.regularMaterial, in: Capsule())
+    }
+}
+
+private struct DropHint: View {
+    let zone: DropZone
+
+    var body: some View {
+        Label(
+            zone == .pinned ? L("Drop to pin") : L("Drop to hang"),
+            systemImage: zone == .pinned ? "pin.fill" : "arrow.down.circle.fill"
+        )
+        .font(.system(size: 12, weight: .semibold, design: .rounded))
+        .foregroundStyle(zone == .pinned ? Color.accentColor : .primary)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 6)
+        .glassFrame(capsule: true)
+        .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct DropHighlight: View {
+    let width: CGFloat
+    let knotX: CGFloat?
+    let zone: DropZone
+
+    var body: some View {
+        let range: (start: CGFloat, span: CGFloat) = {
+            guard let knotX else { return (0, width) }
+            switch zone {
+            case .pinned: return (0, max(0, knotX))
+            case .loose: return (knotX, max(0, width - knotX))
+            }
+        }()
+        let tint = zone == .pinned ? Color.accentColor.opacity(0.16) : Color.white.opacity(0.14)
+        LinearGradient(
+            colors: [tint, Color.clear],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(width: range.span, height: Layout.panelHeight * 0.72)
+        .offset(x: range.start)
+        .allowsHitTesting(false)
     }
 }
 

@@ -201,10 +201,10 @@ struct GrabArea: NSViewRepresentable {
                 menu.addItem(ClosureMenuItem(L("Open Link")) { line.openLink(id) })
             }
             menu.addItem(ClosureMenuItem(L("Quick Look")) { line.quickLook(id) })
-            if !item.isRecording {
+            if !item.isRecording && !item.isGenericFile {
                 menu.addItem(ClosureMenuItem(L("Hold")) { line.onHold?(id) })
             }
-            if !item.isRecording && !item.isText {
+            if !item.isRecording && !item.isText && !item.isGenericFile {
                 menu.addItem(ClosureMenuItem(L("Markup")) { line.markup(id) })
             }
             menu.addItem(ClosureMenuItem(L("Show in Finder")) { line.reveal(id) })

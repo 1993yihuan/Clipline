@@ -65,5 +65,15 @@ let package = Package(
             dependencies: ["TendederoCore"],
             path: "Tests/Clipboard"
         ),
+        .executableTarget(
+            name: "FileChecks",
+            dependencies: ["TendederoCore"],
+            path: "Tests/Files"
+        ),
+        .executableTarget(
+            name: "DropChecks",
+            dependencies: ["TendederoCore"],
+            path: "Tests/Drop"
+        ),
     ]
 )

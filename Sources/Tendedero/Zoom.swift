@@ -103,11 +103,12 @@ final class Zoom {
         guard room.width > 120, room.height > 120 else { return hide() }
 
         // A photo in its glass frame, as on the line, never past its own size.
-        let photo = item.thumb.size
+        let photo = item.isGenericFile ? PeggedView.photoSize(for: item) : item.thumb.size
         guard photo.width > 0, photo.height > 0 else { return hide() }
         let inner = CGSize(width: room.width - Frame.inset * 2, height: room.height - Frame.inset * 2)
         let scale = min(inner.width / photo.width, inner.height / photo.height)
-        let size = CGSize(width: photo.width * scale + Frame.inset * 2, height: photo.height * scale + Frame.inset * 2)
+        let innerSize = CGSize(width: photo.width * scale, height: photo.height * scale)
+        let size = CGSize(width: innerSize.width + Frame.inset * 2, height: innerSize.height + Frame.inset * 2)
 
         // Always in the middle of the screen, so it does not move from card
         // to card. Lower only on a screen so small it would cover the line.
@@ -120,7 +121,18 @@ final class Zoom {
             if shownID == nil { generation += 1 }
             // Drawn again at the larger size, so it stays sharp.
             let pixels = Int(max(size.width, size.height) * screen.backingScaleFactor)
-            let image = makeThumbnail(item.url, maxPixels: pixels) ?? item.thumb
+            let image: NSImage
+            if item.isGenericFile {
+                image = fileCardImage(
+                    url: item.url,
+                    thumb: item.thumb,
+                    hasContentThumbnail: item.hasContentThumbnail,
+                    size: innerSize,
+                    scale: screen.backingScaleFactor
+                ) ?? item.thumb
+            } else {
+                image = makeThumbnail(item.url, maxPixels: pixels) ?? item.thumb
+            }
             host.rootView = ZoomView(image: image, size: size, generation: generation)
             shownID = item.id
             shownThumb = item.thumb

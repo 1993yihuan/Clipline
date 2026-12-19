@@ -51,8 +51,29 @@ extension Line {
                 back.insert(existing.id)
                 continue
             }
-            guard let thumb = makeThumbnail(url) else { continue }
-            var item = Pegged(url: url, thumb: thumb)
+            let maxPixels = Int(320 * Layout.size.scale)
+            let kind = classify(url)
+            let thumb: NSImage
+            var hasContentThumb = false
+            if kind == .file {
+                if let cached = ThumbnailCache.load(for: url, maxPixels: maxPixels) {
+                    thumb = cached
+                    hasContentThumb = true
+                } else {
+                    thumb = FileThumbnail.fallbackIcon(for: url, maxPixels: maxPixels)
+                }
+            } else {
+                guard let loaded = makeThumbnail(url) else { continue }
+                thumb = loaded
+                hasContentThumb = kind != .text
+            }
+            var item = Pegged(
+                url: url,
+                thumb: thumb,
+                kind: kind,
+                hasContentThumbnail: hasContentThumb,
+                droppedManually: photo.droppedManually
+            )
             item.kept = photo.kept
             item.byHand = photo.byHand
             if let gap = items.firstIndex(where: { $0.falling && $0.url == photo.url }) {
@@ -60,6 +81,9 @@ extension Line {
                 items[gap] = item
             } else {
                 insert(item, atLiveIndex: photo.index)
+            }
+            if kind == .file && !hasContentThumb {
+                scheduleFileThumbnail(for: item.id, url: url, maxPixels: maxPixels)
             }
             back.insert(item.id)
         }
