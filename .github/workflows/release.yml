@@ -1,4 +1,5 @@
 name: Release
+run-name: "Release · ${{ github.ref_name }}"
 
 on:
   push:
@@ -35,9 +36,20 @@ jobs:
             exit 1
           fi
           VERSION="${TAG#v}"
+          if [ ! -f "VERSION" ]; then
+            echo "Error: VERSION file not found at repository root" >&2
+            exit 1
+          fi
+          FILE_VERSION="$(< VERSION)"
+          FILE_VERSION="${FILE_VERSION#"${FILE_VERSION%%[![:space:]]*}"}"
+          FILE_VERSION="${FILE_VERSION%"${FILE_VERSION##*[![:space:]]}"}"
+          if [ "$FILE_VERSION" != "$VERSION" ]; then
+            echo "Error: VERSION file ('$FILE_VERSION') does not match release tag version '$VERSION' (tag '$TAG')" >&2
+            exit 1
+          fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "Validated release tag $TAG (version $VERSION)"
+          echo "Validated release tag $TAG (version $VERSION, matches VERSION file)"
 
       - name: Read the release notes for this tag
         run: |

@@ -33,3 +33,10 @@
 发布工作流从所打 tag 的那次提交里读对应版本的说明文件，所以文件必须跟着代码一起提交，缺文件或格式不对都会让发布在打包前失败。修改这些源文件不会自动更新已有的 Release 正文：历史版本要改，得另行授权后单独更新。
 
 格式自检：`./scripts/test-release-notes.sh`（已接入 CI 与 Release 工作流）。项数随版本数增长：`docs/release-notes` 下每版正文各 1 项，加正确样例 4 项与 8 个拒绝用例。
+
+## 发版节奏
+
+采用两步发版流程，避免发版时重复触发 CI：
+
+1. **功能合入与 CI 验证**：功能或修复代码先合并/推送到 `main`，触发 `CI · main` 并确认绿灯通过。
+2. **独立发版提交与打 tag**：发版时单独提交一条仅修改根目录 `VERSION` 与 `docs/release-notes/<tag>.md` 的发版 commit，并打上对应的 `<tag>`（如 `v0.0.3`）推送；`ci.yml` 在 `on.push` 下通过 `paths-ignore` 忽略 `VERSION` 与 `docs/release-notes/**`，自动跳过重复 `CI`，仅触发 1 条 `Release · <tag>` 流水线（PR 改动发布说明仍会触发 CI 格式校验）。

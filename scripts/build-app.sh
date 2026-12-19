@@ -6,7 +6,20 @@ cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
 APP="build/Tendedero.app"
-VERSION="${VERSION:-0.0.2}"
+if [ -z "${VERSION:-}" ]; then
+  VERSION_FILE="VERSION"
+  if [ ! -f "$VERSION_FILE" ]; then
+    echo "Error: VERSION file not found at $VERSION_FILE" >&2
+    exit 1
+  fi
+  VERSION="$(< "$VERSION_FILE")"
+  VERSION="${VERSION#"${VERSION%%[![:space:]]*}"}"
+  VERSION="${VERSION%"${VERSION##*[![:space:]]}"}"
+  if [ -z "$VERSION" ] || [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Error: Invalid version '$VERSION' in $VERSION_FILE (expected X.Y.Z)" >&2
+    exit 1
+  fi
+fi
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 OUT=""
 WORK=""
