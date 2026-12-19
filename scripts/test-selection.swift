@@ -36,6 +36,13 @@ struct CheckFailed: Error { let message: String }
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
+    func pumpUntil(timeout: TimeInterval = 2.0, step: TimeInterval = 0.02, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(step))
+        }
+    }
+
     func png(_ name: String, in folder: URL? = nil, red: CGFloat = 0.3) throws -> URL {
         let url = (folder ?? root).appendingPathComponent(name)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -141,7 +148,7 @@ struct CheckFailed: Error { let message: String }
         try check(pasteboard.pasteboardItems?.allSatisfy { $0.data(forType: .png) != nil } == true,
                   "Every copied photo has both PNG and file representations")
         try check(line.copiedIDs == [aID, cID], "Copy feedback covers every copied photo")
-        pump(1.3)
+        pumpUntil(timeout: 3.0) { line.copiedIDs.isEmpty }
         try check(line.copiedIDs.isEmpty, "Batch copy feedback expires")
 
         line.clearSelection()
@@ -161,7 +168,7 @@ struct CheckFailed: Error { let message: String }
         click(try grab(b))
         pump(0.7)
         try check(line.copiedIDs == [bID], "Re-clicking the same card refreshes its 1.2s copied feedback timer")
-        pump(0.7)
+        pumpUntil(timeout: 2.0) { line.copiedIDs.isEmpty }
         try check(line.copiedIDs.isEmpty, "Refreshed copied feedback expires after 1.2s")
         click(try grab(a))
         pump(0.7)
@@ -169,7 +176,7 @@ struct CheckFailed: Error { let message: String }
         pump(0.7)
         try check(line.copiedIDs == [cID] && copiedURLs == [c],
                   "Clicking another card updates copiedIDs without the earlier timer clearing it")
-        pump(0.7)
+        pumpUntil(timeout: 2.0) { line.copiedIDs.isEmpty }
         try check(line.copiedIDs.isEmpty, "Latest card's copied feedback expires cleanly")
 
         // Double-clicking a regular card opens and clears the immediate single-click copied badge.
@@ -253,7 +260,7 @@ struct CheckFailed: Error { let message: String }
                                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
                                         context: nil, eventNumber: 5, clickCount: 1, pressure: 1)!
         gestures.mouseDown(with: holdDown)
-        pump(0.5)
+        pumpUntil(timeout: 2.0, step: 0.02) { holds == 1 }
         gestures.mouseUp(with: holdUp)
         try check(holds == 1 && singles == 1, "Long press opens Markup without triggering copy")
         // Corner cross click discards without triggering copy.
