@@ -167,3 +167,38 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "仅在此桌面";
+
+/* Settings window */
+"Tendedero Settings" = "Tendedero 设置";
+"Settings…" = "设置…";
+"General" = "通用";
+"Sources" = "内容来源";
+"Behavior" = "触发与显示";
+"About" = "关于";
+"Changes apply immediately" = "修改立即生效";
+"Line appearance, sound, and startup behavior." = "调整晾衣绳外观、提示音与开机启动行为。";
+"Stay visible while something hangs on it" = "绳上有内容时保持晾衣绳展开";
+"Choose how large items appear on the line" = "选择晾衣绳上缩略图的显示大小";
+"Show a larger preview when pointing at a card" = "指针悬停在卡片上时放大预览";
+"Play sound effects when hanging or taking items down" = "挂上或取下内容时播放提示音";
+"Start Tendedero automatically when you log in" = "登录 macOS 时自动启动 Tendedero";
+"Open at login needs approval in System Settings." = "登录时打开需要在「系统设置」中批准。";
+"Open System Settings" = "打开系统设置";
+"Choose where screenshots, watched folders, and copied items come from." = "配置截图接管、监听文件夹与剪贴板自动挂起来源。";
+"No extra folders watched." = "暂未添加额外监听文件夹。";
+"Remove" = "移除";
+"Up to %d folders can be watched." = "最多可同时监听 %d 个文件夹。";
+"Control when the line comes down and how long items stay." = "控制晾衣绳的呼出时机、显示范围与保留规则。";
+"Peek the line briefly when a new item arrives" = "有新内容挂入时短暂弹出晾衣绳";
+"Rest the pointer in the trigger area, or turn off to use shortcuts only" = "指针停留在菜单栏触发区域时自动放下；关闭则仅通过快捷键呼出";
+"Custom area" = "自定区域";
+"Allow the line to come down over full screen spaces" = "在全屏应用上方也允许放下晾衣绳";
+"Restrict automatic reveal to the current desktop space" = "仅在当前桌面空间自动放下晾衣绳";
+"Maximum items" = "保留数量";
+"Custom" = "自定";
+"Choose what happens to the oldest item on overflow" = "达到数量上限时对最早一条内容的处理方式";
+"Global keyboard shortcuts work from any app without Accessibility permission." = "全局快捷键无需辅助功能权限即可在任意应用中使用。";
+"Bring the line down or tuck it away" = "显示或收起晾衣绳";
+"Lower the line and open the search field" = "放下晾衣绳并打开搜索框";
+"Clear all current items from the line" = "取下当前绳上全部内容";
+"Screenshots, copied images, text, and links hung neatly at the top of your screen." = "把截图以及复制的图片、文字与链接，整齐地挂在屏幕顶部。";

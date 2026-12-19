@@ -7,10 +7,10 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let line = Line()
+    let line = Line()
     private var panel: LinePanel!
     private var statusItem: NSStatusItem!
-    private var watcher: ScreenshotWatcher!
+    var watcher: ScreenshotWatcher!
     /// In inbox mode, a second watcher on the Desktop. If a macOS version
     /// ignores the screenshot settings (macOS 27 renamed one), captures keep
     /// landing on the Desktop, and they still hang on the line.
@@ -26,8 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Takes everything down, from anywhere. None unless chosen.
     private var clearHotKey: HotKey?
     private var searchBar: SearchBar!
-    private let zoom = Zoom()
+    var zoom = Zoom()
     private var cancellables = Set<AnyCancellable>()
+    lazy var settingsWindow = SettingsWindowController(actionsProvider: { [unowned self] in
+        self.makeSettingsActions()
+    })
     private var mouseTimer: Timer?
     /// Once a minute, photos past Keep on line's For how long leave the line.
     private var expiryTimer: Timer?
@@ -47,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// wait again, so passing through on the way to a tab does not count.
     private var hotZoneAnchor: NSPoint?
     /// Handle screenshots is on, but its folder could not be used at launch.
-    private var inboxUnavailable = false
+    var inboxUnavailable = false
     /// When the line, while down, last looked for Mission Control.
     private var missionControlCheckedAt = Date.distantPast
     /// After a click in the menu bar the line stays up there hidden until the
@@ -65,10 +68,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var openedOnPurpose = false
     /// Put away with the shortcut or Hide line while Keep the line down is
     /// on: it stays up until brought down again.
-    private var tuckedByHand = false
+    var tuckedByHand = false
     /// When the line, kept down but tucked away, last asked whether it can
     /// come back: twice a second at most.
-    private var keepDownCheckedAt = Date.distantPast
+    var keepDownCheckedAt = Date.distantPast
 
     /// Keep the line down, from the menu: once down, the line stays while
     /// something hangs on it, for photos to keep in view as you work. Off
@@ -238,13 +241,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        settingsWindow.invalidate()
         if Inbox.isEnabled { Inbox.restore() }
         Share.shared.clearAll()
     }
 
     // MARK: Inbox mode
 
-    private func startWatcher() {
+    func startWatcher() {
         watcher?.stop()
         watcher = ScreenshotWatcher(
             onNew: { [weak self] url in self?.hangCapture(url, screenshot: true) },
@@ -277,6 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             copies.start()
             folderWatchers.append(copies)
         }
+        settingsDidChange()
     }
 
     /// Up to three folders: enough for another screenshot app or an export
@@ -303,7 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "copyScreenshots") }
     }
 
-    private func chooseExtraFolder() {
+    func chooseExtraFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -317,7 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startWatcher()
     }
 
-    private func setInbox(_ on: Bool) {
+    func setInbox(_ on: Bool) {
         if on {
             do {
                 try Inbox.apply()
@@ -333,7 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startWatcher()
     }
 
-    private func chooseScreenshotFolder() {
+    func chooseScreenshotFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -346,10 +351,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setScreenshotFolder(url)
     }
 
-    private func setScreenshotFolder(_ url: URL?) {
+    func setScreenshotFolder(_ url: URL?) {
         do {
             try Inbox.selectFolder(url)
-            if Inbox.isEnabled { startWatcher() }
+            if Inbox.isEnabled {
+                startWatcher()
+            } else {
+                settingsDidChange()
+            }
         } catch {
             showScreenshotFolderError(error)
         }
@@ -417,7 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let login = Self.shouldOfferLogin ? NSButton(checkboxWithTitle: L("Open at login"), target: nil, action: nil) : nil
         login?.state = .on
         if login != nil { Self.loginOffered() }
-        let stack = NSStackView(views: boxes + (login.map { [$0] } ?? []))
+        let stack = NSStackView(views: (boxes as [NSView]) + (login.map { [$0 as NSView] } ?? []))
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
@@ -470,10 +479,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
     }
 
-    /// Watching the clipboard is opt in, from the menu bar only.
-    private func refreshClipboardWatcher() {
+    /// Watching the clipboard is opt in, from the menu bar or Settings.
+    func refreshClipboardWatcher() {
         if ClipboardWatcher.isEnabled { clipboardWatcher.start() } else { clipboardWatcher.stop() }
         updateStatusIcon()
+        settingsDidChange()
     }
 
     /// Quitting from the menu or logging out runs applicationWillTerminate.
@@ -612,7 +622,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Decides whether the panel is ordered in at all: something to show,
     /// and no full screen app on that screen unless you asked for the line.
-    private func refresh() {
+    func refresh() {
         // Opened on purpose, with the shortcut or the menu, it comes down on
         // any desktop and over full screen apps too.
         let screen = panel.screen ?? LinePanel.screenUnderPointer()
@@ -988,7 +998,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Kept down, a line that went up by itself, for Mission Control, a full
     /// screen app or another desktop, comes back down where it was once
     /// that is over. Not after you put it away, and not while empty.
-    private func comeBackIfKeptDown(now: Date) {
+    func comeBackIfKeptDown(now: Date) {
         guard Self.keepsDown, !tuckedByHand, line.liveCount > 0, !AreaEditor.isOpen,
               now.timeIntervalSince(keepDownCheckedAt) >= 0.5 else { return }
         keepDownCheckedAt = now
@@ -1360,17 +1370,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         clearHotKey = HotKey(shortcut) { [weak self] in self?.line.clear() }
     }
 
-    private func changeShortcut() {
+    func changeShortcut() {
         record(\.current, register: registerShortcut, others: [registerSearchShortcut, registerClearShortcut],
                registered: { [weak self] in self?.hotKey != nil })
     }
 
-    private func changeSearchShortcut() {
+    func changeSearchShortcut() {
         record(\.search, register: registerSearchShortcut, others: [registerShortcut, registerClearShortcut],
                registered: { [weak self] in self?.searchHotKey != nil })
     }
 
-    private func changeClearShortcut() {
+    func changeClearShortcut() {
         record(\.clear, register: registerClearShortcut, others: [registerShortcut, registerSearchShortcut],
                registered: { [weak self] in self?.clearHotKey != nil })
     }
@@ -1383,7 +1393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotKey = nil
         searchHotKey = nil
         clearHotKey = nil
-        ShortcutRecorder.shared.record { result in
+        ShortcutRecorder.shared.record { [weak self] result in
             // The others first, so taking their keys fails below.
             others.forEach { $0() }
             if let result {
@@ -1398,6 +1408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
             register()
+            self?.settingsDidChange()
         }
     }
 
@@ -1467,25 +1478,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setKeepMinutes(picker.commit())
     }
 
-    private func setKeepMinutes(_ minutes: Int?) {
+    func setKeepMinutes(_ minutes: Int?) {
         guard minutes != Line.keepMinutes else { return }
         Line.keepMinutes = minutes
         line.expire()
+        settingsDidChange()
     }
 
-    private func setKeep(_ n: Int?) {
+    func setKeep(_ n: Int?) {
         guard n != Line.keepOnLine else { return }
         Line.keepOnLine = n
         updateCapacity()
         line.trim()
+        settingsDidChange()
     }
 
-    private func setSize(_ size: Layout.Size) {
+    func setSize(_ size: Layout.Size) {
         guard size != Layout.size else { return }
         Layout.size = size
         panel.placeOnScreen(panel.screen)
         updateCapacity()
         line.reloadThumbnails()
+        settingsDidChange()
     }
 
     private func updateCapacity() {
@@ -1512,13 +1526,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Custom…, an area drawn over the menu bar of the screen in use. Once it is kept, the
     /// drawn area is the one in use.
-    private func drawArea() {
+    func drawArea() {
         guard let screen = LinePanel.screenUnderPointer() else { return }
         let bar = Self.menuBarBand(of: screen)
         // From the drawn area if there is one, else from the area in use.
         let start = (RevealArea.drawn ?? RevealArea.current).spans(bar: bar)
         // Once the menu has closed, so the editor takes the keys.
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
             let bars = NSScreen.screens.map { AreaEditor.Bar(screen: $0, bar: Self.menuBarBand(of: $0), notch: Self.notch(of: $0)) }
             AreaEditor.leavesOutNotch = RevealArea.leavesOutNotch
             AreaEditor.open(bars: bars, on: screen, spans: start) { spans in
@@ -1526,6 +1540,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 AppDelegate.opensFromMenuBar = true
                 RevealPreview.shared.show(RevealArea.current)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { RevealPreview.shared.hide() }
+                self?.settingsDidChange()
             }
         }
     }
@@ -1601,6 +1616,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.tuckedByHand = false
             self.keepDownCheckedAt = .distantPast
             if Self.keepsDown { self.comeBackIfKeptDown(now: Date()) }
+            self.settingsDidChange()
         }
         keepDownItem.state = Self.keepsDown ? .on : .off
         menu.addItem(keepDownItem)
@@ -1706,8 +1722,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         folderItem.submenu = folderMenu
         menu.addItem(folderItem)
 
-        let copyItem = ClosureMenuItem(L("Copy each screenshot")) {
+        let copyItem = ClosureMenuItem(L("Copy each screenshot")) { [weak self] in
             AppDelegate.copiesScreenshots.toggle()
+            self?.settingsDidChange()
         }
         copyItem.state = Self.copiesScreenshots ? .on : .off
         copyItem.toolTip = L("Each new screenshot goes to the clipboard as it hangs")
@@ -1757,8 +1774,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let bringDown = NSMenuItem(title: L("Bring the line down"), action: nil, keyEquivalent: "")
         let options = NSMenu()
         // When it comes down: something new, then the pointer.
-        let peek = ClosureMenuItem(L("When something new hangs")) {
+        let peek = ClosureMenuItem(L("When something new hangs")) { [weak self] in
             AppDelegate.peeksAtNew.toggle()
+            self?.settingsDidChange()
         }
         peek.state = Self.peeksAtNew ? .on : .off
         options.addItem(peek)
@@ -1774,15 +1792,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let on = Self.opensFromMenuBar
         pointer.addItem(.sectionHeader(title: L("Area")))
         for area in RevealArea.fixed {
-            let item = ClosureMenuItem(Self.title(of: area)) {
+            let item = ClosureMenuItem(Self.title(of: area)) { [weak self] in
                 RevealArea.current = area
                 AppDelegate.opensFromMenuBar = true
+                self?.settingsDidChange()
             }
             item.state = on && area == current ? .on : .off
             item.representedObject = AreaMenuPreview.Box(area)
             pointer.addItem(item)
         }
-        let nowhere = ClosureMenuItem(L("Nowhere (shortcut only)")) { AppDelegate.opensFromMenuBar = false }
+        let nowhere = ClosureMenuItem(L("Nowhere (shortcut only)")) { [weak self] in
+            AppDelegate.opensFromMenuBar = false
+            self?.settingsDidChange()
+        }
         nowhere.state = on ? .off : .on
         nowhere.representedObject = AreaMenuPreview.nowhere
         pointer.addItem(nowhere)
@@ -1796,7 +1818,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // For any area, and only where there is a notch.
         if NSScreen.screens.contains(where: { Self.notch(of: $0) != nil }) {
             pointer.addItem(.separator())
-            let notchItem = ClosureMenuItem(L("Leave out the notch")) { RevealArea.leavesOutNotch.toggle() }
+            let notchItem = ClosureMenuItem(L("Leave out the notch")) { [weak self] in
+                RevealArea.leavesOutNotch.toggle()
+                self?.settingsDidChange()
+            }
             notchItem.state = RevealArea.leavesOutNotch ? .on : .off
             notchItem.isEnabled = on
             // Hovered, it shows the area in use without the notch.
@@ -1806,7 +1831,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pointer.addItem(.separator())
         pointer.addItem(.sectionHeader(title: L("Delay")))
         for (delay, title) in zip(RevealArea.delays, [L("Short wait"), L("Medium wait"), L("Long wait"), L("Very long wait")]) {
-            let item = ClosureMenuItem(title) { RevealArea.delay = delay }
+            let item = ClosureMenuItem(title) { [weak self] in
+                RevealArea.delay = delay
+                self?.settingsDidChange()
+            }
             item.state = delay == RevealArea.delay ? .on : .off
             item.isEnabled = on
             pointer.addItem(item)
@@ -1819,6 +1847,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let fullScreen = ClosureMenuItem(L("Over full screen apps")) { [weak self] in
             FullScreen.showLineOver.toggle()
             self?.refresh()
+            self?.settingsDidChange()
         }
         fullScreen.state = FullScreen.showLineOver ? .on : .off
         options.addItem(fullScreen)
@@ -1830,6 +1859,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 OneDesktop.chosen = OneDesktop.current(on: screen)
             }
             self?.refresh()
+            self?.settingsDidChange()
         }
         oneDesktop.state = OneDesktop.chosen != nil ? .on : .off
         options.addItem(oneDesktop)
@@ -1868,7 +1898,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keeps.addItem(.separator())
         keeps.addItem(.sectionHeader(title: L("When the line is full")))
         for (trashes, title) in [(false, L("Leave the oldest in its folder")), (true, L("Move the oldest to the Trash"))] {
-            let item = ClosureMenuItem(title) { Line.trashesOverflow = trashes }
+            let item = ClosureMenuItem(title) { [weak self] in
+                Line.trashesOverflow = trashes
+                self?.settingsDidChange()
+            }
             item.state = Line.trashesOverflow == trashes ? .on : .off
             keeps.addItem(item)
         }
@@ -1888,6 +1921,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let zoomItem = ClosureMenuItem(L("Zoom on hover")) { [weak self] in
             Zoom.isEnabled.toggle()
             if !Zoom.isEnabled { self?.zoom.hide() }
+            self?.settingsDidChange()
         }
         zoomItem.state = Zoom.isEnabled ? .on : .off
         menu.addItem(zoomItem)
@@ -1917,15 +1951,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sound = ClosureMenuItem(L("Sounds")) { [weak self] in
             guard let self else { return }
             self.line.soundOn.toggle()
+            self.settingsDidChange()
         }
         sound.state = line.soundOn ? .on : .off
         menu.addItem(sound)
 
-        let login = ClosureMenuItem(L("Open at login")) {
+        let login = ClosureMenuItem(L("Open at login")) { [weak self] in
             AppDelegate.toggleLaunchAtLogin()
+            self?.settingsDidChange()
         }
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
+
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem(L("Settings…"), key: ",") { [weak self] in
+            self?.openSettingsWindow()
+        })
 
         // The app never connects to anything, so it cannot tell when a new
         // version is out. The website can: it is opened with this version
@@ -1942,7 +1983,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// tendedero.app with the running version, and the menus' language when
     /// the website has it too, so the page answers in the same words.
-    private static var updatesURL: URL {
+    static var updatesURL: URL {
         var components = URLComponents(string: "https://tendedero.app/")!
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         var query = [URLQueryItem(name: "update", value: version)]
@@ -1953,7 +1994,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return components.url!
     }
 
-    private static func toggleLaunchAtLogin() {
+    static func toggleLaunchAtLogin() {
         do {
             if SMAppService.mainApp.status == .enabled {
                 try SMAppService.mainApp.unregister()

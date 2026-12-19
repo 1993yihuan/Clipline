@@ -169,3 +169,38 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Only on this desktop";
+
+/* Settings window */
+"Tendedero Settings" = "Tendedero Settings";
+"Settings…" = "Settings…";
+"General" = "General";
+"Sources" = "Sources";
+"Behavior" = "Behavior";
+"About" = "About";
+"Changes apply immediately" = "Changes apply immediately";
+"Line appearance, sound, and startup behavior." = "Line appearance, sound, and startup behavior.";
+"Stay visible while something hangs on it" = "Stay visible while something hangs on it";
+"Choose how large items appear on the line" = "Choose how large items appear on the line";
+"Show a larger preview when pointing at a card" = "Show a larger preview when pointing at a card";
+"Play sound effects when hanging or taking items down" = "Play sound effects when hanging or taking items down";
+"Start Tendedero automatically when you log in" = "Start Tendedero automatically when you log in";
+"Open at login needs approval in System Settings." = "Open at login needs approval in System Settings.";
+"Open System Settings" = "Open System Settings";
+"Choose where screenshots, watched folders, and copied items come from." = "Choose where screenshots, watched folders, and copied items come from.";
+"No extra folders watched." = "No extra folders watched.";
+"Remove" = "Remove";
+"Up to %d folders can be watched." = "Up to %d folders can be watched.";
+"Control when the line comes down and how long items stay." = "Control when the line comes down and how long items stay.";
+"Peek the line briefly when a new item arrives" = "Peek the line briefly when a new item arrives";
+"Rest the pointer in the trigger area, or turn off to use shortcuts only" = "Rest the pointer in the trigger area, or turn off to use shortcuts only";
+"Custom area" = "Custom area";
+"Allow the line to come down over full screen spaces" = "Allow the line to come down over full screen spaces";
+"Restrict automatic reveal to the current desktop space" = "Restrict automatic reveal to the current desktop space";
+"Maximum items" = "Maximum items";
+"Custom" = "Custom";
+"Choose what happens to the oldest item on overflow" = "Choose what happens to the oldest item on overflow";
+"Global keyboard shortcuts work from any app without Accessibility permission." = "Global keyboard shortcuts work from any app without Accessibility permission.";
+"Bring the line down or tuck it away" = "Bring the line down or tuck it away";
+"Lower the line and open the search field" = "Lower the line and open the search field";
+"Clear all current items from the line" = "Clear all current items from the line";
+"Screenshots, copied images, text, and links hung neatly at the top of your screen." = "Screenshots, copied images, text, and links hung neatly at the top of your screen.";
