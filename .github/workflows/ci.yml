@@ -44,6 +44,7 @@ jobs:
           ./scripts/test-settings.sh
           ./scripts/test-update.sh
           ./scripts/test-reorder.sh
+          ./scripts/test-release-notes.sh
 
       - name: Build universal app and headless DMG
         run: CI=true ./scripts/make-dmg.sh
@@ -59,10 +60,9 @@ jobs:
           VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
           test -n "$VERSION"
           VERSIONED_DMG="build/Tendedero-${VERSION}.dmg"
-          LATEST_DMG="build/Tendedero.dmg"
 
           test -s "$VERSIONED_DMG"
-          test -s "$LATEST_DMG"
+          test ! -e "build/Tendedero.dmg"
 
           LIPO_OUT="$(lipo -info "$APP/Contents/MacOS/Tendedero")"
           echo "$LIPO_OUT"
@@ -107,4 +107,4 @@ jobs:
           fi
           MOUNT_DIR=""
 
-          shasum -a 256 "$VERSIONED_DMG" "$LATEST_DMG"
+          shasum -a 256 "$VERSIONED_DMG"
