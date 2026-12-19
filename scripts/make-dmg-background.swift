@@ -47,12 +47,19 @@ head.lineJoinStyle = .round
 head.stroke()
 
 let style = NSMutableParagraphStyle(); style.alignment = .center
-let text = NSAttributedString(string: "Drag Tendedero to Applications", attributes: [
+let enText = NSAttributedString(string: "Drag Tendedero to Applications", attributes: [
     .font: NSFont.systemFont(ofSize: 13, weight: .medium),
     .foregroundColor: color(80, 84, 100),
     .paragraphStyle: style,
 ])
-text.draw(in: NSRect(x: 0, y: 54, width: W, height: 20))
+enText.draw(in: NSRect(x: 0, y: 58, width: W, height: 20))
+
+let zhText = NSAttributedString(string: "将 Tendedero 拖入“应用程序”", attributes: [
+    .font: NSFont.systemFont(ofSize: 12.5, weight: .regular),
+    .foregroundColor: color(98, 102, 118),
+    .paragraphStyle: style,
+])
+zhText.draw(in: NSRect(x: 0, y: 36, width: W, height: 20))
 
 NSGraphicsContext.restoreGraphicsState()
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))

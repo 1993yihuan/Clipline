@@ -11,16 +11,16 @@ NAME="Tendedero"
 
 WORK="$(mktemp -d)"
 MOUNT=""
-AERO_PAUSED=0
 
 cleanup() {
+  local rc=$?
   if [ -n "$MOUNT" ] && [ -d "$MOUNT" ]; then
     hdiutil detach -quiet "$MOUNT" || hdiutil detach -force -quiet "$MOUNT" || true
   fi
-  [ -n "$WORK" ] && rm -rf "$WORK"
-  if [ "$AERO_PAUSED" -eq 1 ]; then
-    aerospace enable on || true
+  if [ -n "$WORK" ]; then
+    rm -rf "$WORK" || true
   fi
+  return "$rc"
 }
 trap cleanup EXIT
 
@@ -37,43 +37,14 @@ RW="$WORK/rw.dmg"
 hdiutil create -quiet -srcfolder "$STAGE" -volname "$NAME" -fs HFS+ -format UDRW -size 60m "$RW"
 MOUNT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\//{print $NF}')"
 
-if [ "${CI:-}" = "true" ] || [ "${CI:-}" = "1" ] || [ "${SKIP_FINDER_LAYOUT:-0}" = "1" ]; then
-  echo "Skipping Finder layout in headless/CI mode"
+if [ "${SKIP_DMG_LAYOUT:-0}" = "1" ]; then
+  echo "Skipping DMG layout (SKIP_DMG_LAYOUT=1)"
 else
-  # Tiling window managers resize the window, and Finder would save that size
-  # into the image. Pause AeroSpace while laying it out, if it is running.
-  if command -v aerospace >/dev/null && pgrep -qx AeroSpace; then
-    aerospace enable off
-    AERO_PAUSED=1
+  python3 scripts/make-dmg-dsstore.py write "$MOUNT" "$NAME"
+  if [ -x /usr/bin/SetFile ]; then
+    /usr/bin/SetFile -a V "$MOUNT/.background" "$MOUNT/.DS_Store" || true
   fi
-
-  # Lay out the window. Needs permission to control Finder; without it the
-  # image still works, just with Finder's default layout.
-  osascript <<OSA || echo "Finder layout skipped"
-tell application "Finder"
-  tell disk "$NAME"
-    open
-    set current view of container window to icon view
-    set toolbar visible of container window to false
-    set statusbar visible of container window to false
-    set the bounds of container window to {200, 120, 800, 528}
-    set opts to the icon view options of container window
-    set arrangement of opts to not arranged
-    set icon size of opts to 112
-    set text size of opts to 13
-    set background picture of opts to file ".background:background.tiff"
-    set position of item "Tendedero.app" of container window to {160, 178}
-    set position of item "Applications" of container window to {440, 178}
-    -- Size last: Finder can resize the window while it applies the options.
-    set the bounds of container window to {200, 120, 800, 528}
-    update without registering applications
-    delay 1
-    set the bounds of container window to {200, 120, 800, 528}
-    delay 1
-    close
-  end tell
-end tell
-OSA
+  chflags hidden "$MOUNT/.background" "$MOUNT/.DS_Store" || true
 fi
 
 chmod -Rf go-w "$MOUNT" || true

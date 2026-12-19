@@ -165,3 +165,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Yalnızca bu masaüstünde";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Tendedero Uygulamalar klasörüne taşınsın mı?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Otomatik güncellemelerin ve Girişte Aç seçeneğinin sorunsuz çalışması için Tendedero'nun Uygulamalar klasöründe bulunması önerilir.";
+"Move to Applications" = "Uygulamalar'a Taşı";
+"Tendedero is already in Applications" = "Tendedero zaten Uygulamalar'da";
+"Version %@ is currently running in Applications. Quit and replace it?" = "Uygulamalar'da %@ sürümü çalışıyor. Çıkış yapılıp değiştirilsin mi?";
+"Replace the existing version (%@) in Applications?" = "Uygulamalar'daki mevcut sürüm (%@) değiştirilsin mi?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Uygulamalar'da başka bir Tendedero kopyası çalışıyor. Çıkış yapılıp değiştirilsin mi?";
+"Replace the existing Tendedero.app in Applications?" = "Uygulamalar'daki mevcut Tendedero.app değiştirilsin mi?";
+"Replace" = "Değiştir";
+"Could not move Tendedero to Applications" = "Tendedero Uygulamalar'a taşınamadı";
+"You can drag Tendedero.app into the Applications folder manually." = "Tendedero.app uygulamasını Uygulamalar klasörüne el ile sürükleyebilirsiniz.";
+"Continue" = "Devam Et";
+"The current Tendedero.app bundle is incomplete." = "Mevcut Tendedero.app paketi eksik.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Uygulamalar'da çalışan Tendedero kopyası kapatılamadı. El ile kapatıp tekrar deneyin.";
+"Administrator authorization failed." = "Yönetici yetkilendirmesi başarısız oldu.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendedero Uygulamalar'a taşındı ancak otomatik olarak yeniden başlatılamadı.";
+"Copied app bundle is missing its executable." = "Kopyalanan uygulama paketinde çalıştırılabilir dosya eksik.";
+"Cancelled" = "İptal edildi";

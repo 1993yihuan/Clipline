@@ -167,3 +167,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Yalnız bu iş masasında";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Tendedero Tətbiqlər qovluğuna köçürülsün?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Avtomatik yeniləmələrin və Girişdə Aç funksiyasının etibarlı işləməsi üçün Tendedero-nun Tətbiqlər qovluğunda olması tövsiyə olunur.";
+"Move to Applications" = "Tətbiqlərə köçür";
+"Tendedero is already in Applications" = "Tendedero artıq Tətbiqlərdə mövcuddur";
+"Version %@ is currently running in Applications. Quit and replace it?" = "Tətbiqlərdə %@ versiyası işləyir. Çıxıb əvəz edilsin?";
+"Replace the existing version (%@) in Applications?" = "Tətbiqlərdəki mövcud versiya (%@) əvəz edilsin?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Tətbiqlərdə Tendedero-nun başqa nüsxəsi işləyir. Çıxıb əvəz edilsin?";
+"Replace the existing Tendedero.app in Applications?" = "Tətbiqlərdəki mövcud Tendedero.app əvəz edilsin?";
+"Replace" = "Əvəz et";
+"Could not move Tendedero to Applications" = "Tendedero Tətbiqlərə köçürülə bilmədi";
+"You can drag Tendedero.app into the Applications folder manually." = "Tendedero.app faylını əl ilə Tətbiqlər qovluğuna sürükləyə bilərsiniz.";
+"Continue" = "Davam et";
+"The current Tendedero.app bundle is incomplete." = "Cari Tendedero.app paketi natamamdır.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Tətbiqlərdə işləyən Tendedero nüsxəsini bağlamaq mümkün olmadı. Əl ilə bağlayıb yenidən sınayın.";
+"Administrator authorization failed." = "Administrator icazəsi uğursuz oldu.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendedero Tətbiqlərə köçürüldü, lakin avtomatik yenidən açıla bilmədi.";
+"Copied app bundle is missing its executable." = "Köçürülmüş paketdə icra faylı yoxdur.";
+"Cancelled" = "Ləğv edildi";

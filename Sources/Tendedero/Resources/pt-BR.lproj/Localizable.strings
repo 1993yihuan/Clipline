@@ -165,3 +165,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Só nesta mesa";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Mover o Tendedero para Aplicativos?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "O Tendedero funciona melhor na pasta Aplicativos para que as atualizações automáticas e o Abrir ao Iniciar Sessão sejam confiáveis.";
+"Move to Applications" = "Mover para Aplicativos";
+"Tendedero is already in Applications" = "O Tendedero já está em Aplicativos";
+"Version %@ is currently running in Applications. Quit and replace it?" = "A versão %@ está em execução em Aplicativos. Encerrar e substituí-la?";
+"Replace the existing version (%@) in Applications?" = "Substituir a versão existente (%@) em Aplicativos?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Outra cópia do Tendedero está em execução em Aplicativos. Encerrar e substituí-la?";
+"Replace the existing Tendedero.app in Applications?" = "Substituir o Tendedero.app existente em Aplicativos?";
+"Replace" = "Substituir";
+"Could not move Tendedero to Applications" = "Não foi possível mover o Tendedero para Aplicativos";
+"You can drag Tendedero.app into the Applications folder manually." = "Você pode arrastar o Tendedero.app manualmente para a pasta Aplicativos.";
+"Continue" = "Continuar";
+"The current Tendedero.app bundle is incomplete." = "O pacote atual do Tendedero.app está incompleto.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Não foi possível encerrar a cópia do Tendedero em Aplicativos. Encerre-a manualmente e tente novamente.";
+"Administrator authorization failed." = "Falha na autorização de administrador.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "O Tendedero foi movido para Aplicativos, mas não pôde ser reaberto automaticamente.";
+"Copied app bundle is missing its executable." = "O pacote copiado está sem o executável.";
+"Cancelled" = "Cancelado";

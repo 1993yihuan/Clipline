@@ -167,3 +167,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "सिर्फ़ इसी डेस्कटॉप पर";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "क्या Tendedero को Applications में ले जाएँ?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "स्वचालित अपडेट और लॉगिन पर खोलने की सुविधा भरोसेमंद रहे, इसके लिए Tendedero को Applications फ़ोल्डर में रखना सबसे बेहतर है।";
+"Move to Applications" = "Applications में ले जाएँ";
+"Tendedero is already in Applications" = "Tendedero पहले से Applications में है";
+"Version %@ is currently running in Applications. Quit and replace it?" = "Applications में संस्करण %@ चल रहा है। क्या इसे बंद करके बदल दें?";
+"Replace the existing version (%@) in Applications?" = "क्या Applications में मौजूद संस्करण (%@) को बदल दें?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Applications में Tendedero की एक अन्य कॉपी चल रही है। क्या उसे बंद करके बदल दें?";
+"Replace the existing Tendedero.app in Applications?" = "क्या Applications में मौजूद Tendedero.app को बदल दें?";
+"Replace" = "बदलें";
+"Could not move Tendedero to Applications" = "Tendedero को Applications में नहीं ले जाया जा सका";
+"You can drag Tendedero.app into the Applications folder manually." = "आप Tendedero.app को मैन्युअल रूप से Applications फ़ोल्डर में खींचकर डाल सकते हैं।";
+"Continue" = "जारी रखें";
+"The current Tendedero.app bundle is incomplete." = "वर्तमान Tendedero.app बंडल अधूरा है।";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Applications में चल रही Tendedero कॉपी बंद नहीं की जा सकी। कृपया इसे मैन्युअल रूप से बंद करके फिर प्रयास करें।";
+"Administrator authorization failed." = "व्यवस्थापक प्रमाणीकरण विफल रहा।";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendedero को Applications में ले जाया गया, लेकिन यह अपने-आप पुनः चालू नहीं हो सका।";
+"Copied app bundle is missing its executable." = "कॉपी किए गए ऐप बंडल में निष्पादन योग्य फ़ाइल नहीं है।";
+"Cancelled" = "रद्द किया गया";

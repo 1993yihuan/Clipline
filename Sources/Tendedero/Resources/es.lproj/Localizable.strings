@@ -165,3 +165,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Solo en este escritorio";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "¿Mover Tendedero a Aplicaciones?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero funciona mejor en la carpeta Aplicaciones para que las actualizaciones automáticas y Abrir al iniciar sesión funcionen de forma fiable.";
+"Move to Applications" = "Mover a Aplicaciones";
+"Tendedero is already in Applications" = "Tendedero ya está en Aplicaciones";
+"Version %@ is currently running in Applications. Quit and replace it?" = "La versión %@ se está ejecutando en Aplicaciones. ¿Salir y reemplazarla?";
+"Replace the existing version (%@) in Applications?" = "¿Reemplazar la versión existente (%@) en Aplicaciones?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Otra copia de Tendedero se está ejecutando en Aplicaciones. ¿Salir y reemplazarla?";
+"Replace the existing Tendedero.app in Applications?" = "¿Reemplazar el archivo Tendedero.app existente en Aplicaciones?";
+"Replace" = "Reemplazar";
+"Could not move Tendedero to Applications" = "No se pudo mover Tendedero a Aplicaciones";
+"You can drag Tendedero.app into the Applications folder manually." = "Puedes arrastrar Tendedero.app manualmente a la carpeta Aplicaciones.";
+"Continue" = "Continuar";
+"The current Tendedero.app bundle is incomplete." = "El paquete actual de Tendedero.app está incompleto.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "No se pudo cerrar la copia de Tendedero en Aplicaciones. Ciérrala manualmente e inténtalo de nuevo.";
+"Administrator authorization failed." = "La autorización de administrador ha fallado.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Se movió Tendedero a Aplicaciones, pero no se pudo reiniciar automáticamente.";
+"Copied app bundle is missing its executable." = "Al paquete copiado le falta el archivo ejecutable.";
+"Cancelled" = "Cancelado";

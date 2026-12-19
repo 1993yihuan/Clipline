@@ -165,3 +165,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "이 데스크탑에서만";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Tendedero를 응용 프로그램 폴더로 이동하시겠습니까?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "자동 업데이트와 로그인 시 열기 기능이 안정적으로 작동하려면 Tendedero를 응용 프로그램 폴더에 두는 것이 좋습니다.";
+"Move to Applications" = "응용 프로그램으로 이동";
+"Tendedero is already in Applications" = "응용 프로그램에 이미 Tendedero가 있습니다";
+"Version %@ is currently running in Applications. Quit and replace it?" = "응용 프로그램에서 버전 %@이(가) 실행 중입니다. 종료하고 대치하시겠습니까?";
+"Replace the existing version (%@) in Applications?" = "응용 프로그램의 기존 버전(%@)을 대치하시겠습니까?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "응용 프로그램에서 다른 Tendedero가 실행 중입니다. 종료하고 대치하시겠습니까?";
+"Replace the existing Tendedero.app in Applications?" = "응용 프로그램의 기존 Tendedero.app을 대치하시겠습니까?";
+"Replace" = "대치";
+"Could not move Tendedero to Applications" = "Tendedero를 응용 프로그램으로 이동할 수 없습니다";
+"You can drag Tendedero.app into the Applications folder manually." = "Tendedero.app을 응용 프로그램 폴더로 직접 드래그할 수 있습니다.";
+"Continue" = "계속";
+"The current Tendedero.app bundle is incomplete." = "현재 Tendedero.app 번들이 완전하지 않습니다.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "응용 프로그램에서 실행 중인 Tendedero를 종료할 수 없습니다. 직접 종료한 후 다시 시도하세요.";
+"Administrator authorization failed." = "관리자 인증에 실패했습니다.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendedero를 응용 프로그램으로 이동했지만 자동으로 다시 실행하지 못했습니다.";
+"Copied app bundle is missing its executable." = "복사된 앱 번들에 실행 파일이 없습니다.";
+"Cancelled" = "취소됨";

@@ -167,3 +167,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Chỉ trên màn hình nền này";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Di chuyển Tendedero vào Ứng dụng?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero hoạt động tốt nhất trong thư mục Ứng dụng để cập nhật tự động và Mở khi đăng nhập luôn ổn định.";
+"Move to Applications" = "Di chuyển vào Ứng dụng";
+"Tendedero is already in Applications" = "Tendedero đã có trong Ứng dụng";
+"Version %@ is currently running in Applications. Quit and replace it?" = "Phiên bản %@ đang chạy trong Ứng dụng. Thoát và thay thế?";
+"Replace the existing version (%@) in Applications?" = "Thay thế phiên bản hiện có (%@) trong Ứng dụng?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Một bản Tendedero khác đang chạy trong Ứng dụng. Thoát và thay thế?";
+"Replace the existing Tendedero.app in Applications?" = "Thay thế Tendedero.app hiện có trong Ứng dụng?";
+"Replace" = "Thay thế";
+"Could not move Tendedero to Applications" = "Không thể di chuyển Tendedero vào Ứng dụng";
+"You can drag Tendedero.app into the Applications folder manually." = "Bạn có thể kéo Tendedero.app vào thư mục Ứng dụng theo cách thủ công.";
+"Continue" = "Tiếp tục";
+"The current Tendedero.app bundle is incomplete." = "Gói Tendedero.app hiện tại không đầy đủ.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Không thể thoát bản Tendedero đang chạy trong Ứng dụng. Hãy thoát thủ công và thử lại.";
+"Administrator authorization failed." = "Xác thực quản trị viên thất bại.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Đã chuyển Tendedero vào Ứng dụng, nhưng không thể tự khởi chạy lại.";
+"Copied app bundle is missing its executable." = "Gói ứng dụng đã sao chép thiếu tệp thực thi.";
+"Cancelled" = "Đã hủy";

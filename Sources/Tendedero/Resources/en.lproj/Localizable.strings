@@ -293,3 +293,22 @@
 "Version %@ available" = "Version %@ available";
 "You're up to date (%@)" = "You're up to date (%@)";
 "none" = "none";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Move Tendedero to Applications?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable.";
+"Move to Applications" = "Move to Applications";
+"Tendedero is already in Applications" = "Tendedero is already in Applications";
+"Version %@ is currently running in Applications. Quit and replace it?" = "Version %@ is currently running in Applications. Quit and replace it?";
+"Replace the existing version (%@) in Applications?" = "Replace the existing version (%@) in Applications?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Another copy of Tendedero is currently running in Applications. Quit and replace it?";
+"Replace the existing Tendedero.app in Applications?" = "Replace the existing Tendedero.app in Applications?";
+"Replace" = "Replace";
+"Could not move Tendedero to Applications" = "Could not move Tendedero to Applications";
+"You can drag Tendedero.app into the Applications folder manually." = "You can drag Tendedero.app into the Applications folder manually.";
+"Continue" = "Continue";
+"The current Tendedero.app bundle is incomplete." = "The current Tendedero.app bundle is incomplete.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Could not quit the existing Tendedero copy in Applications. Quit it manually and try again.";
+"Administrator authorization failed." = "Administrator authorization failed.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Moved Tendedero to Applications, but could not relaunch it automatically.";
+"Copied app bundle is missing its executable." = "Copied app bundle is missing its executable.";

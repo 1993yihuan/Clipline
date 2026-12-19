@@ -165,3 +165,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Seulement sur ce bureau";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Déplacer Tendedero dans Applications ?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero fonctionne de manière optimale dans le dossier Applications afin que les mises à jour automatiques et l'ouverture à la connexion restent fiables.";
+"Move to Applications" = "Déplacer dans Applications";
+"Tendedero is already in Applications" = "Tendedero est déjà dans Applications";
+"Version %@ is currently running in Applications. Quit and replace it?" = "La version %@ est en cours d'exécution dans Applications. Quitter et la remplacer ?";
+"Replace the existing version (%@) in Applications?" = "Remplacer la version existante (%@) dans Applications ?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Une autre copie de Tendedero est en cours d'exécution dans Applications. Quitter et la remplacer ?";
+"Replace the existing Tendedero.app in Applications?" = "Remplacer le fichier Tendedero.app existant dans Applications ?";
+"Replace" = "Remplacer";
+"Could not move Tendedero to Applications" = "Impossible de déplacer Tendedero dans Applications";
+"You can drag Tendedero.app into the Applications folder manually." = "Vous pouvez glisser manuellement Tendedero.app dans le dossier Applications.";
+"Continue" = "Continuer";
+"The current Tendedero.app bundle is incomplete." = "Le paquet Tendedero.app actuel est incomplet.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Impossible de quitter la copie de Tendedero dans Applications. Quittez-la manuellement et réessayez.";
+"Administrator authorization failed." = "L'autorisation administrateur a échoué.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendedero a été déplacé dans Applications, mais n'a pas pu redémarrer automatiquement.";
+"Copied app bundle is missing its executable." = "L'exécutable est absent du paquet copié.";
+"Cancelled" = "Annulé";

@@ -165,3 +165,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Só neste escritorio";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Mover Tendedero a Aplicacións?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero funciona mellor no cartafol Aplicacións para que as actualizacións automáticas e Abrir ao iniciar sesión sexan fiables.";
+"Move to Applications" = "Mover a Aplicacións";
+"Tendedero is already in Applications" = "Tendedero xa está en Aplicacións";
+"Version %@ is currently running in Applications. Quit and replace it?" = "A versión %@ está executándose en Aplicacións. Saír e substituíla?";
+"Replace the existing version (%@) in Applications?" = "Substituír a versión existente (%@) en Aplicacións?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Outra copia de Tendedero está executándose en Aplicacións. Saír e substituíla?";
+"Replace the existing Tendedero.app in Applications?" = "Substituír o Tendedero.app existente en Aplicacións?";
+"Replace" = "Substituír";
+"Could not move Tendedero to Applications" = "Non se puido mover Tendedero a Aplicacións";
+"You can drag Tendedero.app into the Applications folder manually." = "Podes arrastrar Tendedero.app manualmente ao cartafol Aplicacións.";
+"Continue" = "Continuar";
+"The current Tendedero.app bundle is incomplete." = "O paquete actual de Tendedero.app está incompleto.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Non se puido saír da copia de Tendedero en Aplicacións. Péchaa manualmente e téntao de novo.";
+"Administrator authorization failed." = "Fallou a autorización de administrador.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Moveuse Tendedero a Aplicacións, pero non se puido reiniciar automaticamente.";
+"Copied app bundle is missing its executable." = "Ao paquete copiado fáltalle o seu executable.";
+"Cancelled" = "Cancelado";

@@ -165,3 +165,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "このデスクトップのみ";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Tendederoを「アプリケーション」に移動しますか？";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "自動アップデートやログイン時に開く機能を安定して使うため、Tendederoは「アプリケーション」フォルダに置くことをおすすめします。";
+"Move to Applications" = "「アプリケーション」に移動";
+"Tendedero is already in Applications" = "「アプリケーション」にすでにTendederoがあります";
+"Version %@ is currently running in Applications. Quit and replace it?" = "「アプリケーション」でバージョン%@が実行中です。終了して置き換えますか？";
+"Replace the existing version (%@) in Applications?" = "「アプリケーション」の既存バージョン（%@）を置き換えますか？";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "「アプリケーション」で別のTendederoが実行中です。終了して置き換えますか？";
+"Replace the existing Tendedero.app in Applications?" = "「アプリケーション」の既存のTendedero.appを置き換えますか？";
+"Replace" = "置き換える";
+"Could not move Tendedero to Applications" = "Tendederoを「アプリケーション」に移動できませんでした";
+"You can drag Tendedero.app into the Applications folder manually." = "Tendedero.appを手動で「アプリケーション」フォルダにドラッグできます。";
+"Continue" = "続ける";
+"The current Tendedero.app bundle is incomplete." = "現在のTendedero.appバンドルが不完全です。";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "「アプリケーション」で実行中のTendederoを終了できませんでした。手動で終了してからやり直してください。";
+"Administrator authorization failed." = "管理者認証に失敗しました。";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendederoを「アプリケーション」に移動しましたが、自動で再起動できませんでした。";
+"Copied app bundle is missing its executable." = "コピーされたアプリバンドルに実行ファイルがありません。";
+"Cancelled" = "キャンセルされました";

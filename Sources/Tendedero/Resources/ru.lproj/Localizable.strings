@@ -167,3 +167,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Только на этом рабочем столе";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Переместить Tendedero в «Программы»?";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero лучше всего работает в папке «Программы» — так автообновление и запуск при входе работают надёжно.";
+"Move to Applications" = "Переместить в «Программы»";
+"Tendedero is already in Applications" = "Tendedero уже есть в «Программах»";
+"Version %@ is currently running in Applications. Quit and replace it?" = "Версия %@ сейчас запущена в «Программах». Завершить её и заменить?";
+"Replace the existing version (%@) in Applications?" = "Заменить существующую версию (%@) в «Программах»?";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Другая копия Tendedero сейчас запущена в «Программах». Завершить её и заменить?";
+"Replace the existing Tendedero.app in Applications?" = "Заменить существующий файл Tendedero.app в «Программах»?";
+"Replace" = "Заменить";
+"Could not move Tendedero to Applications" = "Не удалось переместить Tendedero в «Программы»";
+"You can drag Tendedero.app into the Applications folder manually." = "Вы можете вручную перетащить Tendedero.app в папку «Программы».";
+"Continue" = "Продолжить";
+"The current Tendedero.app bundle is incomplete." = "Текущий пакет Tendedero.app повреждён или неполон.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Не удалось завершить копию Tendedero в «Программах». Закройте её вручную и повторите попытку.";
+"Administrator authorization failed." = "Не удалось получить права администратора.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendedero перемещён в «Программы», но не удалось перезапустить его автоматически.";
+"Copied app bundle is missing its executable." = "В скопированном пакете отсутствует исполняемый файл.";
+"Cancelled" = "Отменено";

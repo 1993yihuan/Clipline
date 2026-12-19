@@ -64,6 +64,8 @@ jobs:
           ./scripts/test-settings.sh
           ./scripts/test-update.sh
           ./scripts/test-reorder.sh
+          ./scripts/test-motion.sh
+          ./scripts/test-install.sh
           ./scripts/test-release-notes.sh
 
       - name: Build release DMG
@@ -91,6 +93,7 @@ jobs:
           MOUNT_DIR="$(hdiutil attach -readonly -nobrowse -noverify -noautoopen "$VERSIONED_DMG" | awk -F'\t' '/\/Volumes\//{print $NF; exit}')"
           test -n "$MOUNT_DIR"
           test -d "$MOUNT_DIR/Tendedero.app"
+          python3 scripts/make-dmg-dsstore.py verify "$MOUNT_DIR"
 
           MOUNT_VER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$MOUNT_DIR/Tendedero.app/Contents/Info.plist")"
           echo "Mounted app version: $MOUNT_VER"

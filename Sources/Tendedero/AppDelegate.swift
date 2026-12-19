@@ -70,6 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hotZoneAnchor: NSPoint?
     /// Handle screenshots is on, but its folder could not be used at launch.
     var inboxUnavailable = false
+    /// Set once startup proceeds past any early Move-to-Applications relaunch.
+    private var didCompleteLaunch = false
     /// When the line, while down, last looked for Mission Control.
     private var missionControlCheckedAt = Date.distantPast
     /// After a click in the menu bar the line stays up there hidden until the
@@ -121,6 +123,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if ApplicationsInstaller.promptAndInstallIfNeeded() == .installedAndRelaunching {
+            NSApp.terminate(nil)
+            return
+        }
+        didCompleteLaunch = true
+
         let host = NSHostingView(rootView: LineView(line: line, motion: motionState))
         host.sizingOptions = []
         panel = LinePanel(content: host)
@@ -274,6 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        guard didCompleteLaunch else { return }
         updateCoordinator.stop()
         removeStatusMonitors()
         doubleTapMonitor.update(bindings: [:])

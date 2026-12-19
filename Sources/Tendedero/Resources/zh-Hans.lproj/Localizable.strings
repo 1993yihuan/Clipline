@@ -291,3 +291,22 @@
 "Version %@ available" = "有新版本 %@";
 "You're up to date (%@)" = "已是最新版本（%@）";
 "none" = "无";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "要将 Tendedero 移入“应用程序”吗？";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "建议将 Tendedero 放在“应用程序”文件夹中，以确保自动更新和登录时打开正常工作。";
+"Move to Applications" = "移入“应用程序”";
+"Tendedero is already in Applications" = "“应用程序”中已存在 Tendedero";
+"Version %@ is currently running in Applications. Quit and replace it?" = "“应用程序”中的版本 %@ 正在运行。要退出并替换它吗？";
+"Replace the existing version (%@) in Applications?" = "要替换“应用程序”中现有的版本（%@）吗？";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "“应用程序”中另一份 Tendedero 正在运行。要退出并替换它吗？";
+"Replace the existing Tendedero.app in Applications?" = "要替换“应用程序”中现有的 Tendedero.app 吗？";
+"Replace" = "替换";
+"Could not move Tendedero to Applications" = "无法将 Tendedero 移入“应用程序”";
+"You can drag Tendedero.app into the Applications folder manually." = "你可以手动将 Tendedero.app 拖入“应用程序”文件夹。";
+"Continue" = "继续使用";
+"The current Tendedero.app bundle is incomplete." = "当前 Tendedero.app 应用包不完整。";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "无法退出“应用程序”中正在运行的 Tendedero。请手动退出后再试。";
+"Administrator authorization failed." = "管理员授权失败。";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "已将 Tendedero 移入“应用程序”，但无法自动重新启动。";
+"Copied app bundle is missing its executable." = "复制后的应用包缺少可执行文件。";

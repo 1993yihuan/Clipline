@@ -165,3 +165,23 @@
 
 /* Only on this desktop */
 "Only on this desktop" = "Μόνο σε αυτήν την επιφάνεια εργασίας";
+
+/* ApplicationsInstaller */
+"Move Tendedero to Applications?" = "Μετακίνηση του Tendedero στις Εφαρμογές;";
+"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Το Tendedero λειτουργεί καλύτερα στον φάκελο Εφαρμογές ώστε οι αυτόματες ενημερώσεις και το Άνοιγμα κατά τη σύνδεση να παραμένουν αξιόπιστα.";
+"Move to Applications" = "Μετακίνηση στις Εφαρμογές";
+"Tendedero is already in Applications" = "Το Tendedero βρίσκεται ήδη στις Εφαρμογές";
+"Version %@ is currently running in Applications. Quit and replace it?" = "Η έκδοση %@ εκτελείται στις Εφαρμογές. Τερματισμός και αντικατάσταση;";
+"Replace the existing version (%@) in Applications?" = "Αντικατάσταση της υπάρχουσας έκδοσης (%@) στις Εφαρμογές;";
+"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Ένα άλλο αντίγραφο του Tendedero εκτελείται στις Εφαρμογές. Τερματισμός και αντικατάσταση;";
+"Replace the existing Tendedero.app in Applications?" = "Αντικατάσταση του υπάρχοντος Tendedero.app στις Εφαρμογές;";
+"Replace" = "Αντικατάσταση";
+"Could not move Tendedero to Applications" = "Δεν ήταν δυνατή η μετακίνηση του Tendedero στις Εφαρμογές";
+"You can drag Tendedero.app into the Applications folder manually." = "Μπορείτε να σύρετε χειροκίνητα το Tendedero.app στον φάκελο Εφαρμογές.";
+"Continue" = "Συνέχεια";
+"The current Tendedero.app bundle is incomplete." = "Το τρέχον πακέτο Tendedero.app είναι ελλιπές.";
+"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Δεν ήταν δυνατός ο τερματισμός του αντιγράφου Tendedero στις Εφαρμογές. Κλείστε το χειροκίνητα και δοκιμάστε ξανά.";
+"Administrator authorization failed." = "Η εξουσιοδότηση διαχειριστή απέτυχε.";
+"Moved Tendedero to Applications, but could not relaunch it automatically." = "Το Tendedero μετακινήθηκε στις Εφαρμογές, αλλά δεν μπόρεσε να επανεκκινηθεί αυτόματα.";
+"Copied app bundle is missing its executable." = "Λείπει το εκτελέσιμο αρχείο από το αντιγραμμένο πακέτο.";
+"Cancelled" = "Ακυρώθηκε";
