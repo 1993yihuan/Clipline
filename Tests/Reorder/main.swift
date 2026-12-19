@@ -1,19 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
-
-// Compiled with production views and model, isolated from user defaults,
-// system clipboard, and screenshot settings.
-enum Inbox {
-    static var folder: URL!
-    static func isTemporaryFile(_ url: URL) -> Bool {
-        url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/")
-    }
-    static var customFolder: URL?
-    static func isInCustomFolder(_ url: URL) -> Bool {
-        customFolder.map { url.deletingLastPathComponent().standardizedFileURL.path == $0.standardizedFileURL.path } ?? false
-    }
-}
+@testable import TendederoCore
 
 struct CheckFailed: Error { let message: String }
 
@@ -103,7 +91,8 @@ struct CheckFailed: Error { let message: String }
     }
 
     func run() throws {
-        Inbox.folder = root.appendingPathComponent("inbox", isDirectory: true)
+        Inbox.useIsolatedFoldersForTesting(folder: root.appendingPathComponent("inbox", isDirectory: true))
+        defer { Inbox.resetTestingOverrides() }
         try checkInsertionReorderPersistenceAndNumbers()
         try checkHysteresisAndNoOp()
         try checkUndoAndInterleavedActions()

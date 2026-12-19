@@ -2,18 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 import UniformTypeIdentifiers
-
-// Minimal stub for Inbox referenced by Line/PeggedView/GrabArea in isolated test target.
-enum Inbox {
-    static var folder: URL!
-    static func isTemporaryFile(_ url: URL) -> Bool {
-        folder.map { url.standardizedFileURL.path.hasPrefix($0.standardizedFileURL.path + "/") } ?? false
-    }
-    static var customFolder: URL?
-    static func isInCustomFolder(_ url: URL) -> Bool {
-        customFolder.map { url.deletingLastPathComponent().standardizedFileURL.path == $0.standardizedFileURL.path } ?? false
-    }
-}
+@testable import TendederoCore
 
 struct CheckFailed: Error { let message: String }
 
@@ -578,7 +567,28 @@ struct CheckFailed: Error { let message: String }
         w.orderOut(nil)
     }
 
+    // MARK: 9. In-app CardMotionPreference Integration
+
+    func testCardMotionPreferenceAndCombinedDisableGate() throws {
+        UserDefaults.standard.removeObject(forKey: "cardMotionOff")
+        defer { UserDefaults.standard.removeObject(forKey: "cardMotionOff") }
+
+        try check(CardMotionPreference.isEnabled == true, "CardMotionPreference defaults to enabled")
+        try check(AppDelegate.isCardMotionDisabled == AppDelegate.reducesMotion,
+                  "Combined motion gate matches system Reduce Motion when in-app toggle is enabled")
+
+        CardMotionPreference.isEnabled = false
+        try check(CardMotionPreference.isEnabled == false && AppDelegate.isCardMotionDisabled == true,
+                  "Disabling CardMotionPreference disables card motion regardless of system setting")
+
+        CardMotionPreference.isEnabled = true
+        try check(CardMotionPreference.isEnabled == true && AppDelegate.isCardMotionDisabled == AppDelegate.reducesMotion,
+                  "Re-enabling CardMotionPreference restores effective card motion state")
+    }
+
     func runAll() throws {
+        Inbox.useIsolatedFoldersForTesting(folder: root.appendingPathComponent("inbox", isDirectory: true))
+        defer { Inbox.resetTestingOverrides() }
         try testRenderedSwiftUISigns()
         try testFullScreen3DBounds()
         try testSwipeSpeedMappingAndOscillation()
@@ -587,6 +597,7 @@ struct CheckFailed: Error { let message: String }
         try testStabilityAndSuppression()
         try testReduceMotionResetAndZeroChurn()
         try testLiveLineViewHitRectStability()
+        try testCardMotionPreferenceAndCombinedDisableGate()
     }
 }
 

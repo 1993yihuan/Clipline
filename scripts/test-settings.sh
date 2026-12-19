@@ -22,12 +22,6 @@ cat > "$CHECK_APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 
-SOURCES=()
-for f in Sources/Tendedero/*.swift; do
-    [ "$(basename "$f")" = "main.swift" ] && continue
-    SOURCES+=("$f")
-done
-
-swiftc -module-name Tendedero -target "$(uname -m)-apple-macosx14.0" -parse-as-library \
-    "${SOURCES[@]}" Tests/Settings/main.swift -o "$CHECK_APP/Contents/MacOS/SettingsChecks"
+BIN="$(./scripts/build-test-product.sh SettingsChecks)"
+cp "$BIN" "$CHECK_APP/Contents/MacOS/SettingsChecks"
 "$CHECK_APP/Contents/MacOS/SettingsChecks"

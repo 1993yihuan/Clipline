@@ -24,17 +24,8 @@ cat > "$CHECK_APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 
-SOURCES=(
-    "Sources/Tendedero/Localization.swift"
-    "Sources/Tendedero/BundleOnDisk.swift"
-    "Sources/Tendedero/UpdatePolicy.swift"
-    "Sources/Tendedero/UpdateInstaller.swift"
-    "Sources/Tendedero/UpdateHelperScript.swift"
-    "Sources/Tendedero/ApplicationsInstaller.swift"
-)
-
-swiftc -module-name Tendedero -target "$(uname -m)-apple-macosx14.0" -parse-as-library \
-    "${SOURCES[@]}" Tests/Install/main.swift -o "$CHECK_APP/Contents/MacOS/InstallChecks"
+BIN="$(./scripts/build-test-product.sh InstallChecks)"
+cp "$BIN" "$CHECK_APP/Contents/MacOS/InstallChecks"
 "$CHECK_APP/Contents/MacOS/InstallChecks" "$CHECK_DIR/work"
 
 # Stage A: Verify headless .DS_Store layout generator and negative assertions.

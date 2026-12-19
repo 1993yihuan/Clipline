@@ -38,8 +38,30 @@ enum Inbox {
             CFPreferencesAppSynchronize(domain)
         })
 
-    static var folder: URL { settings.folder }
-    static var customFolder: URL? { settings.customFolder }
+    private struct TestingOverrides {
+        var folder: URL
+        var customFolder: URL?
+    }
+
+    private static var testingOverrides: TestingOverrides?
+
+    static func useIsolatedFoldersForTesting(folder: URL, customFolder: URL? = nil) {
+        testingOverrides = TestingOverrides(folder: folder, customFolder: customFolder)
+    }
+
+    static func setTestingCustomFolder(_ customFolder: URL?) {
+        testingOverrides?.customFolder = customFolder
+    }
+
+    static func resetTestingOverrides() {
+        testingOverrides = nil
+    }
+
+    static var folder: URL { testingOverrides?.folder ?? settings.folder }
+    static var customFolder: URL? {
+        if let testingOverrides { return testingOverrides.customFolder }
+        return settings.customFolder
+    }
 
     static var isEnabled: Bool {
         get { settings.isEnabled }
@@ -58,8 +80,20 @@ enum Inbox {
 
     /// In one of Tendedero's own folders, whichever is chosen now: a
     /// screenshot taken before a switch still goes to the Trash.
-    static func isTemporaryFile(_ url: URL) -> Bool { settings.isTemporaryFile(url) }
+    static func isTemporaryFile(_ url: URL) -> Bool {
+        if let testingOverrides {
+            return url.standardizedFileURL.path.hasPrefix(testingOverrides.folder.standardizedFileURL.path + "/")
+        }
+        return settings.isTemporaryFile(url)
+    }
 
     /// Right in the folder you chose for screenshots.
-    static func isInCustomFolder(_ url: URL) -> Bool { settings.isInCustomFolder(url) }
+    static func isInCustomFolder(_ url: URL) -> Bool {
+        if let testingOverrides {
+            return testingOverrides.customFolder.map {
+                url.deletingLastPathComponent().standardizedFileURL.path == $0.standardizedFileURL.path
+            } ?? false
+        }
+        return settings.isInCustomFolder(url)
+    }
 }

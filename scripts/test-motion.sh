@@ -18,10 +18,6 @@ cat > "$CHECK_APP/Contents/Info.plist" <<'PLIST'
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
-SOURCES=()
-for name in CardMotion Line LineView LinePanel PeggedView GrabArea Share Markup Trim QuickLook Localization ScreenshotWatcher SearchIndex NoteSheet Held Markdown; do
-    SOURCES+=("Sources/Tendedero/$name.swift")
-done
-swiftc -module-name Tendedero -target "$(uname -m)-apple-macosx14.0" -parse-as-library "${SOURCES[@]}" Tests/Motion/main.swift \
-    -o "$CHECK_APP/Contents/MacOS/MotionChecks"
+BIN="$(./scripts/build-test-product.sh MotionChecks)"
+cp "$BIN" "$CHECK_APP/Contents/MacOS/MotionChecks"
 "$CHECK_APP/Contents/MacOS/MotionChecks" "$CHECK_DIR/files"

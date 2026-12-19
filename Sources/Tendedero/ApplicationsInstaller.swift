@@ -46,6 +46,15 @@ struct TargetConflict: Equatable, Sendable {
 /// Evaluates whether Tendedero is running outside Applications and safely moves or copies it into /Applications.
 enum ApplicationsInstaller {
     static let systemApplicationsDirectory = URL(fileURLWithPath: "/Applications", isDirectory: true)
+    static let suppressMovePromptDefaultsKey = "suppressMoveToApplicationsPrompt"
+
+    static func isMovePromptSuppressed(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: suppressMovePromptDefaultsKey)
+    }
+
+    static func setMovePromptSuppressed(_ suppressed: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(suppressed, forKey: suppressMovePromptDefaultsKey)
+    }
 
     static func userApplicationsDirectory(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         home.appendingPathComponent("Applications", isDirectory: true)
@@ -334,7 +343,11 @@ enum ApplicationsInstaller {
     static func promptAndInstallIfNeeded(
         bundleURL: URL = Bundle.main.bundleURL,
         targetDirectory: URL = systemApplicationsDirectory,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        defaults: UserDefaults = .standard,
+        movePrompt: @MainActor () -> (move: Bool, suppress: Bool) = showMovePromptAlert,
+        replacePrompt: @MainActor (TargetConflict) -> Bool = showReplaceConflictAlert,
+        fallbackAlert: @MainActor (String, URL, URL) -> Void = showInstallFallbackAlert
     ) -> InstallOutcome {
         guard case .needsInstall(let sourceKind) = assessLocation(
             bundleURL: bundleURL,
@@ -344,13 +357,20 @@ enum ApplicationsInstaller {
             return .continueUsingHere
         }
 
-        let conflict = inspectTarget(targetDirectory: targetDirectory)
-
-        guard showMovePromptAlert() else {
+        if isMovePromptSuppressed(defaults: defaults) {
             return .continueUsingHere
         }
 
-        if let conflict, !showReplaceConflictAlert(conflict: conflict) {
+        let choice = movePrompt()
+        guard choice.move else {
+            if choice.suppress {
+                setMovePromptSuppressed(true, defaults: defaults)
+            }
+            return .continueUsingHere
+        }
+
+        let conflict = inspectTarget(targetDirectory: targetDirectory)
+        if let conflict, !replacePrompt(conflict) {
             return .continueUsingHere
         }
 
@@ -360,7 +380,7 @@ enum ApplicationsInstaller {
         case .failure(.cancelledByUser):
             return .continueUsingHere
         case .failure(let error):
-            showInstallFallbackAlert(detail: error.localizedDescription, sourceApp: bundleURL, targetDirectory: targetDirectory)
+            fallbackAlert(error.localizedDescription, bundleURL, targetDirectory)
             return .continueUsingHere
         }
     }
@@ -544,17 +564,21 @@ enum ApplicationsInstaller {
     }
 
     @MainActor
-    private static func showMovePromptAlert() -> Bool {
+    private static func showMovePromptAlert() -> (move: Bool, suppress: Bool) {
         let alert = NSAlert()
         alert.messageText = L("Move Tendedero to Applications?")
         alert.informativeText = L("Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable.")
         alert.addButton(withTitle: L("Move to Applications"))
         alert.addButton(withTitle: L("Not now"))
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = L("Do not ask again")
         if let icon = NSImage(named: "Tendedero") ?? NSApp.applicationIconImage {
             alert.icon = icon
         }
         NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertFirstButtonReturn
+        let response = alert.runModal()
+        let suppressed = alert.suppressionButton?.state == .on
+        return (response == .alertFirstButtonReturn, suppressed)
     }
 
     @MainActor

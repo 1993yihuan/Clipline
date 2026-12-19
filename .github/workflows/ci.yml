@@ -50,6 +50,7 @@ jobs:
           ./scripts/test-reorder.sh
           ./scripts/test-motion.sh
           ./scripts/test-install.sh
+          ./scripts/test-clipboard.sh
           ./scripts/test-release-notes.sh
 
       - name: Build universal app and headless DMG

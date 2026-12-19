@@ -1,4 +1,5 @@
 import Foundation
+@testable import TendederoCore
 
 // Synthetic preferences and temporary directories only: never reads or writes
 // com.apple.screencapture or the user's Tendedero defaults.

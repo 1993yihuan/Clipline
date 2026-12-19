@@ -130,7 +130,8 @@ enum UpdateInstaller {
                         reporting: Reporting? = nil,
                         waitForExit: Bool = false,
                         waitTicks: Int = 600,
-                        confirmTicks: Int = 20) -> Result<Void, UpdateFailure> {
+                        confirmTicks: Int = 20,
+                        helperScriptProvider: () -> String = UpdateInstaller.helperScript) -> Result<Void, UpdateFailure> {
         if let failure = UpdateTargetCheck.failure(launched: launchedFrom,
                                                    current: BundleIdentity(app: target)) {
             return .failure(failure)
@@ -192,7 +193,7 @@ enum UpdateInstaller {
 
         let script = stage.appendingPathComponent("install.sh")
         do {
-            try helperScript().write(to: script, atomically: true, encoding: .utf8)
+            try helperScriptProvider().write(to: script, atomically: true, encoding: .utf8)
             try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         } catch {
             discardStage()
@@ -224,9 +225,10 @@ enum UpdateInstaller {
         }
 
         guard waitForExit else { return .success(()) }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         let status = process.terminationStatus
-        let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let output = String(data: data, encoding: .utf8) ?? ""
         if fileManager.fileExists(atPath: stage.path) { discardStage() }
         switch status {
         case 0:

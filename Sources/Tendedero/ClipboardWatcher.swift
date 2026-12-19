@@ -12,6 +12,9 @@ import Carbon
 @MainActor
 final class ClipboardWatcher {
     private let onImage: (URL) -> Void
+    private let pasteboard: NSPasteboard
+    private let noteFolder: URL
+    private let imageFolder: URL
     /// A password a password manager copied, for Passwords.
     var onSecret: ((String) -> Void)?
     /// Passwords already seen since launch, as hashes, never as text. An
@@ -20,7 +23,8 @@ final class ClipboardWatcher {
     /// not hung again then.
     private var seenSecrets: Set<Int> = []
     private var timer: Timer?
-    private var lastCount = NSPasteboard.general.changeCount
+    private var watchGeneration: UInt64 = 0
+    private var lastCount: Int
     /// The last image saved. Some apps put the same image on the clipboard
     /// again; it hangs once, unless it has been taken down since.
     private var last: (png: Data, url: URL)?
@@ -84,15 +88,26 @@ final class ClipboardWatcher {
     /// Anything bigger is not a screenshot.
     private static let maxBytes = 64 * 1024 * 1024
     nonisolated private static let maxPixels = 80_000_000
+    /// Serial background queue for HTML/RTF conversion so AppKit's HTML
+    /// importer never blocks the main thread or runs unbounded concurrent imports.
+    nonisolated private static let richTextQueue = DispatchQueue(label: "app.tendedero.clipboard-richtext", qos: .userInitiated)
 
-    init(onImage: @escaping (URL) -> Void) {
+    init(pasteboard: NSPasteboard = .general,
+         noteFolder: URL = NoteFolder.url,
+         imageFolder: URL = Inbox.privateFolder,
+         onImage: @escaping (URL) -> Void) {
+        self.pasteboard = pasteboard
+        self.noteFolder = noteFolder
+        self.imageFolder = imageFolder
+        self.lastCount = pasteboard.changeCount
         self.onImage = onImage
     }
 
     func start() {
         guard timer == nil else { return }
         // Whatever is on the clipboard already is old news.
-        lastCount = NSPasteboard.general.changeCount
+        lastCount = pasteboard.changeCount
+        watchGeneration &+= 1
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
@@ -104,10 +119,15 @@ final class ClipboardWatcher {
     func stop() {
         timer?.invalidate()
         timer = nil
+        watchGeneration &+= 1
+    }
+
+    func pollNow() {
+        check()
     }
 
     private func check() {
-        let pb = NSPasteboard.general
+        let pb = pasteboard
         let count = pb.changeCount
         guard count != lastCount else { return }
         lastCount = count
@@ -116,12 +136,35 @@ final class ClipboardWatcher {
             if !(temporary && seen) { onSecret?(secret) }
             return
         }
-        if Self.textEnabled || Self.linksEnabled, let (text, rtf) = Self.copiedText(pb) {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Self.textEnabled || Self.linksEnabled, let payload = Self.copiedTextPayload(pb) {
+            let trimmed = payload.text.trimmingCharacters(in: .whitespacesAndNewlines)
             if Note.webAddress(trimmed) != nil {
                 if Self.linksEnabled { save(text: trimmed, rtf: nil, link: true) }
-            } else if Self.textEnabled {
-                save(text: text, rtf: rtf, link: false)
+                return
+            }
+            guard Self.textEnabled else { return }
+            if isDuplicateText(payload.text) { return }
+            if payload.rtf == nil && payload.html == nil {
+                save(text: payload.text, rtf: nil, link: false)
+                return
+            }
+            guard pb.changeCount == count else { return }
+            let generation = watchGeneration
+            let text = payload.text
+            let rtf = payload.rtf
+            let html = payload.html
+            Self.richTextQueue.async { [weak self] in
+                let convertedRTF = Self.convertRichData(rtf: rtf, html: html)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self,
+                              self.timer != nil,
+                              self.watchGeneration == generation,
+                              Self.textEnabled,
+                              self.pasteboard.changeCount == count else { return }
+                        self.save(text: text, rtf: convertedRTF, link: false)
+                    }
+                }
             }
             return
         }
@@ -130,17 +173,29 @@ final class ClipboardWatcher {
               let type = pb.availableType(from: [.png, .tiff]),
               let data = pb.data(forType: type), data.count <= Self.maxBytes,
               pb.changeCount == count else { return }
+        let generation = watchGeneration
         // Decoding a large image takes a moment, so it happens off the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let png = ClipboardWatcher.png(from: data, type: type)
             DispatchQueue.main.async {
-                // Copied over again in the meantime: that copy is the one that
-                // counts. Turned off in the meantime: nothing hangs.
-                guard let png, NSPasteboard.general.changeCount == count,
-                      let self, self.timer != nil else { return }
-                self.save(png)
+                MainActor.assumeIsolated {
+                    // Copied over again in the meantime: that copy is the one that
+                    // counts. Turned off in the meantime: nothing hangs.
+                    guard let png,
+                          let self,
+                          self.timer != nil,
+                          self.watchGeneration == generation,
+                          self.pasteboard.changeCount == count else { return }
+                    self.save(png)
+                }
             }
         }
+    }
+
+    private struct TextPayload {
+        let text: String
+        let rtf: Data?
+        let html: Data?
     }
 
     /// Text copied on its own: not a file, not from the line, not private,
@@ -148,7 +203,7 @@ final class ClipboardWatcher {
     /// also carries a picture, such as cells from a spreadsheet, is never
     /// text: it is up to the images switch.
     private static let maxChars = 100_000
-    private static func copiedText(_ pb: NSPasteboard) -> (String, Data?)? {
+    private static func copiedTextPayload(_ pb: NSPasteboard) -> TextPayload? {
         guard let items = pb.pasteboardItems, !items.isEmpty,
               !IsSecureEventInputEnabled(),
               pb.availableType(from: [.png, .tiff]) == nil else { return nil }
@@ -164,7 +219,9 @@ final class ClipboardWatcher {
               let text = pb.string(forType: .string),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               text.count <= maxChars else { return nil }
-        return (text, richData(pb))
+        let rtf = pb.data(forType: .rtf).flatMap { $0.count <= 5_000_000 ? $0 : nil }
+        let html = rtf == nil ? pb.data(forType: .html).flatMap { $0.count <= 2_000_000 ? $0 : nil } : nil
+        return TextPayload(text: text, rtf: rtf, html: html)
     }
 
     /// A password copied from a password manager: text marked private
@@ -186,10 +243,10 @@ final class ClipboardWatcher {
     }
 
     /// The styled version of what was copied, as RTF, when there is one.
-    /// Web pages bring HTML, which is converted.
-    private static func richData(_ pb: NSPasteboard) -> Data? {
-        if let rtf = pb.data(forType: .rtf), rtf.count <= 5_000_000 { return lightPageRTF(rtf) }
-        guard let html = pb.data(forType: .html), html.count <= 2_000_000,
+    /// Web pages bring HTML, which is converted off the main thread.
+    nonisolated static func convertRichData(rtf: Data?, html: Data?) -> Data? {
+        if let rtf, rtf.count <= 5_000_000 { return lightPageRTF(rtf) }
+        guard let html, html.count <= 2_000_000,
               let attr = try? NSAttributedString(
                 data: html,
                 options: [.documentType: NSAttributedString.DocumentType.html,
@@ -202,13 +259,20 @@ final class ClipboardWatcher {
 
     private var lastText: String?
 
+    private func isDuplicateText(_ text: String) -> Bool {
+        if let last, FileManager.default.fileExists(atPath: last.url.path), lastText == text {
+            return true
+        }
+        return false
+    }
+
     /// Notes and links go to their own folder, apart from the screenshots.
     private func save(text: String, rtf: Data?, link: Bool) {
-        if let last, FileManager.default.fileExists(atPath: last.url.path), lastText == text { return }
+        if isDuplicateText(text) { return }
         let ext = rtf == nil ? "txt" : "rtf"
         let name = link ? "Link" : "Text"
         let fm = FileManager.default
-        let folder = NoteFolder.url
+        let folder = noteFolder
         var url = folder.appendingPathComponent("\(name) \(Self.stamp()).\(ext)")
         var n = 2
         while fm.fileExists(atPath: url.path) {
@@ -240,14 +304,14 @@ final class ClipboardWatcher {
     private func save(_ png: Data) {
         if let last, last.png == png, FileManager.default.fileExists(atPath: last.url.path) { return }
         let fm = FileManager.default
-        var url = Inbox.privateFolder.appendingPathComponent("Clipboard \(Self.stamp()).png")
+        var url = imageFolder.appendingPathComponent("Clipboard \(Self.stamp()).png")
         var n = 2
         while fm.fileExists(atPath: url.path) {
-            url = Inbox.privateFolder.appendingPathComponent("Clipboard \(Self.stamp()) \(n).png")
+            url = imageFolder.appendingPathComponent("Clipboard \(Self.stamp()) \(n).png")
             n += 1
         }
         do {
-            try fm.createDirectory(at: Inbox.privateFolder, withIntermediateDirectories: true)
+            try fm.createDirectory(at: imageFolder, withIntermediateDirectories: true)
             try png.write(to: url, options: .atomic)
             // What people copy can be private: only they can read it.
             try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)

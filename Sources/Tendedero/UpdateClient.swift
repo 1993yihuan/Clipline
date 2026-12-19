@@ -72,6 +72,7 @@ final class UpdateClient: Sendable {
     final class Download: @unchecked Sendable {
         private let task: URLSessionDownloadTask
         private let session: URLSession
+        var sessionForTesting: URLSession { session }
         init(task: URLSessionDownloadTask, session: URLSession) {
             self.task = task
             self.session = session
@@ -85,6 +86,7 @@ final class UpdateClient: Sendable {
     /// Downloads one asset with progress and checks it against the release's digest.
     func download(_ candidate: UpdateCandidate,
                   into directory: URL,
+                  configuration: URLSessionConfiguration = .default,
                   progress: @escaping @Sendable (Double) -> Void,
                   completion: @escaping @Sendable (Result<URL, UpdateFailure>) -> Void) -> Download? {
         guard let url = candidate.asset.downloadURL else {
@@ -99,7 +101,7 @@ final class UpdateClient: Sendable {
                                         completion: completion)
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
-        let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: queue)
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: queue)
         var request = URLRequest(url: url)
         request.timeoutInterval = 120
         let task = session.downloadTask(with: request)
@@ -149,8 +151,9 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unc
         self.completion = completion
     }
 
-    private func finish(_ result: Result<URL, UpdateFailure>) {
+    private func finish(_ result: Result<URL, UpdateFailure>, session: URLSession) {
         guard completionGate.claim() else { return }
+        session.finishTasksAndInvalidate()
         completion(result)
     }
 
@@ -164,30 +167,36 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unc
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        if let http = downloadTask.response as? HTTPURLResponse,
+           !(200...299).contains(http.statusCode) {
+            try? FileManager.default.removeItem(at: location)
+            finish(.failure(.downloadFailed(String(format: L("GitHub returned HTTP %d"), http.statusCode))), session: session)
+            return
+        }
         do {
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: location, to: destination)
             let actual = try UpdateClient.sha256(of: destination)
             guard let expected = UpdatePolicy.expectedDigestHex(expectedDigest) else {
                 try? FileManager.default.removeItem(at: destination)
-                finish(.failure(.downloadFailed(L("Unrecognized release digest"))))
+                finish(.failure(.downloadFailed(L("Unrecognized release digest"))), session: session)
                 return
             }
             guard actual == expected else {
                 try? FileManager.default.removeItem(at: destination)
-                finish(.failure(.digestMismatch(expected: expected, actual: actual)))
+                finish(.failure(.digestMismatch(expected: expected, actual: actual)), session: session)
                 return
             }
-            finish(.success(destination))
+            finish(.success(destination), session: session)
         } catch {
             try? FileManager.default.removeItem(at: destination)
-            finish(.failure(.downloadFailed(error.localizedDescription)))
+            finish(.failure(.downloadFailed(error.localizedDescription)), session: session)
         }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error else { return }
         let cancelled = (error as? URLError)?.code == .cancelled
-        finish(.failure(.downloadFailed(cancelled ? L("Cancelled") : error.localizedDescription)))
+        finish(.failure(.downloadFailed(cancelled ? L("Cancelled") : error.localizedDescription)), session: session)
     }
 }

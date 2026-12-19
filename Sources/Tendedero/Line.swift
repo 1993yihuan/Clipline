@@ -96,8 +96,8 @@ struct Pegged: Identifiable, Equatable {
         self.url = url
         self.thumb = thumb
         self.needsAsyncThumb = needsAsyncThumb
-        self.isRecording = Tendedero.isRecording(url)
-        self.isText = Tendedero.isText(url)
+        self.isRecording = TendederoCore.isRecording(url)
+        self.isText = TendederoCore.isText(url)
         self.inInbox = Inbox.isTemporaryFile(url) || NoteFolder.contains(url)
         self.inCustomFolder = Inbox.isInCustomFolder(url)
         modified = Note.modificationDate(url)
@@ -130,7 +130,7 @@ struct Pegged: Identifiable, Equatable {
 /// The files never move. The line is only a view onto them.
 @MainActor
 final class Line: ObservableObject {
-    @Published private(set) var items: [Pegged] = [] {
+    @Published var items: [Pegged] = [] {
         didSet { rebuildItemCaches() }
     }
     @Published private(set) var gust = 0
@@ -139,10 +139,10 @@ final class Line: ObservableObject {
     private var copyGeneration = 0
     @Published var draggingID: UUID?
     @Published var pressedID: UUID?
-    @Published private(set) var reorder: ReorderState?
+    @Published var reorder: ReorderState?
     /// Incremented per item when an in-line reorder finishes so the card
     /// settles with a gentle clothespin sway.
-    @Published private(set) var settleTokens: [UUID: UInt64] = [:]
+    @Published var settleTokens: [UUID: UInt64] = [:]
     /// Whether the line has slid down into view.
     @Published var revealed = false {
         didSet {
@@ -275,7 +275,7 @@ final class Line: ObservableObject {
     private(set) var shownCount: Int = 0
     private(set) var keptCount: Int = 0
     private(set) var pinnedLead: Int = 0
-    private var itemIndexByID: [UUID: Int] = [:]
+    var itemIndexByID: [UUID: Int] = [:]
     private var numberByID: [UUID: Int] = [:]
     private(set) var shownVersion: UInt64 = 0
     private(set) var keptVersion: UInt64 = 0
@@ -283,10 +283,10 @@ final class Line: ObservableObject {
     private var lastKeptStates: [Bool] = []
     /// Tracks cards that have already played (or skipped) their initial drop-in animation
     /// so viewport windowing never replays arrival animations when scrolling.
-    private var arrivedIDs: Set<UUID> = []
-    private var thumbnailTask: Task<Void, Never>?
+    var arrivedIDs: Set<UUID> = []
+    var thumbnailTask: Task<Void, Never>?
     private var thumbnailContinuations: [CheckedContinuation<Void, Never>] = []
-    private(set) var isLoadingThumbnails = false
+    var isLoadingThumbnails = false
 
     func waitForThumbnailsReady() async {
         guard isLoadingThumbnails else { return }
@@ -295,7 +295,7 @@ final class Line: ObservableObject {
         }
     }
 
-    private func finishThumbnailLoading() {
+    func finishThumbnailLoading() {
         isLoadingThumbnails = false
         let continuations = thumbnailContinuations
         thumbnailContinuations.removeAll()
@@ -398,7 +398,7 @@ final class Line: ObservableObject {
     /// The oldest photo that can fall: the first one past the knot.
     private var oldestLoose: Pegged? { items.first { !$0.falling && !$0.kept && !$0.held } }
 
-    private let storeKey = "pegged"
+    let storeKey = "pegged"
     private let pasteboard: NSPasteboard
     private let desktop: URL
 
@@ -425,7 +425,7 @@ final class Line: ObservableObject {
     func hang(_ url: URL, quietly: Bool = false, flying: Bool = false, byHand: Bool = false) -> UUID? {
         guard !items.contains(where: { $0.url == url && !$0.falling }) else { return nil }
         let thumb: NSImage
-        if Tendedero.isText(url) {
+        if TendederoCore.isText(url) {
             let maxPixels = Int(320 * Layout.size.scale)
             guard let size = noteCardSize(url, maxPixels: maxPixels) else { return nil }
             thumb = NSImage(size: size)
@@ -523,7 +523,7 @@ final class Line: ObservableObject {
     }
 
     /// The fallen photos leave their places and the rest close up.
-    private func sweepFallen() {
+    func sweepFallen() {
         items.removeAll { $0.falling }
     }
 
@@ -830,7 +830,7 @@ final class Line: ObservableObject {
     /// Apps like Finder or a chat window paste the copied file rather than the
     /// picture. When the file moves after a copy, to the Trash or the Desktop,
     /// the clipboard follows it, or those apps would find nothing to paste.
-    private func clipboardFollows(_ url: URL, to moved: URL) {
+    func clipboardFollows(_ url: URL, to moved: URL) {
         // A copied note is its words, which do not depend on the file: once
         // moved out of the notes folder it would go back as a bare file.
         guard !isText(url), let onClipboard, onClipboard.urls.contains(url),
@@ -1053,7 +1053,7 @@ final class Line: ObservableObject {
     /// to the Trash, as before: what you copy can be private, and it would
     /// otherwise pile up in a folder you never see. If the Trash refuses one,
     /// it still leaves the line.
-    private func letGo(_ id: UUID) {
+    func letGo(_ id: UUID) {
         let copy = items.first { $0.id == id }.map { isCopy($0.url) } ?? false
         if Self.trashesOverflow || copy, isInInbox(id), trash(id, quietly: true, step: nil) { return }
         drop(id, quietly: true)
@@ -1068,7 +1068,7 @@ final class Line: ObservableObject {
     /// An exported screenshot keeps its macOS tag. Desktop watchers must
     /// not mistake that saved file for a new capture, even after its undo expires.
     /// Identify the file too, so a later namesake is still picked up.
-    private struct DesktopSave: Equatable {
+    struct DesktopSave: Equatable {
         let volume: UInt64
         let file: UInt64
         let created: Date?
@@ -1083,7 +1083,7 @@ final class Line: ObservableObject {
         }
     }
 
-    private var desktopSaves: [URL: DesktopSave] = [:]
+    var desktopSaves: [URL: DesktopSave] = [:]
 
     func isDesktopSave(_ url: URL) -> Bool {
         let url = url.standardizedFileURL
@@ -1124,7 +1124,7 @@ final class Line: ObservableObject {
         }
     }
 
-    private func uniqueURL(in folder: URL, for name: String) -> URL {
+    func uniqueURL(in folder: URL, for name: String) -> URL {
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
         var candidate = folder.appendingPathComponent(name)
@@ -1267,242 +1267,11 @@ final class Line: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
-    // MARK: Reordering
-
-    struct ReorderState: Equatable {
-        let draggedID: UUID
-        let originIndex: Int
-        var currentIndex: Int
-        let zoneKept: Bool
-        let pointerOffsetX: CGFloat
-        var windowX: CGFloat
-        var windowY: CGFloat
-        let startWindowY: CGFloat
-        let panelWidth: CGFloat
-        let snapshotOrder: [UUID]
-    }
-
-    func canReorder(_ id: UUID) -> Bool {
-        guard !isSearching,
-              !(selectedIDs.contains(id) && selectedIDs.count > 1),
-              let idx = itemIndexByID[id] else { return false }
-        let item = items[idx]
-        return !item.falling && !item.held && !item.flying
-    }
-
-    func settleToken(for id: UUID) -> UInt64 {
-        settleTokens[id] ?? 0
-    }
-
-    func reorderVisualX(fallback: CGFloat, width: CGFloat) -> CGFloat {
-        guard let state = reorder else { return fallback }
-        return clampedVisualX(windowX: state.windowX, pointerOffsetX: state.pointerOffsetX, width: width)
-    }
-
-    func reorderOffsetY(ropeY: CGFloat) -> CGFloat {
-        guard let state = reorder else { return 0 }
-        let deltaDown = state.startWindowY - state.windowY
-        let minOffset = -min(8, max(0, ropeY - Layout.pinAbove))
-        return min(24, max(minOffset, deltaDown * 0.35))
-    }
-
-    @discardableResult
-    func beginReorder(
-        _ id: UUID,
-        atWindowX windowX: CGFloat,
-        windowY: CGFloat,
-        startWindowX: CGFloat? = nil,
-        startWindowY: CGFloat? = nil,
-        panelWidth: CGFloat
-    ) -> Bool {
-        guard canReorder(id) else { return false }
-        if hasFallingItems { sweepFallen() }
-        guard let originIndex = itemIndexByID[id] else { return false }
-        let item = items[originIndex]
-        let anchorX = startWindowX ?? windowX
-        let anchorY = startWindowY ?? windowY
-        let slotX = panelWidth > 0
-            ? Layout.x(index: originIndex, count: items.count, width: panelWidth,
-                       visible: visibleCount, scroll: scroll, pinned: pinnedLead)
-            : anchorX
-        let maxOffset = Layout.cardWidth
-        let pointerOffsetX = min(maxOffset, max(-maxOffset, anchorX - slotX))
-        reorder = ReorderState(
-            draggedID: id,
-            originIndex: originIndex,
-            currentIndex: originIndex,
-            zoneKept: item.kept,
-            pointerOffsetX: pointerOffsetX,
-            windowX: windowX,
-            windowY: windowY,
-            startWindowY: anchorY,
-            panelWidth: panelWidth,
-            snapshotOrder: items.map(\.id)
-        )
-        updateReorder(windowX: windowX, windowY: windowY, panelWidth: panelWidth)
-        return true
-    }
-
-    @discardableResult
-    func updateReorder(windowX: CGFloat, windowY: CGFloat, panelWidth: CGFloat) -> Bool {
-        guard var state = reorder else { return false }
-        guard !isSearching,
-              let actualIndex = itemIndexByID[state.draggedID],
-              !items[actualIndex].falling,
-              !items[actualIndex].held,
-              !items[actualIndex].flying,
-              !(selectedIDs.contains(state.draggedID) && selectedIDs.count > 1) else {
-            cancelReorder()
-            return false
-        }
-        state.currentIndex = actualIndex
-        state.windowX = windowX
-        state.windowY = windowY
-        reorder = state
-
-        guard panelWidth > 0,
-              let range = visibleZoneRange(kept: state.zoneKept, currentIndex: actualIndex, panelWidth: panelWidth),
-              range.count > 1 else {
-            return true
-        }
-
-        let count = items.count
-        let pinned = pinnedLead
-        let visualX = clampedVisualX(windowX: windowX, pointerOffsetX: state.pointerOffsetX, width: panelWidth)
-        var target = actualIndex
-
-        while target > range.lowerBound {
-            let leftX = Layout.x(index: target - 1, count: count, width: panelWidth,
-                                 visible: visibleCount, scroll: scroll, pinned: pinned)
-            let currX = Layout.x(index: target, count: count, width: panelWidth,
-                                 visible: visibleCount, scroll: scroll, pinned: pinned)
-            let step = currX - leftX
-            guard step > 1 else { break }
-            let hysteresis = min(14, step * 0.14)
-            let midpoint = (leftX + currX) / 2
-            if visualX < midpoint - hysteresis {
-                target -= 1
-            } else {
-                break
-            }
-        }
-
-        while target < range.upperBound {
-            let currX = Layout.x(index: target, count: count, width: panelWidth,
-                                 visible: visibleCount, scroll: scroll, pinned: pinned)
-            let rightX = Layout.x(index: target + 1, count: count, width: panelWidth,
-                                  visible: visibleCount, scroll: scroll, pinned: pinned)
-            let step = rightX - currX
-            guard step > 1 else { break }
-            let hysteresis = min(14, step * 0.14)
-            let midpoint = (currX + rightX) / 2
-            if visualX > midpoint + hysteresis {
-                target += 1
-            } else {
-                break
-            }
-        }
-
-        if target != actualIndex {
-            let moved = items.remove(at: actualIndex)
-            items.insert(moved, at: target)
-            state.currentIndex = target
-            reorder = state
-        }
-        return true
-    }
-
-    func commitReorder() {
-        guard let state = reorder else { return }
-        reorder = nil
-        settleTokens[state.draggedID, default: 0] &+= 1
-        guard let item = items.first(where: { $0.id == state.draggedID && !$0.falling }) else { return }
-        let zoneLive = items.filter { !$0.falling && $0.kept == state.zoneKept }
-        let liveZoneIDs = Set(zoneLive.map(\.id))
-        let zoneSnapshot = state.snapshotOrder.filter { liveZoneIDs.contains($0) }
-        guard let originInZone = zoneSnapshot.firstIndex(of: state.draggedID),
-              let currentInZone = zoneLive.firstIndex(where: { $0.id == state.draggedID }),
-              originInZone != currentInZone else { return }
-        let keptCount = items.filter { !$0.falling && $0.kept }.count
-        let undoIndex = item.kept ? originInZone : keptCount + originInZone
-        remember(TakenDown(url: item.url, index: undoIndex, trashed: nil,
-                           kept: item.kept, byHand: item.byHand,
-                           itemID: item.id, reorderChange: true), in: UUID())
-        if !item.isSecret { save() }
-    }
-
-    func cancelReorder() {
-        guard let state = reorder else { return }
-        reorder = nil
-        let liveByID = Dictionary(uniqueKeysWithValues: items.filter { !$0.falling }.map { ($0.id, $0) })
-        let snapshotSet = Set(state.snapshotOrder)
-        var restored: [Pegged] = []
-        restored.reserveCapacity(items.count)
-        for id in state.snapshotOrder {
-            if let item = liveByID[id] { restored.append(item) }
-        }
-        for item in items where !item.falling && !snapshotSet.contains(item.id) {
-            restored.append(item)
-        }
-        let kept = restored.filter(\.kept)
-        let loose = restored.filter { !$0.kept }
-        let fallen = items.filter(\.falling)
-        let finalItems = kept + loose + fallen
-        if finalItems.map(\.id) != items.map(\.id) {
-            items = finalItems
-        }
-    }
-
-    private func clampedVisualX(windowX: CGFloat, pointerOffsetX: CGFloat, width: CGFloat) -> CGFloat {
-        let raw = windowX - pointerOffsetX
-        guard width > 0 else { return raw }
-        let margin = min(Layout.cardWidth * 0.35, width * 0.25)
-        return min(max(margin, width - margin), max(margin, raw))
-    }
-
-    private func visibleZoneRange(kept: Bool, currentIndex: Int, panelWidth: CGFloat) -> ClosedRange<Int>? {
-        guard items.indices.contains(currentIndex) else { return nil }
-        let zoneIndices = items.indices.filter { !items[$0].falling && items[$0].kept == kept }
-        guard let low = zoneIndices.first, let high = zoneIndices.last else { return nil }
-        let fullRange = low...high
-        guard panelWidth > 0, Line.keepOnLine != nil, items.count > visibleCount else {
-            return fullRange
-        }
-        let count = items.count
-        let pinned = pinnedLead
-        let pinnedStay = Layout.pinnedEdge(count: count, width: panelWidth, visible: visibleCount, pinned: pinned) != nil
-        if kept && pinnedStay {
-            return fullRange
-        }
-        let knotX: CGFloat? = {
-            guard let last = items.lastIndex(where: { $0.kept && !$0.falling }) else { return nil }
-            let xAt = { (i: Int) in
-                Layout.x(index: i, count: count, width: panelWidth, visible: self.visibleCount, scroll: self.scroll, pinned: pinned)
-            }
-            if pinnedStay {
-                return xAt(last) + Layout.spacing / 2
-            }
-            let next = last + 1 < count ? xAt(last + 1) : xAt(last) + Layout.spacing
-            return (xAt(last) + next) / 2
-        }()
-        let lowerBound = (!kept && pinnedStay) ? (knotX ?? 0) : 0
-        let halfCard = Layout.cardWidth / 2
-        let visible = zoneIndices.filter { i in
-            if i == currentIndex { return true }
-            let x = Layout.x(index: i, count: count, width: panelWidth, visible: visibleCount, scroll: scroll, pinned: pinned)
-            return x - halfCard >= lowerBound - 1 && x + halfCard <= panelWidth + 1
-        }
-        guard let vLow = visible.min(), let vHigh = visible.max() else {
-            return currentIndex...currentIndex
-        }
-        return min(vLow, currentIndex)...max(vHigh, currentIndex)
-    }
-
     // MARK: Putting back
 
     /// A photo before an undoable action: its file, position, pin state,
     /// and where the file went if it was moved.
-    private struct TakenDown {
+    struct TakenDown {
         var url: URL
         let index: Int
         let trashed: URL?
@@ -1518,155 +1287,19 @@ final class Line: ObservableObject {
 
     /// What was taken down, the latest last. A step holds everything one
     /// action took down. Only kept while the app runs.
-    private var steps: [(id: UUID, photos: [TakenDown])] = []
-    private static let maxSteps = 20
+    var steps: [(id: UUID, photos: [TakenDown])] = []
+    static let maxSteps = 20
 
     var canPutBack: Bool { !steps.isEmpty }
     /// Keeps undo reachable where a menu action just finished, even below
     /// the photo band or after the last photo has been taken down.
     var onUndoableAction: (() -> Void)?
 
-    private func remember(_ photo: TakenDown, in step: UUID) {
-        if let i = steps.lastIndex(where: { $0.id == step }) {
-            steps[i].photos.append(photo)
-        } else {
-            steps.append((step, [photo]))
-            if steps.count > Self.maxSteps { steps.removeFirst() }
-            onUndoableAction?()
-        }
-    }
-
-    /// Put back, or ⌘Z: restore the previous positions and pin states, and
-    /// bring files back from the Trash or Desktop if they were moved.
-    func putBack() {
-        guard let step = steps.popLast() else { return }
-        var back: Set<UUID> = []
-        // The last one taken down goes back first, so each finds its place.
-        for photo in step.photos.reversed() {
-            if photo.reorderChange {
-                let index = photo.itemID.flatMap { id in items.firstIndex(where: { $0.id == id && !$0.falling }) }
-                    ?? items.firstIndex(where: { $0.url == photo.url && !$0.falling })
-                guard let index else { continue }
-                let item = items.remove(at: index)
-                let live = items.filter { !$0.falling }
-                let keptEnd = live.filter(\.kept).count
-                let bounds = item.kept ? 0...keptEnd : keptEnd...live.count
-                let targetIndex = min(bounds.upperBound, max(bounds.lowerBound, photo.index))
-                insert(item, atLiveIndex: targetIndex)
-                back.insert(item.id)
-                continue
-            }
-            if photo.pinChange {
-                guard let index = items.firstIndex(where: { $0.url == photo.url && !$0.falling }) else { continue }
-                var item = items.remove(at: index)
-                item.kept = photo.kept
-                insert(item, atLiveIndex: photo.index)
-                back.insert(item.id)
-                continue
-            }
-            guard let url = restore(photo) else { continue }
-            // A saved file may have been hung manually meanwhile. Remove
-            // its card only if undo actually moved that file away.
-            if let saved = photo.moved ?? photo.copied, !FileManager.default.fileExists(atPath: saved.path) {
-                for item in items where item.url.standardizedFileURL == saved.standardizedFileURL && !item.falling {
-                    drop(item.id, quietly: true)
-                }
-            }
-            if let existing = items.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.falling }) {
-                back.insert(existing.id)
-                continue
-            }
-            guard let thumb = makeThumbnail(url) else { continue }
-            var item = Pegged(url: url, thumb: thumb)
-            item.kept = photo.kept
-            item.byHand = photo.byHand
-            if let gap = items.firstIndex(where: { $0.falling && $0.url == photo.url }) {
-                // Its empty place is still on the line: it hangs back there.
-                items[gap] = item
-            } else {
-                insert(item, atLiveIndex: photo.index)
-            }
-            back.insert(item.id)
-        }
-        guard !back.isEmpty else {
-            NSSound.beep()
-            return
-        }
-        // As when something new hangs, a full line lets its oldest photo go,
-        // never one that just came back or one you are holding.
-        while liveCount > maxItems, let oldest = items.first(where: { !$0.falling && !$0.kept && !$0.held && !back.contains($0.id) }) {
-            letGo(oldest.id)
-        }
-        keepKeptFirst()
-        if back.contains(where: { !isSecret($0) }) || !step.photos.allSatisfy(\.reorderChange) {
-            save()
-        }
-        play("Tink", volume: 0.35)
-    }
-
-    private func insert(_ item: Pegged, atLiveIndex index: Int) {
-        let live = items.filter { !$0.falling }
-        if index < live.count, let i = items.firstIndex(where: { $0.id == live[index].id }) {
-            items.insert(item, at: i)
-        } else {
-            items.append(item)
-        }
-    }
-
-    /// The photo's file, where it was before. Nil when it is gone: the Trash
-    /// was emptied, or the file was moved or deleted since.
-    private func restore(_ photo: TakenDown) -> URL? {
-        if let copied = photo.copied {
-            // The original never moved. Undo removes only the copy we
-            // created, not a different file later using that destination.
-            if let identity = photo.copyIdentity, DesktopSave(copied) == identity {
-                do {
-                    var trashed: NSURL?
-                    try FileManager.default.trashItem(at: copied, resultingItemURL: &trashed)
-                    if let trashed { clipboardFollows(copied, to: trashed as URL) }
-                    desktopSaves[copied.standardizedFileURL] = nil
-                } catch {
-                    log.error("Could not undo Desktop copy: \(error.localizedDescription, privacy: .public)")
-                    return nil
-                }
-            }
-            return FileManager.default.fileExists(atPath: photo.url.path) ? photo.url : nil
-        }
-        guard let moved = photo.moved ?? photo.trashed else {
-            return FileManager.default.fileExists(atPath: photo.url.path) ? photo.url : nil
-        }
-        let url = uniqueURL(in: photo.url.deletingLastPathComponent(), for: photo.url.lastPathComponent)
-        do {
-            try FileManager.default.moveItem(at: moved, to: url)
-            desktopSaves[moved.standardizedFileURL] = nil
-            clipboardFollows(moved, to: url)
-            // A newer namesake may force a different filename. Earlier
-            // actions, such as pinning this photo, must follow that name.
-            if url != photo.url {
-                for step in steps.indices {
-                    for i in steps[step].photos.indices where steps[step].photos[i].url == photo.url {
-                        steps[step].photos[i].url = url
-                    }
-                }
-            }
-            log.notice("Put back \(url.lastPathComponent, privacy: .public)")
-            return url
-        } catch {
-            log.error("Could not put back \(moved.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
-    }
-
-    /// Where a photo hangs, counting only the photos still on the line.
-    private func liveIndex(of id: UUID) -> Int? {
-        items.filter { !$0.falling }.firstIndex { $0.id == id }
-    }
-
     // MARK: Hanging by hand
 
     /// Kept photos hang left of the knot, the rest after it, each side in
     /// its own order.
-    private func keepKeptFirst() {
+    func keepKeptFirst() {
         let kept = items.filter { $0.kept && !$0.falling }
         if items.prefix(kept.count).map(\.id) != kept.map(\.id) {
             items = kept + items.filter { !($0.kept && !$0.falling) }
@@ -1746,131 +1379,10 @@ final class Line: ObservableObject {
 
     // MARK: Persistence
 
-    private let keptKey = "kept"
-    private let byHandKey = "byHand"
+    let keptKey = "kept"
+    let byHandKey = "byHand"
     /// When each photo came onto the line, by path, for For how long.
-    private let hungAtKey = "hungAt"
-
-    private func save() {
-        // A password is never written anywhere.
-        let live = items.filter { !$0.falling && !$0.isSecret }
-        search.update(live.map(\.url))
-        UserDefaults.standard.set(live.map(\.url.path), forKey: storeKey)
-        UserDefaults.standard.set(live.filter(\.kept).map(\.url.path), forKey: keptKey)
-        UserDefaults.standard.set(live.filter(\.byHand).map(\.url.path), forKey: byHandKey)
-        UserDefaults.standard.set(Dictionary(live.map { ($0.url.path, $0.hungAt) }, uniquingKeysWith: { a, _ in a }),
-                                  forKey: hungAtKey)
-    }
-
-    /// Everything comes back as it was. This runs before the line knows its
-    /// screen, so the capacity is still the default one: hanging through
-    /// `hang` would let photos fall off a wide screen's line at every launch.
-    private func restore() {
-        let paths = UserDefaults.standard.stringArray(forKey: storeKey) ?? []
-        let kept = Set(UserDefaults.standard.stringArray(forKey: keptKey) ?? [])
-        let byHand = Set(UserDefaults.standard.stringArray(forKey: byHandKey) ?? [])
-        // A photo from before For how long existed counts from now, so no
-        // line empties all at once on updating.
-        let hungAt = UserDefaults.standard.dictionary(forKey: hungAtKey) as? [String: Date] ?? [:]
-        let maxPixels = Int(320 * Layout.size.scale)
-        var restored: [Pegged] = []
-        var seenURLs: Set<URL> = []
-        restored.reserveCapacity(paths.count)
-        for path in paths where access(path, F_OK) == 0 {
-            let url = URL(fileURLWithPath: path)
-            guard seenURLs.insert(url).inserted else { continue }
-            let thumb: NSImage
-            let needsAsync: Bool
-            if Tendedero.isText(url) {
-                guard let size = noteCardSize(url, maxPixels: maxPixels) else { continue }
-                thumb = NSImage(size: size)
-                needsAsync = false
-            } else if Tendedero.isRecording(url) {
-                let size = ThumbnailCache.cachedSize(for: url, maxPixels: maxPixels)
-                    ?? CGSize(width: CGFloat(maxPixels), height: max(1, (CGFloat(maxPixels) * 9.0 / 16.0).rounded()))
-                thumb = NSImage(size: size)
-                needsAsync = true
-            } else {
-                guard let size = ThumbnailCache.imagePixelSize(url, maxPixels: maxPixels) else { continue }
-                thumb = NSImage(size: size)
-                needsAsync = true
-            }
-            var item = Pegged(url: url, thumb: thumb, needsAsyncThumb: needsAsync)
-            item.byHand = byHand.contains(path)
-            item.kept = kept.contains(path) || item.byHand
-            if let date = hungAt[path] { item.hungAt = date }
-            arrivedIDs.insert(item.id)
-            restored.append(item)
-        }
-        let keptItems = restored.filter { $0.kept && !$0.falling }
-        if restored.prefix(keptItems.count).map(\.id) != keptItems.map(\.id) {
-            restored = keptItems + restored.filter { !($0.kept && !$0.falling) }
-        }
-        items = restored
-        startThumbnailPipeline(maxPixels: maxPixels)
-    }
-
-    private func startThumbnailPipeline(maxPixels: Int) {
-        thumbnailTask?.cancel()
-        var priorityWork: [(UUID, URL)] = []
-        var backgroundWork: [(UUID, URL)] = []
-        let count = items.count
-        let tailStart = max(0, count - visibleCount)
-        for (idx, item) in items.enumerated() where item.needsAsyncThumb && !item.falling && !item.isSecret {
-            if item.kept || idx >= tailStart {
-                priorityWork.append((item.id, item.url))
-            } else {
-                backgroundWork.append((item.id, item.url))
-            }
-        }
-        guard !priorityWork.isEmpty || !backgroundWork.isEmpty else {
-            finishThumbnailLoading()
-            return
-        }
-        isLoadingThumbnails = true
-        thumbnailTask = Task { [weak self] in
-            if !priorityWork.isEmpty {
-                let decoded = await Self.decodeBatch(priorityWork, maxPixels: maxPixels)
-                guard !Task.isCancelled, let self else { return }
-                self.applyDecodedThumbnails(decoded)
-            }
-            if !backgroundWork.isEmpty {
-                let decoded = await Self.decodeBatch(backgroundWork, maxPixels: maxPixels)
-                guard !Task.isCancelled, let self else { return }
-                self.applyDecodedThumbnails(decoded)
-            }
-            guard !Task.isCancelled, let self else { return }
-            self.finishThumbnailLoading()
-        }
-    }
-
-    private func applyDecodedThumbnails(_ decoded: [(UUID, NSImage)]) {
-        guard !decoded.isEmpty else { return }
-        for (id, image) in decoded {
-            guard let idx = itemIndexByID[id] else { continue }
-            items[idx].thumb = image
-            items[idx].needsAsyncThumb = false
-        }
-    }
-
-    nonisolated private static func decodeBatch(_ batch: [(UUID, URL)], maxPixels: Int) async -> [(UUID, NSImage)] {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let results = UnsafeMutableBufferPointer<(UUID, NSImage)?>.allocate(capacity: batch.count)
-                results.initialize(repeating: nil)
-                DispatchQueue.concurrentPerform(iterations: batch.count) { i in
-                    let (id, url) = batch[i]
-                    if let image = makeThumbnail(url, maxPixels: maxPixels, syncCacheWrite: true) {
-                        results[i] = (id, image)
-                    }
-                }
-                let compacted = results.compactMap { $0 }
-                results.deinitialize()
-                results.deallocate()
-                continuation.resume(returning: compacted)
-            }
-        }
-    }
+    let hungAtKey = "hungAt"
 
     // MARK: Helpers
 
@@ -1878,7 +1390,7 @@ final class Line: ObservableObject {
     /// off the main thread, where it would hold up the photo it goes with.
     private static let sounds = DispatchQueue(label: "app.tendedero.sounds", qos: .userInitiated)
 
-    private func play(_ name: String, volume: Float) {
+    func play(_ name: String, volume: Float) {
         guard soundOn, let sound = NSSound(named: name)?.copy() as? NSSound else { return }
         sound.volume = volume
         Self.sounds.async { sound.play() }
@@ -1923,552 +1435,6 @@ final class Line: ObservableObject {
         guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImageFromSource(dest, source, 0, nil)
         return CGImageDestinationFinalize(dest) ? data as Data : nil
-    }
-}
-
-/// Coordinates lazy pasteboard data providers, background prewarming, memory TTL,
-/// and per-batch temporary HEIC directory cleanup for one clipboard write.
-final class ClipboardPhotoBatch: @unchecked Sendable {
-    private static let ttlLock = OSAllocatedUnfairLock<TimeInterval>(initialState: 30)
-    static var memoryCacheTTL: TimeInterval {
-        get { ttlLock.withLock { $0 } }
-        set { ttlLock.withLock { $0 = newValue } }
-    }
-    private static let prewarmQueue = DispatchQueue(label: "app.tendedero.clipboard-prewarm", qos: .userInitiated)
-    private static let cleanupQueue = DispatchQueue(label: "app.tendedero.clipboard-cleanup", qos: .utility)
-    private static let activeLock = OSAllocatedUnfairLock<[ObjectIdentifier: ClipboardPhotoBatch]>(initialState: [:])
-    private static let orphanSweepDone = OSAllocatedUnfairLock(initialState: false)
-
-    let folder: URL
-    private var providers: [ClipboardPhotoProvider] = []
-    private let prewarmGroup = DispatchGroup()
-    private let stateLock = OSAllocatedUnfairLock(initialState: State())
-
-    private struct State {
-        var cancelled = false
-        var cleanupScheduled = false
-    }
-
-    init(folder: URL) {
-        self.folder = folder
-    }
-
-    var isEmpty: Bool { providers.isEmpty }
-
-    func add(_ provider: ClipboardPhotoProvider) {
-        providers.append(provider)
-    }
-
-    static func register(_ batch: ClipboardPhotoBatch, for pasteboard: NSPasteboard) {
-        let key = ObjectIdentifier(pasteboard)
-        let previous = activeLock.withLock { map -> ClipboardPhotoBatch? in
-            let old = map[key]
-            map[key] = batch
-            return old
-        }
-        previous?.cancelAndCleanup()
-        sweepOrphansIfNeeded()
-    }
-
-    static func retire(for pasteboard: NSPasteboard) {
-        let key = ObjectIdentifier(pasteboard)
-        let previous = activeLock.withLock { map in
-            map.removeValue(forKey: key)
-        }
-        previous?.cancelAndCleanup()
-    }
-
-    func providerFinished(_ provider: ClipboardPhotoProvider, on pasteboard: NSPasteboard?) {
-        // Never query pasteboard.changeCount here: AppKit may invoke this callback
-        // synchronously from inside -[NSPasteboard changeCount] -> handleOwnershipChange.
-        if provider.allTypesProvided {
-            // This item's representations were all materialized while the batch may still
-            // own the clipboard; free this provider's RAM but keep siblings & disk files.
-            provider.cancel()
-            return
-        }
-        if let pasteboard {
-            let key = ObjectIdentifier(pasteboard)
-            Self.activeLock.withLock { map in
-                if map[key] === self {
-                    map.removeValue(forKey: key)
-                }
-            }
-        }
-        cancelAndCleanup()
-    }
-
-    func startPrewarm() {
-        let items = providers
-        guard !items.isEmpty else { return }
-        let group = prewarmGroup
-        group.enter()
-        Self.prewarmQueue.async { [weak self] in
-            defer { group.leave() }
-            for provider in items {
-                guard let self, !self.isCancelled else { break }
-                provider.prewarm()
-            }
-        }
-    }
-
-    private var isCancelled: Bool {
-        stateLock.withLock { $0.cancelled }
-    }
-
-    func cancelAndCleanup() {
-        let shouldSchedule = stateLock.withLock { state -> Bool in
-            state.cancelled = true
-            guard !state.cleanupScheduled else { return false }
-            state.cleanupScheduled = true
-            return true
-        }
-        guard shouldSchedule else { return }
-        for provider in providers {
-            provider.cancel()
-        }
-        let targetFolder = folder
-        prewarmGroup.notify(queue: Self.cleanupQueue) {
-            try? FileManager.default.removeItem(at: targetFolder)
-        }
-    }
-
-    private static func sweepOrphansIfNeeded() {
-        let shouldRun = orphanSweepDone.withLock { done -> Bool in
-            guard !done else { return false }
-            done = true
-            return true
-        }
-        guard shouldRun else { return }
-        cleanupQueue.async {
-            let root = Line.clipboardCopies
-            let fm = FileManager.default
-            guard let children = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: []) else {
-                return
-            }
-            let activeFolders = Set(activeLock.withLock { Array($0.values).map { $0.folder.standardizedFileURL } })
-            let cutoff = Date().addingTimeInterval(-600)
-            for child in children {
-                if activeFolders.contains(child.standardizedFileURL) { continue }
-                let mtime = (try? child.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                if mtime < cutoff {
-                    try? fm.removeItem(at: child)
-                }
-            }
-        }
-    }
-}
-
-/// Thread-safe lazy pasteboard provider for one copied photo. Coalesces in-flight
-/// prewarm work with on-demand paste reads and evicts cached PNG bytes after TTL.
-final class ClipboardPhotoProvider: NSObject, NSPasteboardItemDataProvider, @unchecked Sendable {
-    private let url: URL
-    private let isHEIC: Bool
-    private let shareableFolder: URL?
-    private weak var batch: ClipboardPhotoBatch?
-    private let pngWork = CachedWork<Data>()
-    private let fileWork = CachedWork<URL>()
-    private let providedTypesLock = OSAllocatedUnfairLock<Set<NSPasteboard.PasteboardType>>(initialState: [])
-
-    init(url: URL, isHEIC: Bool, shareableFolder: URL?, batch: ClipboardPhotoBatch) {
-        self.url = url
-        self.isHEIC = isHEIC
-        self.shareableFolder = shareableFolder
-        self.batch = batch
-    }
-
-    var allTypesProvided: Bool {
-        let expected = isHEIC ? 2 : 1
-        return providedTypesLock.withLock { $0.count >= expected }
-    }
-
-    func prewarm() {
-        if isHEIC, let folder = shareableFolder {
-            _ = fileWork.resolve(forPrewarm: true) {
-                Line.shareable(self.url, in: folder)
-            }
-        }
-        _ = resolvePNG(forPrewarm: true)
-    }
-
-    func cancel() {
-        pngWork.cancel()
-        fileWork.cancel()
-    }
-
-    private func resolvePNG(forPrewarm: Bool) -> Data? {
-        pngWork.resolve(forPrewarm: forPrewarm, onCache: { [weak self] token in
-            self?.schedulePNGEviction(token: token)
-        }) {
-            Line.pngData(self.url)
-        }
-    }
-
-    private func schedulePNGEviction(token: UInt64) {
-        let ttl = ClipboardPhotoBatch.memoryCacheTTL
-        guard ttl > 0 else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + ttl) { [weak self] in
-            self?.pngWork.evict(token: token)
-        }
-    }
-
-    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
-        if type == .png {
-            providedTypesLock.withLock { _ = $0.insert(type) }
-            if let data = resolvePNG(forPrewarm: false) {
-                item.setData(data, forType: .png)
-            }
-            return
-        }
-        if type == .fileURL, isHEIC, let folder = shareableFolder {
-            providedTypesLock.withLock { _ = $0.insert(type) }
-            if let file = fileWork.resolve(forPrewarm: false, compute: {
-                Line.shareable(self.url, in: folder)
-            }) {
-                item.setString(file.absoluteString, forType: .fileURL)
-            }
-        }
-    }
-
-    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
-        batch?.providerFinished(self, on: pasteboard)
-    }
-}
-
-/// Single-flight work cell that coalesces concurrent callers onto one computation,
-/// caches its result, supports token-guarded TTL eviction, and resets cleanly on cancel.
-private final class CachedWork<Value>: @unchecked Sendable {
-    private enum State {
-        case idle
-        case inFlight(DispatchGroup)
-        case ready(value: Value, token: UInt64)
-    }
-
-    private struct Storage {
-        var state: State = .idle
-        var nextToken: UInt64 = 0
-        var cancelled = false
-    }
-
-    private enum ResolveAction {
-        case returnValue(Value)
-        case wait(DispatchGroup)
-        case compute(DispatchGroup)
-        case returnNil
-    }
-
-    private let lock = OSAllocatedUnfairLock(initialState: Storage())
-
-    func resolve(forPrewarm: Bool, onCache: ((UInt64) -> Void)? = nil, compute: () -> Value?) -> Value? {
-        while true {
-            let action: ResolveAction = lock.withLock { storage in
-                if storage.cancelled { return .returnNil }
-                switch storage.state {
-                case .ready(let value, _):
-                    return .returnValue(value)
-                case .inFlight(let group):
-                    return forPrewarm ? .returnNil : .wait(group)
-                case .idle:
-                    let group = DispatchGroup()
-                    group.enter()
-                    storage.state = .inFlight(group)
-                    return .compute(group)
-                }
-            }
-
-            switch action {
-            case .returnValue(let value):
-                return value
-            case .returnNil:
-                return nil
-            case .wait(let group):
-                group.wait()
-                continue
-            case .compute(let group):
-                let computed = compute()
-                let result: (value: Value?, token: UInt64?) = lock.withLock { storage in
-                    if storage.cancelled {
-                        storage.state = .idle
-                        return (nil, nil)
-                    }
-                    if let computed {
-                        storage.nextToken &+= 1
-                        let token = storage.nextToken
-                        storage.state = .ready(value: computed, token: token)
-                        return (computed, token)
-                    } else {
-                        storage.state = .idle
-                        return (nil, nil)
-                    }
-                }
-                group.leave()
-                if let token = result.token {
-                    onCache?(token)
-                }
-                return result.value
-            }
-        }
-    }
-
-    func evict(token: UInt64) {
-        lock.withLock { storage in
-            if case .ready(_, let currentToken) = storage.state, currentToken == token {
-                storage.state = .idle
-            }
-        }
-    }
-
-    func cancel() {
-        lock.withLock { storage in
-            storage.cancelled = true
-            if case .ready = storage.state {
-                storage.state = .idle
-            }
-        }
-    }
-}
-
-/// Pre-decoded disk thumbnail and size cache under the user's Caches directory.
-/// Respects CFFIXED_USER_HOME / HOME in isolated test sandboxes.
-enum ThumbnailCache {
-    nonisolated private static let magic: UInt32 = 0x54484D31 // "THM1"
-    nonisolated private static let maxCachedPixelEdge = 512
-    nonisolated private static let maxCacheBytes: Int64 = 64 * 1024 * 1024
-    nonisolated private static let targetCacheBytes: Int64 = 48 * 1024 * 1024
-    nonisolated private static let maxCacheAge: TimeInterval = 30 * 24 * 60 * 60
-    nonisolated private static let activeFileGrace: TimeInterval = 60
-    nonisolated private static let srgbSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-    nonisolated private static let bgraBitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-    nonisolated private static let writeQueue = DispatchQueue(label: "app.tendedero.thumb-cache-write", qos: .utility)
-    nonisolated private static let cleanupQueue = DispatchQueue(label: "app.tendedero.thumb-cache-cleanup", qos: .background)
-    nonisolated private static let cleanupScheduled = OSAllocatedUnfairLock(initialState: false)
-
-    nonisolated private static var cacheDir: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Tendedero", isDirectory: true)
-            .appendingPathComponent("ThumbCache", isDirectory: true)
-    }
-
-    nonisolated private static let dirReady: Bool = {
-        (try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)) != nil
-    }()
-
-    nonisolated private static func fileKey(for url: URL, maxPixels: Int) -> String? {
-        var st = stat()
-        guard stat(url.path, &st) == 0 else { return nil }
-        let input = "\(url.path)|\(st.st_mtimespec.tv_sec)|\(st.st_mtimespec.tv_nsec)|\(st.st_size)|\(maxPixels)"
-        var h1: UInt64 = 0xcbf29ce484222325
-        var h2: UInt64 = 0x84222325cbf29ce4
-        for byte in input.utf8 {
-            h1 ^= UInt64(byte)
-            h1 &*= 0x100000001b3
-            h2 &*= 0x100000001b3
-            h2 ^= UInt64(byte)
-        }
-        return String(format: "%016llx%016llx", h1, h2)
-    }
-
-    nonisolated static func imagePixelSize(_ url: URL, maxPixels: Int) -> CGSize? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let rawW = props[kCGImagePropertyPixelWidth] as? CGFloat,
-              let rawH = props[kCGImagePropertyPixelHeight] as? CGFloat,
-              rawW > 0, rawH > 0 else { return nil }
-        let swapped: Bool
-        if let orientation = props[kCGImagePropertyOrientation] as? UInt32, (5...8).contains(orientation) {
-            swapped = true
-        } else {
-            swapped = false
-        }
-        let w = swapped ? rawH : rawW
-        let h = swapped ? rawW : rawH
-        let scale = min(1, CGFloat(maxPixels) / max(w, h))
-        return CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
-    }
-
-    nonisolated static func cachedSize(for url: URL, maxPixels: Int) -> CGSize? {
-        guard let key = fileKey(for: url, maxPixels: maxPixels) else { return nil }
-        let file = cacheDir.appendingPathComponent("\(key).size")
-        guard let data = try? Data(contentsOf: file), data.count == MemoryLayout<Double>.size * 2 else { return nil }
-        let w = data.withUnsafeBytes { $0.load(fromByteOffset: 0, as: Double.self) }
-        let h = data.withUnsafeBytes { $0.load(fromByteOffset: MemoryLayout<Double>.size, as: Double.self) }
-        guard w > 0, h > 0 else { return nil }
-        return CGSize(width: w, height: h)
-    }
-
-    nonisolated static func saveSize(_ size: CGSize, for url: URL, maxPixels: Int) {
-        guard dirReady, let key = fileKey(for: url, maxPixels: maxPixels) else { return }
-        let file = cacheDir.appendingPathComponent("\(key).size")
-        var values = (Double(size.width), Double(size.height))
-        let data = withUnsafeBytes(of: &values) { Data($0) }
-        try? data.write(to: file, options: .atomic)
-    }
-
-    nonisolated static func load(for url: URL, maxPixels: Int) -> NSImage? {
-        guard maxPixels <= maxCachedPixelEdge,
-              let key = fileKey(for: url, maxPixels: maxPixels) else { return nil }
-        let file = cacheDir.appendingPathComponent("\(key).thumb")
-        guard let data = try? Data(contentsOf: file), data.count > 16 else { return nil }
-        let (magicVal, width, height, bytesPerRow) = data.withUnsafeBytes { ptr -> (UInt32, Int, Int, Int) in
-            let m = ptr.load(fromByteOffset: 0, as: UInt32.self)
-            let w = Int(ptr.load(fromByteOffset: 4, as: UInt32.self))
-            let h = Int(ptr.load(fromByteOffset: 8, as: UInt32.self))
-            let bpr = Int(ptr.load(fromByteOffset: 12, as: UInt32.self))
-            return (m, w, h, bpr)
-        }
-        guard magicVal == magic,
-              width > 0, width <= maxCachedPixelEdge,
-              height > 0, height <= maxCachedPixelEdge,
-              bytesPerRow == width * 4,
-              data.count == 16 + height * bytesPerRow else { return nil }
-        let pixelData = data.subdata(in: 16..<data.count)
-        guard let provider = CGDataProvider(data: pixelData as CFData),
-              let cg = CGImage(
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bitsPerPixel: 32,
-                bytesPerRow: bytesPerRow,
-                space: srgbSpace,
-                bitmapInfo: CGBitmapInfo(rawValue: bgraBitmapInfo),
-                provider: provider,
-                decode: nil,
-                shouldInterpolate: true,
-                intent: .defaultIntent
-              ) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: width, height: height))
-    }
-
-    nonisolated static func saveAsync(_ cg: CGImage, for url: URL, maxPixels: Int) {
-        guard maxPixels <= maxCachedPixelEdge, dirReady else { return }
-        writeQueue.async {
-            _ = saveSync(cg, for: url, maxPixels: maxPixels)
-        }
-    }
-
-    @discardableResult
-    nonisolated static func saveSync(_ cg: CGImage, for url: URL, maxPixels: Int) -> NSImage? {
-        let w = cg.width, h = cg.height
-        guard w > 0, h > 0 else { return nil }
-        guard maxPixels <= maxCachedPixelEdge,
-              w <= maxCachedPixelEdge, h <= maxCachedPixelEdge,
-              dirReady,
-              let key = fileKey(for: url, maxPixels: maxPixels) else {
-            return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
-        }
-        let bpr = w * 4
-        let pixelBytesCount = h * bpr
-        var buffer = Data(count: 16 + pixelBytesCount)
-        let ok = buffer.withUnsafeMutableBytes { rawPtr -> Bool in
-            guard let base = rawPtr.baseAddress else { return false }
-            base.storeBytes(of: magic, toByteOffset: 0, as: UInt32.self)
-            base.storeBytes(of: UInt32(w), toByteOffset: 4, as: UInt32.self)
-            base.storeBytes(of: UInt32(h), toByteOffset: 8, as: UInt32.self)
-            base.storeBytes(of: UInt32(bpr), toByteOffset: 12, as: UInt32.self)
-            guard let ctx = CGContext(
-                data: base.advanced(by: 16),
-                width: w,
-                height: h,
-                bitsPerComponent: 8,
-                bytesPerRow: bpr,
-                space: srgbSpace,
-                bitmapInfo: bgraBitmapInfo
-            ) else { return false }
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-            return true
-        }
-        guard ok else { return NSImage(cgImage: cg, size: NSSize(width: w, height: h)) }
-        let file = cacheDir.appendingPathComponent("\(key).thumb")
-        try? buffer.write(to: file, options: .atomic)
-        saveSize(CGSize(width: w, height: h), for: url, maxPixels: maxPixels)
-        let pixelData = buffer.subdata(in: 16..<buffer.count)
-        if let provider = CGDataProvider(data: pixelData as CFData),
-           let decoded = CGImage(
-            width: w,
-            height: h,
-            bitsPerComponent: 8,
-            bitsPerPixel: 32,
-            bytesPerRow: bpr,
-            space: srgbSpace,
-            bitmapInfo: CGBitmapInfo(rawValue: bgraBitmapInfo),
-            provider: provider,
-            decode: nil,
-            shouldInterpolate: true,
-            intent: .defaultIntent
-           ) {
-            return NSImage(cgImage: decoded, size: NSSize(width: w, height: h))
-        }
-        return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
-    }
-
-    nonisolated static func scheduleCleanupIfNeeded() {
-        let shouldRun = cleanupScheduled.withLock { ran -> Bool in
-            if ran { return false }
-            ran = true
-            return true
-        }
-        guard shouldRun else { return }
-        cleanupQueue.async {
-            performCleanup()
-        }
-    }
-
-    nonisolated private static func performCleanup() {
-        guard let dir = cacheDir.withUnsafeFileSystemRepresentation({ opendir($0) }) else { return }
-        defer { closedir(dir) }
-        let dirfd = Darwin.dirfd(dir)
-        let now = Date().timeIntervalSince1970
-        struct Entry {
-            let name: String
-            let size: Int64
-            let mtime: TimeInterval
-            let lastAccess: TimeInterval
-        }
-        var entries: [Entry] = []
-        var totalBytes: Int64 = 0
-        while let entry = readdir(dir) {
-            withUnsafePointer(to: &entry.pointee.d_name) { rawPtr in
-                rawPtr.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) { namePtr in
-                    if namePtr[0] == 0x2E { return }
-                    var st = stat()
-                    guard fstatat(dirfd, namePtr, &st, AT_SYMLINK_NOFOLLOW) == 0,
-                          (st.st_mode & S_IFMT) == S_IFREG else { return }
-                    let name = String(cString: namePtr)
-                    let size = Int64(st.st_size)
-                    let mtime = TimeInterval(st.st_mtimespec.tv_sec)
-                        + TimeInterval(st.st_mtimespec.tv_nsec) / 1_000_000_000.0
-                    let atime = TimeInterval(st.st_atimespec.tv_sec)
-                        + TimeInterval(st.st_atimespec.tv_nsec) / 1_000_000_000.0
-                    totalBytes += size
-                    entries.append(Entry(name: name, size: size, mtime: mtime, lastAccess: max(mtime, atime)))
-                }
-            }
-        }
-        guard !entries.isEmpty else { return }
-
-        var remaining: [Entry] = []
-        remaining.reserveCapacity(entries.count)
-        for item in entries {
-            let ageSinceWrite = now - item.mtime
-            let ageSinceAccess = now - item.lastAccess
-            if ageSinceWrite > activeFileGrace && ageSinceAccess > maxCacheAge {
-                if item.name.withCString({ unlinkat(dirfd, $0, 0) }) == 0 {
-                    totalBytes -= item.size
-                    continue
-                }
-            }
-            remaining.append(item)
-        }
-
-        guard totalBytes > maxCacheBytes else { return }
-        remaining.sort { $0.mtime < $1.mtime }
-        for item in remaining {
-            guard totalBytes > targetCacheBytes else { break }
-            if now - item.mtime <= activeFileGrace { continue }
-            if item.name.withCString({ unlinkat(dirfd, $0, 0) }) == 0 {
-                totalBytes -= item.size
-            }
-        }
     }
 }
 

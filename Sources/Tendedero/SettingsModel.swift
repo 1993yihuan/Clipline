@@ -141,6 +141,8 @@ struct TendederoSettingsSnapshot: Equatable {
     var keepOnLine: Int?
     var keepMinutes: Int?
     var trashesOverflow: Bool
+    var cardMotionEnabled: Bool
+    var systemReducesMotion: Bool
 
     var showShortcut: Shortcut?
     var searchShortcut: Shortcut?
@@ -202,6 +204,7 @@ struct TendederoSettingsActions {
     var setKeepOnLine: (Int?) -> Void
     var setKeepMinutes: (Int?) -> Void
     var setTrashesOverflow: (Bool) -> Void
+    var setCardMotionEnabled: (Bool) -> Void
 
     var setShortcut: (Shortcut?, ShortcutSlot) -> ShortcutUpdateResult
     var setShortcutRecordingActive: (Bool) -> Void
@@ -444,6 +447,11 @@ final class TendederoSettingsStore: ObservableObject {
 
     func setTrashesOverflow(_ value: Bool) {
         actions.setTrashesOverflow(value)
+        syncFromApp()
+    }
+
+    func setCardMotionEnabled(_ value: Bool) {
+        actions.setCardMotionEnabled(value)
         syncFromApp()
     }
 

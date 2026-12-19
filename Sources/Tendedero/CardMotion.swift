@@ -1,6 +1,17 @@
 import Foundation
 import SwiftUI
 
+/// In-app preference for card 3D cursor tilt and breeze animations.
+enum CardMotionPreference {
+    private static let disabledKey = "cardMotionOff"
+    private static let enabledCache = CachedDefault { !UserDefaults.standard.bool(forKey: disabledKey) }
+
+    static var isEnabled: Bool {
+        get { enabledCache.value }
+        set { enabledCache.set(newValue) { UserDefaults.standard.set(!newValue, forKey: disabledKey) } }
+    }
+}
+
 /// Tuning parameters for full-screen 3D tilt toward the cursor and 2D swipe breeze.
 struct CardMotionConfig: Equatable, Sendable {
     var maxYawDegrees: Double = 5.5

@@ -312,3 +312,9 @@
 "Administrator authorization failed." = "Administrator authorization failed.";
 "Moved Tendedero to Applications, but could not relaunch it automatically." = "Moved Tendedero to Applications, but could not relaunch it automatically.";
 "Copied app bundle is missing its executable." = "Copied app bundle is missing its executable.";
+"Do not ask again" = "Do not ask again";
+
+/* Card motion preference */
+"Card 3D tilt & breeze" = "Card 3D tilt & breeze";
+"Tilt cards gently toward the pointer and sway in a breeze" = "Tilt cards gently toward the pointer and sway in a breeze";
+"Paused while Reduce Motion is turned on in macOS Accessibility settings." = "Paused while Reduce Motion is turned on in macOS Accessibility settings.";

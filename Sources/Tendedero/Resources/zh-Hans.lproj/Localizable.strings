@@ -310,3 +310,9 @@
 "Administrator authorization failed." = "管理员授权失败。";
 "Moved Tendedero to Applications, but could not relaunch it automatically." = "已将 Tendedero 移入“应用程序”，但无法自动重新启动。";
 "Copied app bundle is missing its executable." = "复制后的应用包缺少可执行文件。";
+"Do not ask again" = "不再提示";
+
+/* Card motion preference */
+"Card 3D tilt & breeze" = "卡片 3D 倾斜与微风动效";
+"Tilt cards gently toward the pointer and sway in a breeze" = "卡片随指针轻柔倾斜，并带有微风轻晃动效";
+"Paused while Reduce Motion is turned on in macOS Accessibility settings." = "已在 macOS「辅助功能」中开启“减弱动态效果”，当前暂不播放该动效。";

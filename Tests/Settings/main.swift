@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import SwiftUI
+@testable import TendederoCore
 
 struct CheckFailed: Error {
     let message: String
@@ -53,6 +54,8 @@ final class FakeSettingsBackend {
             keepOnLine: nil,
             keepMinutes: nil,
             trashesOverflow: false,
+            cardMotionEnabled: true,
+            systemReducesMotion: false,
             showShortcut: .standard,
             searchShortcut: .standardSearch,
             clearShortcut: nil
@@ -126,6 +129,7 @@ final class FakeSettingsBackend {
             setKeepOnLine: { [unowned self] in self.snapshot.keepOnLine = $0 },
             setKeepMinutes: { [unowned self] in self.snapshot.keepMinutes = $0 },
             setTrashesOverflow: { [unowned self] in self.snapshot.trashesOverflow = $0 },
+            setCardMotionEnabled: { [unowned self] in self.snapshot.cardMotionEnabled = $0 },
             setShortcut: { [unowned self] shortcut, slot in
                 if let shortcut {
                     for other in ShortcutSlot.allCases where other != slot {
@@ -859,6 +863,39 @@ struct SettingsChecks {
                     "AppDelegate menu retains Check for Updates… item")
         try require(updateDelegate.statusItem.button?.toolTip?.contains("99.0.0") == true,
                     "AppDelegate status button tooltip includes available version")
+
+        // Card motion preference toggle & Reduce Motion settings page state
+        let motionStore = TendederoSettingsStore(actions: backend.makeActions())
+        try require(motionStore.snapshot.cardMotionEnabled == true,
+                    "Card motion preference defaults to enabled")
+        motionStore.setCardMotionEnabled(false)
+        try require(motionStore.snapshot.cardMotionEnabled == false,
+                    "TendederoSettingsStore updates cardMotionEnabled to false")
+        motionStore.setCardMotionEnabled(true)
+        try require(motionStore.snapshot.cardMotionEnabled == true,
+                    "TendederoSettingsStore updates cardMotionEnabled to true")
+
+        backend.snapshot.systemReducesMotion = true
+        let reducedStore = TendederoSettingsStore(actions: backend.makeActions())
+        let reducedView = BehaviorSettingsPage(store: reducedStore).frame(width: 600, height: 700)
+        try require(ImageRenderer(content: reducedView).cgImage != nil,
+                    "BehaviorSettingsPage renders cleanly when system Reduce Motion is active")
+
+        let liveActions = updateDelegate.makeSettingsActions()
+        UserDefaults.standard.removeObject(forKey: "cardMotionOff")
+        try require(liveActions.readSnapshot().cardMotionEnabled == true,
+                    "AppDelegate settings snapshot defaults cardMotionEnabled to true")
+        liveActions.setCardMotionEnabled(false)
+        try require(liveActions.readSnapshot().cardMotionEnabled == false
+                    && CardMotionPreference.isEnabled == false
+                    && AppDelegate.isCardMotionDisabled == true,
+                    "Turning off card motion preference persists and disables card motion")
+        liveActions.setCardMotionEnabled(true)
+        try require(liveActions.readSnapshot().cardMotionEnabled == true
+                    && CardMotionPreference.isEnabled == true
+                    && AppDelegate.isCardMotionDisabled == AppDelegate.reducesMotion,
+                    "Turning on card motion preference restores system-driven motion state")
+
         updateDelegate.updateCoordinator.stop()
         updateDelegate.removeStatusMonitors()
         if let si = updateDelegate.statusItem {

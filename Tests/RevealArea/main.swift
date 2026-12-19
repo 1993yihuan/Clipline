@@ -1,5 +1,6 @@
-import Foundation
 import CoreGraphics
+import Foundation
+@testable import TendederoCore
 
 // Geometry only: no screens, no preferences.
 

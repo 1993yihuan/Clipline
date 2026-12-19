@@ -24,11 +24,6 @@ cat > "$CHECK_APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 
-SOURCES=()
-for name in Localization ApplicationsInstaller UpdatePolicy BundleOnDisk UpdateDownloadLifecycle UpdateReminderPolicy UpdateHelperScript UpdateClient UpdateInstaller UpdateModel UpdateCoordinator UpdatePromptView SettingsTheme SettingsPages SettingsRootView SettingsModel SettingsWindowController AppDelegate AppDelegate+Settings AppDelegate+Updates CardMotion GrabArea Held HotKey Inbox InboxSettings Line LinePanel LineView Markdown Markup NoteSheet PeggedView QuickLook RevealArea RevealOverlay ScreenshotWatcher SearchBar SearchIndex Share Trim Zoom ClipboardWatcher DoubleTapMonitor FullScreen CaptureFlight; do
-    SOURCES+=("Sources/Tendedero/$name.swift")
-done
-
-swiftc -module-name Tendedero -target "$(uname -m)-apple-macosx14.0" -parse-as-library \
-    "${SOURCES[@]}" Tests/Update/main.swift -o "$CHECK_APP/Contents/MacOS/UpdateChecks"
+BIN="$(./scripts/build-test-product.sh UpdateChecks)"
+cp "$BIN" "$CHECK_APP/Contents/MacOS/UpdateChecks"
 "$CHECK_APP/Contents/MacOS/UpdateChecks" "$CHECK_DIR"

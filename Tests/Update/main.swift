@@ -1,5 +1,45 @@
 import AppKit
+import CryptoKit
 import Foundation
+import os
+@testable import TendederoCore
+
+private final class MockDownloadURLProtocol: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    private static var handler: ((URLRequest) -> (status: Int, data: Data, error: Error?))?
+
+    static func setHandler(_ block: @escaping (URLRequest) -> (status: Int, data: Data, error: Error?)) {
+        lock.lock()
+        handler = block
+        lock.unlock()
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.lock.lock()
+        let block = Self.handler
+        Self.lock.unlock()
+        guard let block, let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let outcome = block(request)
+        if let error = outcome.error {
+            client?.urlProtocol(self, didFailWithError: error)
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: outcome.status, httpVersion: "HTTP/1.1", headerFields: [
+            "Content-Length": "\(outcome.data.count)"
+        ])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: outcome.data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
 
 struct CheckFailed: Error {
     let message: String
@@ -857,6 +897,149 @@ struct UpdateChecks {
             }
         }
         try require(redPixels > 5, "Badged status item icon draws vivid red dot in top-right quadrant")
+
+        // 11. UpdateClient HTTP status validation, URLSession/delegate release, and UpdateInstaller pipe order
+        let clientDir = root.appendingPathComponent("client-checks", isDirectory: true)
+        try FileManager.default.createDirectory(at: clientDir, withIntermediateDirectories: true)
+        let protoConfig = URLSessionConfiguration.ephemeral
+        protoConfig.protocolClasses = [MockDownloadURLProtocol.self]
+        let payload = Data("valid-update-dmg-bytes".utf8)
+        let payloadDigest = "sha256:" + SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+        let client = UpdateClient()
+
+        func runDownloadCheck(status: Int, data: Data, error: Error?, digest: String) throws -> (Result<URL, UpdateFailure>, Bool) {
+            MockDownloadURLProtocol.setHandler { _ in (status, data, error) }
+            let candidate = UpdateCandidate(
+                version: SemanticVersion(string: "9.9.9")!,
+                notes: "",
+                asset: ReleaseAssetInfo(
+                    name: "Tendedero-9.9.9.dmg",
+                    size: data.count,
+                    digest: digest,
+                    browserDownloadURL: "https://example.invalid/Tendedero-9.9.9.dmg"
+                ),
+                digest: digest
+            )
+            let sem = DispatchSemaphore(value: 0)
+            let resultLock = OSAllocatedUnfairLock<Result<URL, UpdateFailure>?>(initialState: nil)
+            weak var weakSession: URLSession?
+            weak var weakDelegate: AnyObject?
+            autoreleasepool {
+                let handle = client.download(candidate, into: clientDir, configuration: protoConfig, progress: { _ in }) { result in
+                    resultLock.withLock { $0 = result }
+                    sem.signal()
+                }
+                weakSession = handle?.sessionForTesting
+                weakDelegate = handle?.sessionForTesting.delegate
+                guard sem.wait(timeout: .now() + 5) == .success else {
+                    fatalError("UpdateClient.download timed out")
+                }
+                _ = handle
+            }
+            // Wait briefly for URLSession finishTasksAndInvalidate() to release delegate and session.
+            let releaseDeadline = Date().addingTimeInterval(2.0)
+            while (weakSession != nil || weakDelegate != nil) && Date() < releaseDeadline {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            if weakSession != nil || weakDelegate != nil {
+                throw CheckFailed(message: "Release check failed: weakSessionNil=\(weakSession == nil) weakDelegateNil=\(weakDelegate == nil)")
+            }
+            let finalResult = resultLock.withLock { $0! }
+            return (finalResult, true)
+        }
+
+        let (notFoundResult, notFoundReleased) = try runDownloadCheck(
+            status: 404,
+            data: Data("Not Found".utf8),
+            error: nil,
+            digest: payloadDigest
+        )
+        guard case .failure(.downloadFailed(let msg404)) = notFoundResult, msg404.contains("404") else {
+            throw CheckFailed(message: "HTTP 404 must return .downloadFailed instead of .digestMismatch (got \(notFoundResult))")
+        }
+        try require(notFoundReleased, "URLSession and DownloadDelegate release after HTTP error")
+
+        let (badGatewayResult, badGatewayReleased) = try runDownloadCheck(
+            status: 502,
+            data: Data("Bad Gateway".utf8),
+            error: nil,
+            digest: payloadDigest
+        )
+        guard case .failure(.downloadFailed(let msg502)) = badGatewayResult, msg502.contains("502") else {
+            throw CheckFailed(message: "HTTP 502 must return .downloadFailed instead of .digestMismatch (got \(badGatewayResult))")
+        }
+        try require(badGatewayReleased, "URLSession and DownloadDelegate release after HTTP 502")
+
+        let (downloadOkResult, okReleased) = try runDownloadCheck(
+            status: 200,
+            data: payload,
+            error: nil,
+            digest: payloadDigest
+        )
+        guard case .success(let downloadedURL) = downloadOkResult, FileManager.default.fileExists(atPath: downloadedURL.path) else {
+            throw CheckFailed(message: "HTTP 200 valid digest download should succeed (got \(downloadOkResult))")
+        }
+        try require(okReleased, "URLSession and DownloadDelegate release after successful download")
+
+        let (netErrResult, netErrReleased) = try runDownloadCheck(
+            status: 200,
+            data: Data(),
+            error: URLError(.notConnectedToInternet),
+            digest: payloadDigest
+        )
+        guard case .failure(.downloadFailed) = netErrResult else {
+            throw CheckFailed(message: "Network failure should return .downloadFailed")
+        }
+        try require(netErrReleased, "URLSession and DownloadDelegate release after network error")
+
+        // Verify UpdateInstaller.install(waitForExit: true) drains >64KB pipe output before waitUntilExit
+        let pipeDir = root.appendingPathComponent("pipe-check", isDirectory: true)
+        try FileManager.default.createDirectory(at: pipeDir, withIntermediateDirectories: true)
+        let pipeTarget = pipeDir.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let pipeSource = pipeDir.appendingPathComponent("New/Tendedero.app", isDirectory: true)
+        try makeSignedApp(at: pipeTarget, version: "0.0.1")
+        try makeSignedApp(at: pipeSource, version: "0.0.2")
+        let pipeTargetID = BundleIdentity(app: pipeTarget)
+        let pipePrepared = UpdateInstaller.Prepared(
+            app: pipeSource,
+            facts: PackageFacts(
+                bundleIdentifier: UpdatePolicy.expectedBundleIdentifier,
+                shortVersion: "0.0.2",
+                minimumSystemVersion: "14.0",
+                architectures: [UpdatePolicy.Architecture.current.rawValue],
+                hasMainExecutable: true,
+                signatureValid: true
+            ),
+            staging: root
+        )
+        let largeOutputQueue = DispatchQueue(label: "test.update.pipe-deadlock")
+        let pipeSem = DispatchSemaphore(value: 0)
+        var pipeResult: Result<Void, UpdateFailure>?
+        largeOutputQueue.async {
+            pipeResult = UpdateInstaller.install(
+                prepared: pipePrepared,
+                target: pipeTarget,
+                launchedFrom: pipeTargetID,
+                runningPID: 999_999,
+                waitForExit: true,
+                helperScriptProvider: {
+                    """
+                    #!/bin/sh
+                    i=0
+                    while [ "$i" -lt 2500 ]; do
+                      printf '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\\n'
+                      i=$((i + 1))
+                    done
+                    exit 0
+                    """
+                }
+            )
+            pipeSem.signal()
+        }
+        guard pipeSem.wait(timeout: .now() + 10) == .success, case .success = pipeResult else {
+            throw CheckFailed(message: "UpdateInstaller.install(waitForExit: true) deadlocked or failed on >64KB output: \(String(describing: pipeResult))")
+        }
+        try require(true, "UpdateInstaller.install(waitForExit: true) drains >160KB pipe output without deadlock")
 
         print("\(passed) update checks passed")
     }

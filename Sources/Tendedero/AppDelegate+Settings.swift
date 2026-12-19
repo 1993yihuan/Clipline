@@ -62,6 +62,8 @@ extension AppDelegate {
             keepOnLine: Line.keepOnLine,
             keepMinutes: Line.keepMinutes,
             trashesOverflow: Line.trashesOverflow,
+            cardMotionEnabled: CardMotionPreference.isEnabled,
+            systemReducesMotion: Self.reducesMotion,
             showShortcut: Shortcut.current,
             searchShortcut: Shortcut.search,
             clearShortcut: Shortcut.clear
@@ -193,6 +195,10 @@ extension AppDelegate {
             },
             setTrashesOverflow: { on in
                 Line.trashesOverflow = on
+            },
+            setCardMotionEnabled: { [unowned self] on in
+                CardMotionPreference.isEnabled = on
+                self.syncMotionPreference()
             },
             setShortcut: { [unowned self] shortcut, slot in
                 self.applyShortcut(shortcut, for: slot)

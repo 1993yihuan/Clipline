@@ -1,20 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
-
-// Compiled with the production views and model, without AppDelegate or
-// Inbox's screenshot-settings code. All files and preferences are isolated;
-// copying uses a private pasteboard. Nothing watches the user's screenshots.
-enum Inbox {
-    static var folder: URL!
-    static func isTemporaryFile(_ url: URL) -> Bool {
-        url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/")
-    }
-    static var customFolder: URL?
-    static func isInCustomFolder(_ url: URL) -> Bool {
-        customFolder.map { url.deletingLastPathComponent().standardizedFileURL.path == $0.standardizedFileURL.path } ?? false
-    }
-}
+@testable import TendederoCore
 
 struct CheckFailed: Error { let message: String }
 
@@ -112,7 +99,8 @@ struct CheckFailed: Error { let message: String }
     }
 
     func run() throws {
-        Inbox.folder = root.appendingPathComponent("inbox", isDirectory: true)
+        Inbox.useIsolatedFoldersForTesting(folder: root.appendingPathComponent("inbox", isDirectory: true))
+        defer { Inbox.resetTestingOverrides() }
         try checkWindowReattachment()
         let a = try png("A.png"), b = try png("B.png", red: 0.7), c = try png("C.png", red: 0.9)
         let line = line()
@@ -487,8 +475,8 @@ struct CheckFailed: Error { let message: String }
         // In the folder you chose for screenshots, your hand sends a new
         // screenshot to the Trash; the line by itself never does.
         let chosen = root.appendingPathComponent("chosen", isDirectory: true)
-        Inbox.customFolder = chosen
-        defer { Inbox.customFolder = nil }
+        Inbox.setTestingCustomFolder(chosen)
+        defer { Inbox.setTestingCustomFolder(nil) }
         let mine = self.line()
         mine.maxItems = 2
         let c1 = try png("Chosen 1.png", in: chosen), c2 = try png("Chosen 2.png", in: chosen)

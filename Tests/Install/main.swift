@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+@testable import TendederoCore
 
 struct CheckFailed: Error {
     let message: String
@@ -57,6 +58,9 @@ final class InstallChecks {
 
     func runAll() throws {
         try testLocationAssessment()
+        try MainActor.assumeIsolated {
+            try testMovePromptSuppressionPreference()
+        }
         try testTargetInspectionAndPermissions()
         try testCopyAndMoveInstall()
         try testOverwriteConflictAndRollback()
@@ -479,6 +483,61 @@ final class InstallChecks {
         try check(fm.fileExists(atPath: markerFile.path), "Detached relaunch helper invoked launch command")
         let output = try String(contentsOf: markerFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
         try check(output == "0|\(targetApp.path)", "Relaunch helper waited until old PID exited before opening target (\(output))")
+    }
+
+    @MainActor
+    private func testMovePromptSuppressionPreference() throws {
+        let suiteName = "local.tendedero.install-suppression.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+
+        let downloadsApp = root.appendingPathComponent("PromptSuppression/Downloads/Tendedero.app", isDirectory: true)
+        let targetApps = root.appendingPathComponent("PromptSuppression/Applications", isDirectory: true)
+        try makeBundle(at: downloadsApp, version: "0.0.2")
+        try FileManager.default.createDirectory(at: targetApps, withIntermediateDirectories: true)
+
+        try check(!ApplicationsInstaller.isMovePromptSuppressed(defaults: defaults),
+                  "Move prompt suppression defaults to false")
+
+        var promptCalls = 0
+        let firstOutcome = ApplicationsInstaller.promptAndInstallIfNeeded(
+            bundleURL: downloadsApp,
+            targetDirectory: targetApps,
+            environment: [:],
+            defaults: defaults,
+            movePrompt: {
+                promptCalls += 1
+                return (move: false, suppress: false)
+            }
+        )
+        try check(firstOutcome == .continueUsingHere && promptCalls == 1 && !ApplicationsInstaller.isMovePromptSuppressed(defaults: defaults),
+                  "Not now without checkbox keeps suppression disabled")
+
+        let secondOutcome = ApplicationsInstaller.promptAndInstallIfNeeded(
+            bundleURL: downloadsApp,
+            targetDirectory: targetApps,
+            environment: [:],
+            defaults: defaults,
+            movePrompt: {
+                promptCalls += 1
+                return (move: false, suppress: true)
+            }
+        )
+        try check(secondOutcome == .continueUsingHere && promptCalls == 2 && ApplicationsInstaller.isMovePromptSuppressed(defaults: defaults),
+                  "Not now with Do not ask again persists suppression flag")
+
+        let thirdOutcome = ApplicationsInstaller.promptAndInstallIfNeeded(
+            bundleURL: downloadsApp,
+            targetDirectory: targetApps,
+            environment: [:],
+            defaults: defaults,
+            movePrompt: {
+                promptCalls += 1
+                return (move: true, suppress: false)
+            }
+        )
+        try check(thirdOutcome == .continueUsingHere && promptCalls == 2,
+                  "Suppressed move prompt skips alert on subsequent launches and returns continueUsingHere")
     }
 }
 
