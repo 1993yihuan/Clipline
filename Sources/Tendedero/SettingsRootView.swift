@@ -4,7 +4,21 @@ import SwiftUI
 struct SettingsRootView: View {
     @ObservedObject var store: TendederoSettingsStore
     @ObservedObject var navigation: SettingsNavigationModel
+    @StateObject private var update: UpdateModel
     let version: String?
+    private let updateCoordinator: UpdateCoordinator?
+
+    init(store: TendederoSettingsStore,
+         navigation: SettingsNavigationModel,
+         version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+         update: UpdateModel? = nil,
+         updateCoordinator: UpdateCoordinator? = nil) {
+        self.store = store
+        self.navigation = navigation
+        self.version = version
+        self.updateCoordinator = updateCoordinator
+        _update = StateObject(wrappedValue: update ?? updateCoordinator?.updateModel ?? UpdateModel())
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -39,11 +53,21 @@ struct SettingsRootView: View {
 
             VStack(spacing: 4) {
                 ForEach(TendederoSettingsSection.allCases) { section in
-                    SidebarNavItem(
-                        section: section,
-                        isSelected: navigation.selection == section,
-                        onSelect: { navigation.selection = section }
-                    )
+                    if section == .about, let updateCoordinator {
+                        SidebarAboutNavItem(
+                            section: section,
+                            isSelected: navigation.selection == section,
+                            updateCoordinator: updateCoordinator,
+                            onSelect: { navigation.selection = section }
+                        )
+                    } else {
+                        SidebarNavItem(
+                            section: section,
+                            isSelected: navigation.selection == section,
+                            hasBadge: false,
+                            onSelect: { navigation.selection = section }
+                        )
+                    }
                 }
             }
             .padding(.horizontal, 10)
@@ -87,14 +111,31 @@ struct SettingsRootView: View {
         case .shortcuts:
             ShortcutsSettingsPage(store: store)
         case .about:
-            AboutSettingsPage(store: store, version: version)
+            AboutSettingsPage(store: store, update: update, version: version, updateCoordinator: updateCoordinator)
         }
+    }
+}
+
+private struct SidebarAboutNavItem: View {
+    let section: TendederoSettingsSection
+    let isSelected: Bool
+    @ObservedObject var updateCoordinator: UpdateCoordinator
+    let onSelect: () -> Void
+
+    var body: some View {
+        SidebarNavItem(
+            section: section,
+            isSelected: isSelected,
+            hasBadge: updateCoordinator.presentation.showAboutBadge,
+            onSelect: onSelect
+        )
     }
 }
 
 private struct SidebarNavItem: View {
     let section: TendederoSettingsSection
     let isSelected: Bool
+    var hasBadge: Bool = false
     let onSelect: () -> Void
     @State private var isHovered = false
 
@@ -108,6 +149,12 @@ private struct SidebarNavItem: View {
                     Text(section.title)
                         .font(.system(size: 13, weight: .medium))
                     Spacer()
+                    if hasBadge {
+                        Circle()
+                            .fill(Color(red: 1.0, green: 59 / 255, blue: 48 / 255))
+                            .frame(width: 7, height: 7)
+                            .accessibilityLabel(L("Update available"))
+                    }
                 }
                 .foregroundColor(isSelected || isHovered ? TendederoSpecs.textColor : TendederoSpecs.textBodyMuted)
                 .padding(.horizontal, 12)

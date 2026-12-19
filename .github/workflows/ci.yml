@@ -42,6 +42,8 @@ jobs:
           ./scripts/test-reveal.sh
           ./scripts/test-selection.sh
           ./scripts/test-settings.sh
+          ./scripts/test-update.sh
+          ./scripts/test-reorder.sh
 
       - name: Build universal app and headless DMG
         run: CI=true ./scripts/make-dmg.sh

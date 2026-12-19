@@ -55,6 +55,8 @@ jobs:
           ./scripts/test-reveal.sh
           ./scripts/test-selection.sh
           ./scripts/test-settings.sh
+          ./scripts/test-update.sh
+          ./scripts/test-reorder.sh
 
       - name: Build release DMGs
         run: CI=true VERSION="${VERSION}" ./scripts/make-dmg.sh

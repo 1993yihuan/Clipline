@@ -32,9 +32,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var searchBar: SearchBar!
     var zoom = Zoom()
     private var cancellables = Set<AnyCancellable>()
-    lazy var settingsWindow = SettingsWindowController(actionsProvider: { [unowned self] in
-        self.makeSettingsActions()
-    })
+    lazy var updateCoordinator: UpdateCoordinator = makeUpdateCoordinator()
+    lazy var settingsWindow = SettingsWindowController(
+        actionsProvider: { [unowned self] in
+            self.makeSettingsActions()
+        },
+        updateCoordinator: updateCoordinator
+    )
     private var mouseTimer: Timer?
     private var keepDownTimer: Timer?
     private var mouseMoveMonitors: [Any] = []
@@ -171,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         expiryTimer = expiry
 
         setUpStatusItem()
+        updateCoordinator.start()
         watchMenuBarClicks()
         watchPutBackKey()
 
@@ -205,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.doubleTapMonitor.resetBaselines()
+                self?.updateCoordinator.handleSystemDidWake()
             }
         }
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
@@ -262,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        updateCoordinator.stop()
         removeStatusMonitors()
         doubleTapMonitor.update(bindings: [:])
         settingsWindow.invalidate()
@@ -713,6 +720,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setRevealed(true)
     }
 
+    var isLineCurrentlyRevealed: Bool { isRevealed }
+
     private func setRevealed(_ on: Bool) {
         guard on != isRevealed else { return }
         isRevealed = on
@@ -737,6 +746,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if !on {
+            if line.reorder != nil {
+                line.cancelReorder()
+                if line.draggingID == nil { GrabView.isDragging = false }
+            }
             // Tucked away by any means, a search under way ends with it.
             if searchBar?.isShown == true { endSearch(tuckAway: false) }
             zoom.hide()
@@ -759,6 +772,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         syncMouseTracking()
+        if !on {
+            updateCoordinator.handleLineVisibilityDidChange()
+        }
     }
 
     // MARK: Searching the line
@@ -1838,21 +1854,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// glance that the clipboard is being watched. It is dimmed while the
     /// line is empty, so resting in the menu bar and seeing nothing come down
     /// does not look broken.
+    func refreshStatusIconForUpdates() {
+        updateStatusIcon()
+    }
+
     private func updateStatusIcon() {
         let on = ClipboardWatcher.isEnabled
         let count = line.liveCount
         let description = on ? L("Tendedero, hanging copied images") : "Tendedero"
         let state = count == 0 ? L("The line is empty") : String(format: L("%d on the line"), count)
-        let image = NSImage(systemSymbolName: on ? "tshirt.fill" : "tshirt",
-                            accessibilityDescription: "\(description), \(state)")
-        image?.isTemplate = true
-        statusItem.button?.image = image
-        statusItem.button?.appearsDisabled = count == 0
-        statusItem.button?.toolTip = "\(description)\n\(state)"
+        applyUpdateStatusPresentation(
+            symbolName: on ? "tshirt.fill" : "tshirt",
+            description: description,
+            state: state,
+            lineCount: count
+        )
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        prependUpdateMenuItemIfNeeded(to: menu)
 
         let toggleItem = ClosureMenuItem(isRevealed ? L("Hide line") : L("Show line")) { [weak self] in
             guard let self else { return }
@@ -2233,30 +2254,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.openSettingsWindow()
         })
 
-        // The app never connects to anything, so it cannot tell when a new
-        // version is out. The website can: it is opened with this version
-        // and language, and says whether there is a newer one.
-        menu.addItem(ClosureMenuItem(L("Check for Updates…")) {
-            NSWorkspace.shared.open(AppDelegate.updatesURL)
+        menu.addItem(ClosureMenuItem(L("Check for Updates…")) { [weak self] in
+            self?.openAboutAndCheckForUpdates()
         })
 
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(L("Quit Tendedero"), key: "q") {
             NSApp.terminate(nil)
         })
-    }
-
-    /// tendedero.app with the running version, and the menus' language when
-    /// the website has it too, so the page answers in the same words.
-    static var updatesURL: URL {
-        var components = URLComponents(string: "https://tendedero.app/")!
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        var query = [URLQueryItem(name: "update", value: version)]
-        if let language = Bundle.main.preferredLocalizations.first, ["en", "es", "gl", "fr", "pt-BR", "ja", "ko", "zh-Hans"].contains(language) {
-            query.append(URLQueryItem(name: "lang", value: language))
-        }
-        components.queryItems = query
-        return components.url!
     }
 
     static func toggleLaunchAtLogin() {

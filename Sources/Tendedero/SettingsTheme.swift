@@ -412,13 +412,14 @@ struct SettingsRowContainer<Control: View>: View {
 
 struct SettingsActionButtonStyle: ButtonStyle {
     var prominent = false
+    var iconOnly = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(prominent ? Color.white : TendederoSpecs.textColor)
-            .padding(.horizontal, 16)
-            .frame(height: 32)
+            .padding(.horizontal, iconOnly ? 0 : 16)
+            .frame(width: iconOnly ? 32 : nil, height: 32)
             .contentShape(RoundedRectangle(cornerRadius: 8))
             .background(
                 prominent ? TendederoSpecs.accentBlue : TendederoSpecs.elevatedSurface,

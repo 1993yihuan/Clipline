@@ -94,6 +94,35 @@ struct GrabArea: NSViewRepresentable {
             // Moved into a folder: it is saved where you wanted it.
             coordinator.line.prune()
         }
+        view.canReorder = { [weak coordinator] in
+            guard let coordinator else { return false }
+            return coordinator.line.canReorder(coordinator.item.id)
+        }
+        view.isReorderActive = { [weak coordinator] in
+            guard let coordinator else { return false }
+            return coordinator.line.reorder?.draggedID == coordinator.item.id
+        }
+        view.onReorderBegin = { [weak coordinator] start, current, width in
+            guard let coordinator else { return false }
+            return coordinator.line.beginReorder(
+                coordinator.item.id,
+                atWindowX: current.x,
+                windowY: current.y,
+                startWindowX: start.x,
+                startWindowY: start.y,
+                panelWidth: width
+            )
+        }
+        view.onReorderUpdate = { [weak coordinator] current, width in
+            guard let coordinator else { return false }
+            return coordinator.line.updateReorder(windowX: current.x, windowY: current.y, panelWidth: width)
+        }
+        view.onReorderCommit = { [weak coordinator] in
+            coordinator?.line.commitReorder()
+        }
+        view.onReorderCancel = { [weak coordinator] in
+            coordinator?.line.cancelReorder()
+        }
         view.secret = { [weak coordinator] in
             guard let coordinator, coordinator.item.isSecret else { return nil }
             let id = coordinator.item.id
@@ -355,6 +384,12 @@ final class GrabView: NSView, NSDraggingSource {
     var onDoubleClick: () -> Void = {}
     var onDragStart: () -> Void = {}
     var onDragEnd: () -> Void = {}
+    var canReorder: () -> Bool = { false }
+    var isReorderActive: () -> Bool = { false }
+    var onReorderBegin: (NSPoint, NSPoint, CGFloat) -> Bool = { _, _, _ in false }
+    var onReorderUpdate: (NSPoint, CGFloat) -> Bool = { _, _ in false }
+    var onReorderCommit: () -> Void = {}
+    var onReorderCancel: () -> Void = {}
     var onTrash: () -> Void = {}
     var onDiscard: () -> Void = {}
     var onLongPress: () -> Void = {}
@@ -364,6 +399,7 @@ final class GrabView: NSView, NSDraggingSource {
 
     private var downPoint: NSPoint?
     private var startedDrag = false
+    private var isReordering = false
     private var holdTimer: Timer?
     private var didLongPress = false
     private var pressedCross = false
@@ -374,6 +410,29 @@ final class GrabView: NSView, NSDraggingSource {
     /// How long you hold before Markup opens. Long enough not to fire on a
     /// slow click, short enough to feel deliberate.
     private static let holdDuration: TimeInterval = 0.45
+    /// Dragging below the panel's bottom edge hands off to system file drag.
+    private static let externalDragThresholdY: CGFloat = -12
+
+    private var panelWidth: CGFloat {
+        window?.contentView?.bounds.width ?? window?.frame.width ?? 0
+    }
+
+    private func cancelReorderIfNeeded() {
+        guard isReordering else { return }
+        isReordering = false
+        GrabView.isDragging = false
+        startedDrag = false
+        downPoint = nil
+        onReorderCancel()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            endPress()
+            cancelReorderIfNeeded()
+        }
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -389,6 +448,7 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     override func mouseDown(with event: NSEvent) {
+        cancelReorderIfNeeded()
         Self.clickTimer?.invalidate()
         Self.clickTimer = nil
         pressedCross = false
@@ -445,16 +505,53 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let start = downPoint, !startedDrag, url != nil || secret != nil else { return }
         let p = event.locationInWindow
+        if isReordering {
+            guard isReorderActive() else {
+                isReordering = false
+                GrabView.isDragging = false
+                startedDrag = false
+                downPoint = nil
+                return
+            }
+            if p.y < Self.externalDragThresholdY {
+                isReordering = false
+                onReorderCancel()
+                startExternalDrag(with: event)
+                return
+            }
+            if !onReorderUpdate(p, panelWidth) {
+                isReordering = false
+                GrabView.isDragging = false
+                startedDrag = false
+                downPoint = nil
+            }
+            return
+        }
+
+        guard let start = downPoint, !startedDrag, url != nil || secret != nil else { return }
         guard hypot(p.x - start.x, p.y - start.y) > 4, !didLongPress else { return }
         startedDrag = true
         endPress()
+        if p.y >= Self.externalDragThresholdY, canReorder(), onReorderBegin(start, p, panelWidth) {
+            isReordering = true
+            GrabView.isDragging = true
+            return
+        }
+        startExternalDrag(with: event)
+    }
+
+    private func startExternalDrag(with event: NSEvent) {
         if let secret, let text = secret() {
             dragSecret(text, event: event)
             return
         }
-        guard let url else { return }
+        guard let url else {
+            GrabView.isDragging = false
+            startedDrag = false
+            downPoint = nil
+            return
+        }
 
         let group = dragGroup()
         ShareableDragProvider.begin()
@@ -518,6 +615,15 @@ final class GrabView: NSView, NSDraggingSource {
 
     override func mouseUp(with event: NSEvent) {
         endPress()
+        if isReordering {
+            isReordering = false
+            GrabView.isDragging = false
+            startedDrag = false
+            downPoint = nil
+            didLongPress = false
+            onReorderCommit()
+            return
+        }
         if pressedCross {
             pressedCross = false
             downPoint = nil
@@ -541,11 +647,16 @@ final class GrabView: NSView, NSDraggingSource {
             Self.clickTimer = timer
         }
         downPoint = nil
+        startedDrag = false
         didLongPress = false
     }
 
     override func rightMouseDown(with event: NSEvent) {
         guard !isHeld else { return }
+        if isReordering {
+            cancelReorderIfNeeded()
+            return
+        }
         Self.clickTimer?.invalidate()
         Self.clickTimer = nil
         endPress()

@@ -713,6 +713,177 @@ struct SettingsChecks {
                     && !FullScreen.showLineOver,
                     "Cached UserDefaults settings reset immediately when persistent domain is cleared")
 
+        // 13. AboutSettingsPage, GitHubMarkShape, UpdatePromptView & UpdateCoordinator integration
+        let shapePath = GitHubMarkShape().path(in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        try require(!shapePath.isEmpty && shapePath.contains(CGPoint(x: 8.0, y: 2.0)) && !shapePath.contains(CGPoint(x: 8.0, y: 7.5)),
+                    "GitHubMarkShape produces valid Invertocat vector contour")
+
+        let stubService = SettingsTestUpdateService()
+        let testBundle = Bundle.main
+        let testUpdateModel = UpdateModel(bundle: testBundle, service: stubService)
+        let coordDataDir = root.appendingPathComponent("coord-support", isDirectory: true)
+        let coordinator = UpdateCoordinator(
+            dataDirectory: coordDataDir,
+            updateModel: testUpdateModel,
+            isLineVisible: { false }
+        )
+
+        var openedURLs: [URL] = []
+        let aboutPage = AboutSettingsPage(
+            store: store,
+            update: testUpdateModel,
+            version: "0.0.1",
+            updateCoordinator: coordinator,
+            openURL: { openedURLs.append($0) }
+        )
+        aboutPage.openGitHubRepository()
+        try require(openedURLs == [UpdatePolicy.repositoryURL],
+                    "AboutSettingsPage opens Tendedero GitHub repository URL")
+
+        let aboutHost = NSHostingView(rootView: aboutPage)
+        aboutHost.frame = NSRect(x: 0, y: 0, width: 520, height: 480)
+        for appearanceName: NSAppearance.Name in [.aqua, .darkAqua] {
+            aboutHost.appearance = NSAppearance(named: appearanceName)
+            aboutHost.layoutSubtreeIfNeeded()
+            try require(aboutHost.fittingSize.height > 0,
+                        "AboutSettingsPage lays out cleanly in \(appearanceName.rawValue)")
+        }
+
+        let promptCand = UpdateCandidate(
+            version: SemanticVersion(major: 99, minor: 0, patch: 0),
+            notes: "## What's New & Improved\n\n- In-app updates.",
+            asset: ReleaseAssetInfo(
+                name: "Tendedero-99.0.0.dmg",
+                size: 1024,
+                digest: "sha256:" + String(repeating: "a", count: 64),
+                browserDownloadURL: "https://example.com/Tendedero-99.0.0.dmg"
+            ),
+            digest: "sha256:" + String(repeating: "a", count: 64)
+        )
+        let promptView = UpdatePromptView(
+            update: testUpdateModel,
+            candidate: promptCand,
+            onRemindLater: {},
+            onSkipVersion: {}
+        )
+        let promptController = UpdatePromptWindowController(
+            updateModel: testUpdateModel,
+            onRemindLater: { _ in },
+            onSkipVersion: { _ in }
+        )
+        let promptWindow = promptController.makeWindow(rootView: promptView)
+        try require(promptController.windowShouldClose(promptWindow),
+                    "UpdatePromptWindowController allows closing when idle")
+
+        func pumpMainRunLoop(timeout: TimeInterval = 2.0, until condition: () -> Bool) {
+            let deadline = Date().addingTimeInterval(timeout)
+            while !condition(), Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                if !condition() {
+                    usleep(5_000)
+                }
+            }
+        }
+
+        stubService.fetchResult = .success(.modified(
+            releases: [ReleaseInfo(
+                tagName: "v99.0.0",
+                name: "v99.0.0",
+                body: promptCand.notes,
+                draft: false,
+                prerelease: false,
+                assets: [promptCand.asset]
+            )],
+            etag: "\"v99\""
+        ))
+        testUpdateModel.check()
+        pumpMainRunLoop { coordinator.presentation.showAboutBadge && coordinator.presentation.showStatusBadge }
+        try require(coordinator.presentation.showAboutBadge && coordinator.presentation.showStatusBadge,
+                    "UpdateCoordinator exposes sidebar and status badges when newer release is available")
+
+        let coordSettingsController = SettingsWindowController(
+            releaseDelaySeconds: 5,
+            actionsProvider: { backend.makeActions() },
+            versionProvider: { "0.0.1" },
+            updateCoordinator: coordinator
+        )
+        coordSettingsController.open(section: .about)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        try require(coordSettingsController.isWindowCreated && coordSettingsController.navigation.selection == .about,
+                    "SettingsWindowController renders SettingsRootView with UpdateCoordinator")
+        coordSettingsController.invalidate()
+        try require(coordinator.presentation.showAboutBadge,
+                    "UpdateCoordinator state persists after SettingsWindowController tears down views")
+
+        coordinator.skipVersion(promptCand.version)
+        try require(!coordinator.presentation.showAboutBadge && coordinator.skippedVersion == promptCand.version,
+                    "Skipping version clears sidebar badge and records skippedVersion")
+        coordinator.restoreSkippedVersion()
+        try require(coordinator.presentation.showAboutBadge && coordinator.skippedVersion == nil,
+                    "Restoring skipped version brings back sidebar badge")
+        coordinator.stop()
+
+        // AppDelegate menu & status icon update badge integration
+        let mockAppService = SettingsTestUpdateService()
+        mockAppService.fetchResult = .success(.modified(
+            releases: [ReleaseInfo(
+                tagName: "v99.0.0",
+                name: "v99.0.0",
+                body: "Release",
+                draft: false,
+                prerelease: false,
+                assets: [promptCand.asset]
+            )],
+            etag: "\"v99-menu\""
+        ))
+        let updateDelegate = AppDelegate()
+        updateDelegate.updateCoordinator = UpdateCoordinator(
+            dataDirectory: root.appendingPathComponent("appdelegate-coord", isDirectory: true),
+            updateModel: UpdateModel(bundle: testBundle, service: mockAppService),
+            isLineVisible: { false }
+        )
+        updateDelegate.updateCoordinator.onPresentationChange = { [weak updateDelegate] _ in
+            updateDelegate?.refreshStatusIconForUpdates()
+        }
+        updateDelegate.setUpStatusItem()
+        updateDelegate.updateCoordinator.updateModel.check()
+        pumpMainRunLoop { updateDelegate.updateCoordinator.presentation.availableCandidate != nil }
+        let updateMenu = NSMenu()
+        updateDelegate.menuNeedsUpdate(updateMenu)
+        let updateMenuTitles = updateMenu.items.map(\.title)
+        try require(updateMenuTitles.first == String(format: L("Update Available v%@…"), "99.0.0"),
+                    "AppDelegate menu prepends Update Available item when candidate exists")
+        try require(updateMenuTitles.contains(L("Check for Updates…")),
+                    "AppDelegate menu retains Check for Updates… item")
+        try require(updateDelegate.statusItem.button?.toolTip?.contains("99.0.0") == true,
+                    "AppDelegate status button tooltip includes available version")
+        updateDelegate.updateCoordinator.stop()
+        updateDelegate.removeStatusMonitors()
+        if let si = updateDelegate.statusItem {
+            NSStatusBar.system.removeStatusItem(si)
+        }
+
         print("\(passed) settings checks passed")
+    }
+}
+
+private final class SettingsTestUpdateService: UpdateServicing, @unchecked Sendable {
+    var quitsAfterInstall = false
+    var fetchResult: Result<UpdateClient.ReleasesFetchResponse, UpdateFailure> = .failure(.noPublishedRelease)
+
+    func fetchReleases(ifNoneMatch etag: String?,
+                       completion: @escaping @Sendable (Result<UpdateClient.ReleasesFetchResponse, UpdateFailure>) -> Void) {
+        completion(fetchResult)
+    }
+
+    func prepare(_ candidate: UpdateCandidate,
+                 progress: @escaping @Sendable (Double) -> Void,
+                 completion: @escaping @Sendable (Result<UpdateInstaller.Prepared, UpdateFailure>) -> Void) -> (@Sendable () -> Void)? {
+        completion(.failure(.installFailed("unused")))
+        return nil
+    }
+
+    func install(_ prepared: UpdateInstaller.Prepared, target: URL) -> Result<Void, UpdateFailure> {
+        .success(())
     }
 }

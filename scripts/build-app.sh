@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
 APP="build/Tendedero.app"
-VERSION="${VERSION:-2.3.0}"
-BUILD_NUMBER="${BUILD_NUMBER:-17}"
+VERSION="${VERSION:-0.0.1}"
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
 OUT=""
 WORK=""
 

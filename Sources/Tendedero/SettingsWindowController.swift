@@ -35,17 +35,20 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let releaseDelaySeconds: TimeInterval
     private let actionsProvider: () -> TendederoSettingsActions
     private let versionProvider: () -> String?
+    private let updateCoordinator: UpdateCoordinator?
 
     init(
         releaseDelaySeconds: TimeInterval = defaultReleaseDelaySeconds,
         actionsProvider: @escaping () -> TendederoSettingsActions,
         versionProvider: @escaping () -> String? = {
             Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        }
+        },
+        updateCoordinator: UpdateCoordinator? = nil
     ) {
         self.releaseDelaySeconds = max(1, releaseDelaySeconds)
         self.actionsProvider = actionsProvider
         self.versionProvider = versionProvider
+        self.updateCoordinator = updateCoordinator
         super.init()
     }
 
@@ -64,7 +67,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             let rootView = SettingsRootView(
                 store: createdStore,
                 navigation: navigation,
-                version: versionProvider()
+                version: versionProvider(),
+                updateCoordinator: updateCoordinator
             )
             let hosting = NSHostingController(rootView: rootView)
             let createdWindow = SettingsKeyHandlingWindow(

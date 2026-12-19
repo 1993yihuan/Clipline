@@ -123,29 +123,34 @@ struct LineView: View {
                     let index = entry.index
                     let item = entry.item
                     let x = entry.x
+                    let isReordering = line.reorder?.draggedID == item.id
+                    let visualX = isReordering ? line.reorderVisualX(fallback: x, width: width) : x
+                    let ropeY = Layout.ropeY(x: visualX, width: width)
+                    let offsetY = isReordering ? line.reorderOffsetY(ropeY: ropeY) : 0
                     // On a line that scrolls, a photo reaching the edge of the
                     // screen, or the knot it slips behind, dims and stops taking
                     // clicks as soon as it starts to.
-                    let itemBounds = index >= currentPinned ? bounds : nil
-                    let cardLeft = x - Layout.cardWidth / 2, cardRight = x + Layout.cardWidth / 2
-                    let out = itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true
+                    let itemBounds = (!isReordering && index >= currentPinned) ? bounds : nil
+                    let cardLeft = visualX - Layout.cardWidth / 2, cardRight = visualX + Layout.cardWidth / 2
+                    let out = isReordering ? false : (itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true)
                     // On the left it fades gradually: whole in the first place,
                     // gone once halfway behind the limit.
-                    let fadeIn = itemBounds.map { itemBounds -> CGFloat in
+                    let fadeIn = isReordering ? 1 : (itemBounds.map { itemBounds -> CGFloat in
                         let gone = itemBounds.lowerBound - Layout.cardWidth / 2
                         let rest = firstLoose - Layout.cardWidth / 2
                         return min(1, max(0, (cardLeft - gone) / max(1, rest - gone)))
-                    } ?? 1
-                    let ropeY = Layout.ropeY(x: x, width: width)
+                    } ?? 1)
                     PeggedView(
                         item: item,
                         copied: line.copiedIDs.contains(item.id),
                         selected: line.selectedIDs.contains(item.id),
                         dragging: line.draggingID == item.id,
+                        reordering: isReordering,
                         highlighted: line.keyboardID == item.id && !item.held,
                         pressed: line.pressedID == item.id,
                         commandNumber: line.showsNumbers ? line.number(of: item.id) : nil,
                         gust: line.gust,
+                        settleToken: line.settleToken(for: item.id),
                         initiallyArrived: line.hasArrived(item.id),
                         onArrived: { line.markArrived(item.id) },
                         line: line
@@ -153,18 +158,22 @@ struct LineView: View {
                         .equatable()
                         .frame(width: Layout.cardWidth, height: Layout.panelHeight - ropeY, alignment: .top)
                         // Photos scrolled towards an edge fade out before they reach it.
-                        .opacity(min(1, max(0, min(x, width - x) / 90)) * fadeIn
-                                 * (itemBounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1))
+                        .opacity(isReordering ? 1 : (min(1, max(0, min(x, width - x) / 90)) * fadeIn
+                                 * (itemBounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1)))
                         .animation(.easeOut(duration: 0.2), value: out)
                         .allowsHitTesting(!out)
                         .transformPreference(HitRectsKey.self) { rects in
                             if out { rects[item.id] = nil }
                         }
-                        .zIndex(index < currentPinned ? 1 : 0)
+                        .zIndex(isReordering ? 10 : (index < currentPinned ? 1 : 0))
                         // Left out of a search, a photo rises out of sight
                         // instead of falling: it is still on the line.
                         .transition(.opacity.combined(with: .offset(y: -40)))
-                        .position(x: x, y: ropeY - Layout.pinAbove + (Layout.panelHeight - ropeY) / 2)
+                        .position(x: visualX, y: ropeY - Layout.pinAbove + (Layout.panelHeight - ropeY) / 2 + offsetY)
+                        .animation(isReordering ? nil : .spring(response: 0.36, dampingFraction: 0.78), value: isReordering)
+                        .transaction { t in
+                            if isReordering { t.animation = nil }
+                        }
                 }
             }
             .animation(.spring(response: 0.55, dampingFraction: 0.78), value: line.shownVersion)
@@ -191,6 +200,7 @@ struct LineView: View {
         let minX = -Layout.spacing * 2
         let maxX = width + Layout.spacing * 2
         let draggingID = line.draggingID
+        let reorderingID = line.reorder?.draggedID
         let keyboardID = line.keyboardID
 
         var result: [WindowEntry] = []
@@ -201,7 +211,7 @@ struct LineView: View {
             if width <= 0
                 || (anchorsPinned && index < pinned)
                 || (x >= minX && x <= maxX)
-                || item.falling || item.flying || item.id == draggingID || item.id == keyboardID {
+                || item.falling || item.flying || item.id == draggingID || item.id == reorderingID || item.id == keyboardID {
                 result.append(WindowEntry(index: index, item: item, x: x))
             }
         }

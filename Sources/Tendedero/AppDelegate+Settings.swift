@@ -200,8 +200,8 @@ extension AppDelegate {
             setShortcutRecordingActive: { [unowned self] active in
                 self.setShortcutRecordingActive(active)
             },
-            checkForUpdates: {
-                NSWorkspace.shared.open(Self.updatesURL)
+            checkForUpdates: { [unowned self] in
+                self.openAboutAndCheckForUpdates()
             },
             revealAppInFinder: {
                 NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
