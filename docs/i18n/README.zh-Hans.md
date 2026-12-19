@@ -1,3 +1,5 @@
+> Forked from [alejandrobujan/tendedero](https://github.com/alejandrobujan/tendedero)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/zh-Hans/hero-dark.png">
   <img src="../images/zh-Hans/hero-light.png" alt="Tendedero。截下来，复制好，统统挂起来晾着。一张便签和两张截图装在玻璃相框里，挂在 macOS 菜单栏下方的一根细绳上。">

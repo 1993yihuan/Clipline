@@ -1,3 +1,5 @@
+> Forked from [alejandrobujan/tendedero](https://github.com/alejandrobujan/tendedero)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
   <img src="docs/images/hero-light.png" alt="Tendedero. Capture it. Copy it. Hang it all out to dry. A note and two screenshots in glass frames hang from a thin line under the macOS menu bar.">
