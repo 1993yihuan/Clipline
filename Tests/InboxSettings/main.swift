@@ -55,6 +55,8 @@ func samePreferences(_ lhs: [String: Any], _ rhs: [String: Any]) -> Bool {
 }
 
 var passed = 0
+setbuf(stdout, nil)
+setbuf(stderr, nil)
 func check(_ name: String, _ body: (Fixture) throws -> Void) throws {
     let fixture = try Fixture()
     try body(fixture)

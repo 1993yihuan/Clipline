@@ -222,6 +222,11 @@ struct CheckFailed: Error { let message: String }
         click(gestures, count: 3)
         try check(singles == 1 && doubles == 1, "Triple-click (clickCount > 2) never triggers copy or double-click")
         // Dragging past threshold must not trigger click copy.
+        var externalDragItems: [NSDraggingItem] = []
+        gestures.externalDragSessionHandler = { items, _ in
+            externalDragItems = items
+            return true
+        }
         let dragStart = gestures.convert(NSPoint(x: 50, y: 40), to: nil)
         let dragEnd = gestures.convert(NSPoint(x: 70, y: 40), to: nil)
         let dragDown = NSEvent.mouseEvent(with: .leftMouseDown, location: dragStart, modifierFlags: [],
@@ -236,7 +241,10 @@ struct CheckFailed: Error { let message: String }
         gestures.mouseDown(with: dragDown)
         gestures.mouseDragged(with: dragMove)
         gestures.mouseUp(with: dragUp)
-        try check(singles == 1, "Dragging never triggers copy")
+        let draggedURL = (externalDragItems.first?.item as? URL)?.standardizedFileURL
+        try check(singles == 1 && GrabView.isDragging && externalDragItems.count == 1 && draggedURL == a.standardizedFileURL,
+                  "Dragging never triggers copy and hands off to external drag")
+        GrabView.isDragging = false
         // Long press opens Markup without triggering click copy.
         let holdDown = NSEvent.mouseEvent(with: .leftMouseDown, location: dragStart, modifierFlags: [],
                                           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
@@ -962,6 +970,8 @@ struct CheckFailed: Error { let message: String }
 
 @main struct RunSelectionChecks {
     @MainActor static func main() {
+        setbuf(stdout, nil)
+        setbuf(stderr, nil)
         guard Bundle.main.bundleIdentifier == "local.tendedero.selection-checks", CommandLine.arguments.count == 2 else {
             fatalError("Run with scripts/test-selection.sh")
         }

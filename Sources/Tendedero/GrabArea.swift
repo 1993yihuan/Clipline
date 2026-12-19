@@ -384,6 +384,8 @@ final class GrabView: NSView, NSDraggingSource {
     var onDoubleClick: () -> Void = {}
     var onDragStart: () -> Void = {}
     var onDragEnd: () -> Void = {}
+    /// Test seam to intercept system `beginDraggingSession` in headless test runs.
+    var externalDragSessionHandler: (([NSDraggingItem], NSEvent) -> Bool)?
     var canReorder: () -> Bool = { false }
     var isReorderActive: () -> Bool = { false }
     var onReorderBegin: (NSPoint, NSPoint, CGFloat) -> Bool = { _, _, _ in false }
@@ -570,6 +572,11 @@ final class GrabView: NSView, NSDraggingSource {
             item.setDraggingFrame(imageFrame(for: img), contents: img)
             items = [item]
         }
+        if externalDragSessionHandler?(items, event) == true {
+            GrabView.isDragging = true
+            onDragStart()
+            return
+        }
         let session = beginDraggingSession(with: items, event: event, source: self)
         if items.count > 1 { session.draggingFormation = .pile }
         // Released where nothing accepts it: it flies back to the line.
@@ -590,6 +597,11 @@ final class GrabView: NSView, NSDraggingSource {
         let item = NSDraggingItem(pasteboardWriter: entry)
         item.setDraggingFrame(imageFrame(), contents: dragImage)
         draggingSecret = true
+        if externalDragSessionHandler?([item], event) == true {
+            GrabView.isDragging = true
+            onDragStart()
+            return
+        }
         let session = beginDraggingSession(with: [item], event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
         objc_setAssociatedObject(session, &SecretDragProvider.key, provider, .OBJC_ASSOCIATION_RETAIN)

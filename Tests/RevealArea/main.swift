@@ -8,6 +8,8 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) {
 }
 
 var passed = 0
+setbuf(stdout, nil)
+setbuf(stderr, nil)
 func check(_ name: String, _ body: () -> Void) {
     body()
     passed += 1

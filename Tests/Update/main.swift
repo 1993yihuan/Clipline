@@ -192,6 +192,8 @@ struct UpdateChecks {
     }
 
     static func main() throws {
+        setbuf(stdout, nil)
+        setbuf(stderr, nil)
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
 

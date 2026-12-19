@@ -593,6 +593,8 @@ struct CheckFailed: Error { let message: String }
 @main
 enum MotionTestMain {
     @MainActor static func main() {
+        setbuf(stdout, nil)
+        setbuf(stderr, nil)
         let _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? NSTemporaryDirectory())

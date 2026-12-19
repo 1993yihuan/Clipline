@@ -485,6 +485,8 @@ final class InstallChecks {
 @main
 enum InstallTestRunner {
     static func main() throws {
+        setbuf(stdout, nil)
+        setbuf(stderr, nil)
         guard let rootArg = CommandLine.arguments.dropFirst().first else {
             throw CheckFailed(message: "Usage: InstallChecks <temp-dir>")
         }

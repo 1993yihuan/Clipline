@@ -471,19 +471,24 @@ struct CheckFailed: Error { let message: String }
 
         // Downward drag below panel threshold (y < -12) cancels reorder and hands off to external drag.
         let cViewDown = try grab(c)
+        var externalDragItems: [NSDraggingItem] = []
+        cViewDown.externalDragSessionHandler = { items, _ in
+            externalDragItems = items
+            return true
+        }
         let downStart = cViewDown.convert(NSPoint(x: cViewDown.bounds.midX, y: cViewDown.bounds.midY), to: nil)
         cViewDown.mouseDown(with: mouseEvent(.leftMouseDown, windowPoint: downStart))
         cViewDown.mouseDragged(with: mouseEvent(.leftMouseDragged, windowPoint: NSPoint(x: downStart.x + 10, y: downStart.y)))
         cViewDown.mouseDragged(with: mouseEvent(.leftMouseDragged, windowPoint: NSPoint(x: slotX(2, in: line, width: width) + 20, y: downStart.y)))
         try check(line.items.map(\.id) == [aID, bID, cID], "Card reorders horizontally before dropping below panel")
         cViewDown.mouseDragged(with: mouseEvent(.leftMouseDragged, windowPoint: NSPoint(x: slotX(2, in: line, width: width), y: -20)))
-        try check(line.reorder == nil && line.items.map(\.id) == [cID, aID, bID] && line.draggingID == cID && GrabView.isDragging,
+        let handedOffURL = (externalDragItems.first?.item as? URL)?.standardizedFileURL
+        try check(line.reorder == nil && line.items.map(\.id) == [cID, aID, bID] && line.draggingID == cID && GrabView.isDragging
+                  && externalDragItems.count == 1 && handedOffURL == c.standardizedFileURL,
                   "Dragging downward below panel cancels in-line reorder and starts external drag")
-        // End synthetic external drag cleanly if AppKit didn't run modal tracking on synthetic event.
-        if GrabView.isDragging {
-            line.draggingID = nil
-            GrabView.isDragging = false
-        }
+        cViewDown.mouseUp(with: mouseEvent(.leftMouseUp, windowPoint: NSPoint(x: slotX(2, in: line, width: width), y: -20)))
+        line.draggingID = nil
+        GrabView.isDragging = false
     }
 
     func cleanUp() {
@@ -495,6 +500,8 @@ struct CheckFailed: Error { let message: String }
 
 @main struct RunReorderChecks {
     @MainActor static func main() {
+        setbuf(stdout, nil)
+        setbuf(stderr, nil)
         guard Bundle.main.bundleIdentifier == "local.tendedero.reorder-checks", CommandLine.arguments.count == 2 else {
             fatalError("Run with scripts/test-reorder.sh")
         }
