@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Print toolchain info
+        run: |
+          xcodebuild -version
+          swift --version
+          uname -m
+
+      - name: Check localization strings
+        run: swift scripts/check-strings.swift
+
+      - name: Run test suite
+        run: |
+          ./scripts/test-inbox.sh
+          ./scripts/test-reveal.sh
+          ./scripts/test-selection.sh
+          ./scripts/test-settings.sh
+
+      - name: Build universal app and headless DMG
+        run: CI=true ./scripts/make-dmg.sh
+
+      - name: Verify build artifacts
+        run: |
+          set -euo pipefail
+          APP="build/Tendedero.app"
+          test -d "$APP"
+          test -s "$APP/Contents/MacOS/Tendedero"
+          test -s "$APP/Contents/Info.plist"
+
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+          test -n "$VERSION"
+          VERSIONED_DMG="build/Tendedero-${VERSION}.dmg"
+          LATEST_DMG="build/Tendedero.dmg"
+
+          test -s "$VERSIONED_DMG"
+          test -s "$LATEST_DMG"
+
+          LIPO_OUT="$(lipo -info "$APP/Contents/MacOS/Tendedero")"
+          echo "$LIPO_OUT"
+          grep -q 'arm64' <<< "$LIPO_OUT"
+          grep -q 'x86_64' <<< "$LIPO_OUT"
+
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+          MOUNT_DIR=""
+          cleanup_mount() {
+            if [ -n "$MOUNT_DIR" ] && [ -d "$MOUNT_DIR" ]; then
+              hdiutil detach -quiet "$MOUNT_DIR" || hdiutil detach -force -quiet "$MOUNT_DIR" || true
+            fi
+          }
+          trap cleanup_mount EXIT
+
+          MOUNT_DIR="$(hdiutil attach -readonly -nobrowse -noverify -noautoopen "$VERSIONED_DMG" | awk -F'\t' '/\/Volumes\//{print $NF; exit}')"
+          test -n "$MOUNT_DIR"
+          test -d "$MOUNT_DIR/Tendedero.app"
+
+          MOUNT_LIPO="$(lipo -info "$MOUNT_DIR/Tendedero.app/Contents/MacOS/Tendedero")"
+          echo "$MOUNT_LIPO"
+          grep -q 'arm64' <<< "$MOUNT_LIPO"
+          grep -q 'x86_64' <<< "$MOUNT_LIPO"
+
+          codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Tendedero.app"
+
+          MOUNT_VER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$MOUNT_DIR/Tendedero.app/Contents/Info.plist")"
+          echo "Mounted app version: $MOUNT_VER"
+          test "$MOUNT_VER" = "$VERSION"
+
+          detached=0
+          for attempt in 1 2 3; do
+            if hdiutil detach -quiet "$MOUNT_DIR"; then
+              detached=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$detached" -ne 1 ]; then
+            hdiutil detach -force -quiet "$MOUNT_DIR"
+          fi
+          MOUNT_DIR=""
+
+          shasum -a 256 "$VERSIONED_DMG" "$LATEST_DMG"

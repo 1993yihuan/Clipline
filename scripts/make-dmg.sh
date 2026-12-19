@@ -10,6 +10,20 @@ DMG="build/Tendedero-$VERSION.dmg"
 NAME="Tendedero"
 
 WORK="$(mktemp -d)"
+MOUNT=""
+AERO_PAUSED=0
+
+cleanup() {
+  if [ -n "$MOUNT" ] && [ -d "$MOUNT" ]; then
+    hdiutil detach -quiet "$MOUNT" || hdiutil detach -force -quiet "$MOUNT" || true
+  fi
+  [ -n "$WORK" ] && rm -rf "$WORK"
+  if [ "$AERO_PAUSED" -eq 1 ]; then
+    aerospace enable on || true
+  fi
+}
+trap cleanup EXIT
+
 STAGE="$WORK/stage"
 mkdir -p "$STAGE/.background"
 cp -R build/Tendedero.app "$STAGE/"
@@ -23,16 +37,19 @@ RW="$WORK/rw.dmg"
 hdiutil create -quiet -srcfolder "$STAGE" -volname "$NAME" -fs HFS+ -format UDRW -size 60m "$RW"
 MOUNT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk -F'\t' '/\/Volumes\//{print $NF}')"
 
-# Tiling window managers resize the window, and Finder would save that size
-# into the image. Pause AeroSpace while laying it out, if it is running.
-if command -v aerospace >/dev/null && pgrep -qx AeroSpace; then
-  aerospace enable off
-  trap 'aerospace enable on' EXIT
-fi
+if [ "${CI:-}" = "true" ] || [ "${CI:-}" = "1" ] || [ "${SKIP_FINDER_LAYOUT:-0}" = "1" ]; then
+  echo "Skipping Finder layout in headless/CI mode"
+else
+  # Tiling window managers resize the window, and Finder would save that size
+  # into the image. Pause AeroSpace while laying it out, if it is running.
+  if command -v aerospace >/dev/null && pgrep -qx AeroSpace; then
+    aerospace enable off
+    AERO_PAUSED=1
+  fi
 
-# Lay out the window. Needs permission to control Finder; without it the
-# image still works, just with Finder's default layout.
-osascript <<OSA || echo "Finder layout skipped"
+  # Lay out the window. Needs permission to control Finder; without it the
+  # image still works, just with Finder's default layout.
+  osascript <<OSA || echo "Finder layout skipped"
 tell application "Finder"
   tell disk "$NAME"
     open
@@ -57,20 +74,34 @@ tell application "Finder"
   end tell
 end tell
 OSA
+fi
 
 chmod -Rf go-w "$MOUNT" || true
 sync
-hdiutil detach -quiet "$MOUNT"
+detached=0
+for attempt in 1 2 3; do
+  if hdiutil detach -quiet "$MOUNT"; then
+    detached=1
+    break
+  fi
+  echo "hdiutil detach busy (attempt $attempt/3), retrying in 2s..." >&2
+  sleep 2
+done
+if [ "$detached" -ne 1 ]; then
+  hdiutil detach -force -quiet "$MOUNT"
+fi
+MOUNT=""
 rm -f "$DMG"
 hdiutil convert -quiet "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG"
 rm -rf "$WORK"
+WORK=""
 echo "Built $DMG"
 
 # Sign the disk image, send it to Apple for notarization and staple the
 # ticket, so it opens without warnings even offline. Needs a Developer ID and
 # notary credentials stored with:
 #   xcrun notarytool store-credentials tendedero-notary --apple-id ... --team-id ...
-IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}')}"
+IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}' || true)}"
 PROFILE="${NOTARY_PROFILE:-tendedero-notary}"
 if [ -n "$IDENTITY" ]; then
   codesign --force --timestamp --sign "$IDENTITY" "$DMG"
