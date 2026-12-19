@@ -145,29 +145,120 @@ struct CheckFailed: Error { let message: String }
         try check(line.copiedIDs.isEmpty, "Batch copy feedback expires")
 
         line.clearSelection()
+        let beforeImmediate = pasteboard.changeCount
         click(try grab(a))
+        try check(pasteboard.changeCount == beforeImmediate + 1 && line.copiedIDs == [aID] && copiedURLs == [a],
+                  "Single click copies immediately and lights up copiedIDs without waiting for double-click timeout")
         click(try grab(c), shift: true)
-        let pending = pasteboard.changeCount
-        pump(0.65)
-        try check(pasteboard.changeCount == pending, "Starting selection cancels a pending copy on another card")
+        try check(pasteboard.changeCount == beforeImmediate + 1 && line.selectedIDs == [cID] && copiedURLs == [a],
+                  "Shift-click immediately after a click toggles selection without copying again")
         click(try grab(b))
-        pump(0.65)
-        try check(line.selectedIDs.isEmpty && copiedURLs == [b], "An ordinary click clears selection and still copies one photo")
+        try check(line.selectedIDs.isEmpty && line.copiedIDs == [bID] && copiedURLs == [b],
+                  "An ordinary click clears selection and copies the clicked photo immediately")
+
+        // Re-clicking the same card or another card refreshes copiedIDs and the 1.2s timer without cross-talk.
+        pump(0.7)
+        click(try grab(b))
+        pump(0.7)
+        try check(line.copiedIDs == [bID], "Re-clicking the same card refreshes its 1.2s copied feedback timer")
+        pump(0.7)
+        try check(line.copiedIDs.isEmpty, "Refreshed copied feedback expires after 1.2s")
+        click(try grab(a))
+        pump(0.7)
+        click(try grab(c))
+        pump(0.7)
+        try check(line.copiedIDs == [cID] && copiedURLs == [c],
+                  "Clicking another card updates copiedIDs without the earlier timer clearing it")
+        pump(0.7)
+        try check(line.copiedIDs.isEmpty, "Latest card's copied feedback expires cleanly")
+
+        // Double-clicking a regular card opens and clears the immediate single-click copied badge.
+        let clickLine = self.line()
+        let openTarget = try png("DoubleClickOpen.png")
+        let openID = clickLine.hang(openTarget, quietly: true)!
+        let secretID = clickLine.hangSecret("tendedero-secret-123", for: 60)!
+        show(clickLine)
+        try FileManager.default.removeItem(at: openTarget)
+        click(try grab(openTarget))
+        try check(clickLine.copiedIDs == [openID], "Single click on an openable card marks it copied immediately")
+        click(try grab(openTarget), count: 2)
+        try check(clickLine.copiedIDs.isEmpty, "Double-clicking a regular card opens it and clears the single-click copied badge")
+
+        // Secret cards also copy immediately on single click and keep copying on double click.
+        func allGrabViews(_ view: NSView) -> [GrabView] {
+            (view as? GrabView).map { [$0] } ?? view.subviews.flatMap(allGrabViews)
+        }
+        guard let secretView = allGrabViews(window.contentView!).first(where: { $0.secret?() == "tendedero-secret-123" }) else {
+            throw CheckFailed(message: "Missing GrabView for secret card")
+        }
+        let secretBefore = pasteboard.changeCount
+        click(secretView)
+        try check(pasteboard.changeCount == secretBefore + 1
+                  && pasteboard.string(forType: .string) == "tendedero-secret-123"
+                  && clickLine.copiedIDs == [secretID],
+                  "Secret card copies immediately on single click without double-click delay")
+        click(secretView, count: 2)
+        try check(pasteboard.changeCount == secretBefore + 2
+                  && pasteboard.string(forType: .string) == "tendedero-secret-123"
+                  && clickLine.copiedIDs == [secretID],
+                  "Double-clicking a secret card still copies and keeps copied feedback")
+        show(line)
 
         let gestures = GrabView(frame: NSRect(x: 0, y: 0, width: 100, height: 80))
-        var singles = 0, doubles = 0, holds = 0, toggles = 0
+        gestures.url = a
+        var singles = 0, doubles = 0, holds = 0, toggles = 0, discards = 0
         gestures.onClick = { singles += 1 }
         gestures.onDoubleClick = { doubles += 1 }
         gestures.onLongPress = { holds += 1 }
         gestures.onSelect = { toggles += 1 }
+        gestures.onDiscard = { discards += 1 }
         click(gestures, shift: true)
         click(gestures, shift: true, count: 2)
         pump(0.65)
         try check(toggles == 2 && singles == 0 && doubles == 0 && holds == 0, "Rapid Shift clicks never copy, open or mark up")
         click(gestures)
         click(gestures, count: 2)
-        pump(0.65)
-        try check(doubles == 1 && singles == 0, "Ordinary double-click still opens once without copying")
+        try check(singles == 1 && doubles == 1, "Double-click sequence triggers immediate single click once and opens once")
+        click(gestures, count: 3)
+        try check(singles == 1 && doubles == 1, "Triple-click (clickCount > 2) never triggers copy or double-click")
+        // Dragging past threshold must not trigger click copy.
+        let dragStart = gestures.convert(NSPoint(x: 50, y: 40), to: nil)
+        let dragEnd = gestures.convert(NSPoint(x: 70, y: 40), to: nil)
+        let dragDown = NSEvent.mouseEvent(with: .leftMouseDown, location: dragStart, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+                                          context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+        let dragMove = NSEvent.mouseEvent(with: .leftMouseDragged, location: dragEnd, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+                                          context: nil, eventNumber: 2, clickCount: 1, pressure: 1)!
+        let dragUp = NSEvent.mouseEvent(with: .leftMouseUp, location: dragEnd, modifierFlags: [],
+                                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+                                        context: nil, eventNumber: 3, clickCount: 1, pressure: 1)!
+        gestures.mouseDown(with: dragDown)
+        gestures.mouseDragged(with: dragMove)
+        gestures.mouseUp(with: dragUp)
+        try check(singles == 1, "Dragging never triggers copy")
+        // Long press opens Markup without triggering click copy.
+        let holdDown = NSEvent.mouseEvent(with: .leftMouseDown, location: dragStart, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+                                          context: nil, eventNumber: 4, clickCount: 1, pressure: 1)!
+        let holdUp = NSEvent.mouseEvent(with: .leftMouseUp, location: dragStart, modifierFlags: [],
+                                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+                                        context: nil, eventNumber: 5, clickCount: 1, pressure: 1)!
+        gestures.mouseDown(with: holdDown)
+        pump(0.5)
+        gestures.mouseUp(with: holdUp)
+        try check(holds == 1 && singles == 1, "Long press opens Markup without triggering copy")
+        // Corner cross click discards without triggering copy.
+        let crossPoint = gestures.convert(NSPoint(x: 8, y: gestures.bounds.height - 8), to: nil)
+        let crossDown = NSEvent.mouseEvent(with: .leftMouseDown, location: crossPoint, modifierFlags: [],
+                                           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+                                           context: nil, eventNumber: 6, clickCount: 1, pressure: 1)!
+        let crossUp = NSEvent.mouseEvent(with: .leftMouseUp, location: crossPoint, modifierFlags: [],
+                                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+                                         context: nil, eventNumber: 7, clickCount: 1, pressure: 1)!
+        gestures.mouseDown(with: crossDown)
+        gestures.mouseUp(with: crossUp)
+        try check(discards == 1 && singles == 1, "Corner cross click discards without triggering copy")
 
         line.toggleSelection(cID)
         line.toggleSelection(aID)
@@ -424,6 +515,7 @@ struct CheckFailed: Error { let message: String }
         try checkKeyboard()
         try checkViewportWindowingAndCaches()
         try checkHEICCopies()
+        try checkLargeAndLazyClipboardCopies()
         try checkDesktopCopies()
         try checkEditedElsewhere()
     }
@@ -696,7 +788,14 @@ struct CheckFailed: Error { let message: String }
         let plainID = line.hang(plain, quietly: true)!
         let copies = Line.clipboardCopies.standardizedFileURL.path
 
+        let beforePhotoCopy = pasteboard.changeCount
         line.copy(photoID)
+        let immediatePhotoTypes = pasteboard.pasteboardItems?.first?.types ?? []
+        try check(pasteboard.changeCount == beforePhotoCopy + 1
+                  && line.copiedIDs == [photoID]
+                  && immediatePhotoTypes.contains(.png)
+                  && immediatePhotoTypes.contains(.fileURL),
+                  "HEIC copy updates copiedIDs, changeCount, and lazy pasteboard types synchronously")
         let jpeg = copiedURLs.first
         try check(jpeg?.lastPathComponent == "IMG_0001.jpg" && jpeg?.standardizedFileURL.path.hasPrefix(copies) == true
                   && UTType(filenameExtension: jpeg!.pathExtension) == .jpeg
@@ -710,13 +809,87 @@ struct CheckFailed: Error { let message: String }
         let props = png.flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }
         try check(png?.lastPathComponent == "Sticker.png" && props?[kCGImagePropertyHasAlpha] as? Bool == true,
                   "A HEIC with see-through parts is copied as a PNG file that keeps them")
+        let cleanupDeadline = Date().addingTimeInterval(1.5)
+        while let jpeg, FileManager.default.fileExists(atPath: jpeg.path), Date() < cleanupDeadline {
+            pump(0.01)
+        }
         try check(jpeg.map { !FileManager.default.fileExists(atPath: $0.path) } == true,
-                  "The last copy makes way for the new one")
+                  "The last copy makes way for the new one asynchronously")
 
         line.copy([photoID, cutOutID, plainID])
         try check(copiedURLs.map(\.lastPathComponent) == ["IMG_0001.jpg", "Sticker.png", "Plain.png"]
                   && copiedURLs.last?.standardizedFileURL == plain.standardizedFileURL,
                   "Several photos copy together, and a PNG goes as itself")
+        try? FileManager.default.removeItem(at: Line.clipboardCopies)
+    }
+
+    func checkLargeAndLazyClipboardCopies() throws {
+        func makeLargeImage(_ name: String, in folder: URL, type: UTType, width: Int = 3840, height: Int = 2160, red: CGFloat = 0.25) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.setFillColor(CGColor(red: red, green: 0.55, blue: 0.75, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            let output = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(output, context.makeImage()!, nil)
+            guard CGImageDestinationFinalize(output) else { throw CheckFailed(message: "Could not write large image fixture \(name)") }
+            return url
+        }
+
+        let largeDir = root.appendingPathComponent("large", isDirectory: true)
+        let jpgURL = try makeLargeImage("Large4K.jpg", in: largeDir, type: .jpeg, red: 0.85)
+        let pngURL = try makeLargeImage("Large4K.png", in: largeDir, type: .png, red: 0.15)
+        let inboxJPG = try makeLargeImage("Inbox4K.jpg", in: Inbox.folder, type: .jpeg, red: 0.45)
+
+        let line = self.line()
+        let jpgID = line.hang(jpgURL, quietly: true)!
+        let pngID = line.hang(pngURL, quietly: true)!
+        let inboxJPGID = line.hang(inboxJPG, quietly: true)!
+
+        let beforeJPG = pasteboard.changeCount
+        line.copy(jpgID)
+        let jpgTypes = pasteboard.pasteboardItems?.first?.types ?? []
+        try check(line.copiedIDs == [jpgID]
+                  && pasteboard.changeCount == beforeJPG + 1
+                  && jpgTypes.contains(.fileURL) && jpgTypes.contains(.png),
+                  "Copying a 4K JPG marks copiedIDs and registers fileURL/png types synchronously")
+        let immediateJPGFile = copiedURLs.first
+        let immediatePNGData = pasteboard.pasteboardItems?.first?.data(forType: .png)
+        let immediateDimensions = immediatePNGData
+            .flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
+            .flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }
+        try check(immediateJPGFile?.standardizedFileURL == jpgURL.standardizedFileURL
+                  && immediatePNGData?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true
+                  && (immediateDimensions?[kCGImagePropertyPixelWidth] as? Int) == 3840
+                  && (immediateDimensions?[kCGImagePropertyPixelHeight] as? Int) == 2160,
+                  "Immediate pasteboard readback after 4K JPG copy yields valid 3840x2160 PNG and fileURL")
+
+        // Overwrite with 4K PNG and verify immediate readback reflects the new image rather than stale provider data.
+        line.copy(pngID)
+        let readbackPNG = pasteboard.pasteboardItems?.first?.data(forType: .png)
+        try check(copiedURLs.first?.standardizedFileURL == pngURL.standardizedFileURL
+                  && readbackPNG == (try Data(contentsOf: pngURL)),
+                  "Copying a 4K PNG overwrites previous provider and yields exact PNG bytes")
+
+        // Verify TTL memory eviction still falls back to on-demand PNG generation from disk.
+        let savedTTL = ClipboardPhotoBatch.memoryCacheTTL
+        ClipboardPhotoBatch.memoryCacheTTL = 0.08
+        defer { ClipboardPhotoBatch.memoryCacheTTL = savedTTL }
+        line.copy(jpgID)
+        pump(0.25)
+        let postTTLPNG = pasteboard.pasteboardItems?.first?.data(forType: .png)
+        try check(postTTLPNG?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true,
+                  "Reading PNG after memory-cache TTL eviction regenerates valid PNG data on demand")
+
+        // Verify clipboardFollows keeps working with lazy providers when moving an inbox JPG to Desktop.
+        line.copy(inboxJPGID)
+        line.saveToDesktop(inboxJPGID)
+        let expectedMoved = root.appendingPathComponent("desktop", isDirectory: true).appendingPathComponent("Inbox4K.jpg")
+        try check(copiedURLs == [expectedMoved]
+                  && pasteboard.pasteboardItems?.first?.data(forType: .png)?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true,
+                  "clipboardFollows updates lazy clipboard providers when an inbox photo moves to Desktop")
         try? FileManager.default.removeItem(at: Line.clipboardCopies)
     }
 

@@ -403,9 +403,6 @@ final class GrabView: NSView, NSDraggingSource {
     private var holdTimer: Timer?
     private var didLongPress = false
     private var pressedCross = false
-    /// A click copies only once it is clear it is not the first half of a
-    /// double click, which opens the photo and must leave the clipboard alone.
-    private static var clickTimer: Timer?
 
     /// How long you hold before Markup opens. Long enough not to fire on a
     /// slow click, short enough to feel deliberate.
@@ -449,8 +446,6 @@ final class GrabView: NSView, NSDraggingSource {
 
     override func mouseDown(with event: NSEvent) {
         cancelReorderIfNeeded()
-        Self.clickTimer?.invalidate()
-        Self.clickTimer = nil
         pressedCross = false
         if event.modifierFlags.contains(.shift) {
             downPoint = nil
@@ -472,6 +467,11 @@ final class GrabView: NSView, NSDraggingSource {
         if event.clickCount == 2 {
             downPoint = nil
             onDoubleClick()
+            return
+        }
+        if event.clickCount > 2 {
+            downPoint = nil
+            endPress()
             return
         }
         downPoint = event.locationInWindow
@@ -632,19 +632,7 @@ final class GrabView: NSView, NSDraggingSource {
         }
         if downPoint != nil && !startedDrag && !didLongPress && event.clickCount == 1 {
             onPlainClick()
-            // Waits as long as the system lets a second click count as a double click.
-            Self.clickTimer?.invalidate()
-            // The copy goes ahead even if the line redraws this view meanwhile.
-            let copy = onClick
-            let timer = Timer(timeInterval: NSEvent.doubleClickInterval, repeats: false) { _ in
-                MainActor.assumeIsolated {
-                    Self.clickTimer = nil
-                    copy()
-                }
-            }
-            // Keeps time while a menu or a drag runs the loop in another mode.
-            RunLoop.main.add(timer, forMode: .common)
-            Self.clickTimer = timer
+            onClick()
         }
         downPoint = nil
         startedDrag = false
@@ -657,8 +645,6 @@ final class GrabView: NSView, NSDraggingSource {
             cancelReorderIfNeeded()
             return
         }
-        Self.clickTimer?.invalidate()
-        Self.clickTimer = nil
         endPress()
         // The menu runs until it closes, and the line stays down meanwhile.
         GrabView.isShowingMenu = true
@@ -732,7 +718,7 @@ final class ShareableDragProvider: NSObject, NSPasteboardItemDataProvider {
     }
 
     @MainActor static func writer(for url: URL) -> NSPasteboardWriting {
-        guard ["heic", "heif"].contains(url.pathExtension.lowercased()) else { return url as NSURL }
+        guard isHEIC(url) else { return url as NSURL }
         let place = Line.shareableCopies("Dragged").appendingPathComponent("\(live.count)", isDirectory: true)
         let provider = ShareableDragProvider(url, place: place)
         live.append(provider)
