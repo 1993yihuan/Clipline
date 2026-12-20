@@ -12,6 +12,14 @@ enum NoteFolder {
     private static let standardizedPath = url.standardizedFileURL.path
 
     static func contains(_ url: URL) -> Bool {
+        let p = url.path
+        if !p.contains("//") && !p.contains("/./") && !p.contains("/../") {
+            let trimmed = (p.count > 1 && p.hasSuffix("/")) ? String(p.dropLast()) : p
+            if let slash = trimmed.lastIndex(of: "/") {
+                let parent = slash == trimmed.startIndex ? "/" : String(trimmed[..<slash])
+                if parent == standardizedPath { return true }
+            }
+        }
         let parent = url.deletingLastPathComponent()
         if parent.path == standardizedPath { return true }
         return parent.standardizedFileURL.path == standardizedPath
@@ -96,13 +104,20 @@ struct Note: Equatable {
     @MainActor static func peek(_ url: URL) -> Note? { cache[url] }
 
     /// Read from the file system each time: URL resource values are cached.
-    static func modificationDate(_ url: URL) -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    nonisolated static func modificationTimestamp(_ url: URL) -> Double? {
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { return nil }
+        return Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1_000_000_000.0
+    }
+
+    nonisolated static func modificationDate(_ url: URL) -> Date? {
+        modificationTimestamp(url).map { Date(timeIntervalSince1970: $0) }
     }
 
     @MainActor @discardableResult static func reload(_ url: URL) -> Note? {
         guard var note = read(url) else { return nil }
         note.modified = modificationDate(url)
+        if cache.count >= 256 { cache.removeAll(keepingCapacity: true) }
         cache[url] = note
         return note
     }
@@ -385,7 +400,6 @@ private let noteMeasuringHost: NSHostingView<AnyView> = {
     let cap: CGFloat = Layout.photoMaxHeight
     let scale = max(1, CGFloat(maxPixels) / width)
     if let cached = ThumbnailCache.cachedSize(for: url, maxPixels: maxPixels) {
-        _ = Note.cached(url)
         return cached
     }
     guard let note = Note.cached(url) else { return nil }
@@ -402,7 +416,13 @@ private let noteMeasuringHost: NSHostingView<AnyView> = {
 /// the line and the flight it has the card's shape; held in front of you it
 /// is a bigger sheet with the whole text.
 @MainActor func noteCard(_ url: URL, maxPixels: Int, full: Bool = false) -> NSImage? {
-    guard let note = Note.reload(url) else { return nil }
+    let note: Note?
+    if !full, let cached = Note.peek(url), cached.modified == Note.modificationDate(url) {
+        note = cached
+    } else {
+        note = Note.reload(url)
+    }
+    guard let note else { return nil }
     let width: CGFloat = full ? 260 : Layout.cardWidth - 14
     let cap: CGFloat = full ? 700 : Layout.photoMaxHeight
     let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua

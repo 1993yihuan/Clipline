@@ -17,32 +17,216 @@ enum ThumbnailCache {
     nonisolated private static let cleanupQueue = DispatchQueue(label: "app.tendedero.thumb-cache-cleanup", qos: .background)
     nonisolated private static let cleanupScheduled = OSAllocatedUnfairLock(initialState: false)
 
-    nonisolated private static var cacheDir: URL {
+    nonisolated private static let cacheDirURL: URL = {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Tendedero", isDirectory: true)
             .appendingPathComponent("ThumbCache", isDirectory: true)
-    }
+    }()
+
+    nonisolated private static let cacheDirPath: String = cacheDirURL.path
+
+    nonisolated private static var cacheDir: URL { cacheDirURL }
 
     nonisolated private static let dirReady: Bool = {
-        (try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)) != nil
+        (try? FileManager.default.createDirectory(at: cacheDirURL, withIntermediateDirectories: true)) != nil
     }()
+
+    private final class CachedImageEntry: NSObject {
+        let image: NSImage
+        init(_ image: NSImage) { self.image = image }
+    }
+
+    private final class SafeMemoryCache: @unchecked Sendable {
+        private let cache: NSCache<NSString, CachedImageEntry> = {
+            let c = NSCache<NSString, CachedImageEntry>()
+            c.countLimit = 160
+            c.totalCostLimit = 64 * 1024 * 1024
+            return c
+        }()
+        func object(forKey key: NSString) -> CachedImageEntry? { cache.object(forKey: key) }
+        func setObject(_ obj: CachedImageEntry, forKey key: NSString, cost: Int) { cache.setObject(obj, forKey: key, cost: cost) }
+        func removeAllObjects() { cache.removeAllObjects() }
+    }
+
+    nonisolated private static let memoryCache = SafeMemoryCache()
+
+    nonisolated private static let sizeMemoryCache = OSAllocatedUnfairLock<[String: CGSize]>(initialState: [:])
+    nonisolated private static let writeCounter = OSAllocatedUnfairLock<UInt64>(initialState: 0)
+
+    nonisolated static func evictMemoryCache() {
+        memoryCache.removeAllObjects()
+        sizeMemoryCache.withLock { $0.removeAll(keepingCapacity: true) }
+    }
+
+    @inline(__always)
+    nonisolated private static func feedInt64(_ value: Int64, h1: inout UInt64, h2: inout UInt64) {
+        var buf: (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                  UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                  UInt8, UInt8, UInt8, UInt8, UInt8) = (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)
+        withUnsafeMutableBytes(of: &buf) { raw in
+            let p = raw.bindMemory(to: UInt8.self)
+            var idx = 21
+            let negative = value < 0
+            var uv: UInt64 = negative ? UInt64(bitPattern: ~value) &+ 1 : UInt64(value)
+            repeat {
+                idx -= 1
+                p[idx] = 48 &+ UInt8(uv % 10)
+                uv /= 10
+            } while uv > 0
+            if negative {
+                idx -= 1
+                p[idx] = 45
+            }
+            for i in idx..<21 {
+                let b = UInt64(p[i])
+                h1 ^= b
+                h1 &*= 0x100000001b3
+                h2 &*= 0x100000001b3
+                h2 ^= b
+            }
+        }
+    }
+
+    @inline(__always)
+    nonisolated private static func feedByte(_ byte: UInt8, h1: inout UInt64, h2: inout UInt64) {
+        let b = UInt64(byte)
+        h1 ^= b
+        h1 &*= 0x100000001b3
+        h2 &*= 0x100000001b3
+        h2 ^= b
+    }
+
+    nonisolated private static func hexString(_ h1: UInt64, _ h2: UInt64) -> String {
+        let hex: StaticString = "0123456789abcdef"
+        return hex.withUTF8Buffer { digits in
+            var out = (UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0),
+                       UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0),
+                       UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0),
+                       UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0))
+            return withUnsafeMutableBytes(of: &out) { raw in
+                let p = raw.bindMemory(to: UInt8.self)
+                var v1 = h1
+                for i in stride(from: 15, through: 0, by: -1) {
+                    p[i] = digits[Int(v1 & 0xF)]
+                    v1 >>= 4
+                }
+                var v2 = h2
+                for i in stride(from: 31, through: 16, by: -1) {
+                    p[i] = digits[Int(v2 & 0xF)]
+                    v2 >>= 4
+                }
+                return String(decoding: p, as: UTF8.self)
+            }
+        }
+    }
 
     nonisolated private static func fileKey(for url: URL, maxPixels: Int) -> String? {
         var st = stat()
         guard stat(url.path, &st) == 0 else { return nil }
-        let input = "\(url.path)|\(st.st_mtimespec.tv_sec)|\(st.st_mtimespec.tv_nsec)|\(st.st_size)|\(maxPixels)"
         var h1: UInt64 = 0xcbf29ce484222325
         var h2: UInt64 = 0x84222325cbf29ce4
-        for byte in input.utf8 {
-            h1 ^= UInt64(byte)
-            h1 &*= 0x100000001b3
-            h2 &*= 0x100000001b3
-            h2 ^= UInt64(byte)
+        for byte in url.path.utf8 {
+            feedByte(byte, h1: &h1, h2: &h2)
         }
-        return String(format: "%016llx%016llx", h1, h2)
+        feedByte(0x7c, h1: &h1, h2: &h2) // '|'
+        feedInt64(Int64(st.st_mtimespec.tv_sec), h1: &h1, h2: &h2)
+        feedByte(0x7c, h1: &h1, h2: &h2)
+        feedInt64(Int64(st.st_mtimespec.tv_nsec), h1: &h1, h2: &h2)
+        feedByte(0x7c, h1: &h1, h2: &h2)
+        feedInt64(Int64(st.st_size), h1: &h1, h2: &h2)
+        feedByte(0x7c, h1: &h1, h2: &h2)
+        feedInt64(Int64(maxPixels), h1: &h1, h2: &h2)
+        return hexString(h1, h2)
+    }
+
+    nonisolated private static func cacheSizeInMemory(_ key: String, _ size: CGSize) {
+        sizeMemoryCache.withLock { cache in
+            if cache.count >= 512 { cache.removeAll(keepingCapacity: true) }
+            cache[key] = size
+        }
+    }
+
+    nonisolated private static func writeAtomicPOSIX(bytes: UnsafeRawPointer, count: Int, toPath path: String) -> Bool {
+        let seq = writeCounter.withLock { n -> UInt64 in n &+= 1; return n }
+        let tmpPath = "\(path).tmp.\(seq)"
+        var fd = open(tmpPath, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+        if fd < 0 && errno == ENOENT {
+            _ = try? FileManager.default.createDirectory(at: cacheDirURL, withIntermediateDirectories: true)
+            fd = open(tmpPath, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+        }
+        guard fd >= 0 else { return false }
+        var written = 0
+        var ok = true
+        while written < count {
+            let n = Darwin.write(fd, bytes.advanced(by: written), count - written)
+            if n <= 0 {
+                if n < 0 && errno == EINTR { continue }
+                ok = false
+                break
+            }
+            written += n
+        }
+        close(fd)
+        guard ok, rename(tmpPath, path) == 0 else {
+            unlink(tmpPath)
+            return false
+        }
+        return true
+    }
+
+    nonisolated private static func readExactPOSIX(path: String, into buffer: UnsafeMutableRawPointer, count: Int) -> Int {
+        let fd = open(path, O_RDONLY)
+        guard fd >= 0 else { return -1 }
+        defer { close(fd) }
+        var total = 0
+        while total < count {
+            let n = Darwin.read(fd, buffer.advanced(by: total), count - total)
+            if n < 0 {
+                if errno == EINTR { continue }
+                return -1
+            }
+            if n == 0 { break }
+            total += n
+        }
+        return total
+    }
+
+    nonisolated private static func makeZeroCopyCGImage(nsData: NSData, width: Int, height: Int, bytesPerRow: Int) -> CGImage? {
+        let pixelCount = height * bytesPerRow
+        guard nsData.length >= 16 + pixelCount else { return nil }
+        let retained = Unmanaged.passRetained(nsData)
+        guard let provider = CGDataProvider(
+            dataInfo: retained.toOpaque(),
+            data: nsData.bytes.advanced(by: 16),
+            size: pixelCount,
+            releaseData: { info, _, _ in
+                guard let info else { return }
+                Unmanaged<NSData>.fromOpaque(info).release()
+            }
+        ) else {
+            retained.release()
+            return nil
+        }
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: bytesPerRow,
+            space: srgbSpace,
+            bitmapInfo: CGBitmapInfo(rawValue: bgraBitmapInfo),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: true,
+            intent: .defaultIntent
+        )
     }
 
     nonisolated static func imagePixelSize(_ url: URL, maxPixels: Int) -> CGSize? {
+        let key = fileKey(for: url, maxPixels: maxPixels)
+        if let key, let cached = sizeMemoryCache.withLock({ $0[key] }) {
+            return cached
+        }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let rawW = props[kCGImagePropertyPixelWidth] as? CGFloat,
@@ -57,60 +241,107 @@ enum ThumbnailCache {
         let w = swapped ? rawH : rawW
         let h = swapped ? rawW : rawH
         let scale = min(1, CGFloat(maxPixels) / max(w, h))
-        return CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
+        let result = CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
+        if let key { cacheSizeInMemory(key, result) }
+        return result
     }
 
     nonisolated static func cachedSize(for url: URL, maxPixels: Int) -> CGSize? {
         guard let key = fileKey(for: url, maxPixels: maxPixels) else { return nil }
-        let file = cacheDir.appendingPathComponent("\(key).size")
-        guard let data = try? Data(contentsOf: file), data.count == MemoryLayout<Double>.size * 2 else { return nil }
-        let w = data.withUnsafeBytes { $0.load(fromByteOffset: 0, as: Double.self) }
-        let h = data.withUnsafeBytes { $0.load(fromByteOffset: MemoryLayout<Double>.size, as: Double.self) }
-        guard w > 0, h > 0 else { return nil }
-        return CGSize(width: w, height: h)
+        if let mem = sizeMemoryCache.withLock({ $0[key] }) {
+            return mem
+        }
+        let sizePath = "\(cacheDirPath)/\(key).size"
+        var values: (Double, Double) = (0, 0)
+        let readSize = withUnsafeMutableBytes(of: &values) { raw in
+            readExactPOSIX(path: sizePath, into: raw.baseAddress!, count: MemoryLayout<(Double, Double)>.size)
+        }
+        if readSize == MemoryLayout<(Double, Double)>.size, values.0 > 0, values.1 > 0 {
+            let sz = CGSize(width: values.0, height: values.1)
+            cacheSizeInMemory(key, sz)
+            return sz
+        }
+        if maxPixels <= maxCachedPixelEdge {
+            let thumbPath = "\(cacheDirPath)/\(key).thumb"
+            var header = (UInt32(0), UInt32(0), UInt32(0), UInt32(0))
+            let readHeader = withUnsafeMutableBytes(of: &header) { raw in
+                readExactPOSIX(path: thumbPath, into: raw.baseAddress!, count: 16)
+            }
+            if readHeader == 16,
+               header.0 == magic,
+               header.1 > 0, Int(header.1) <= maxCachedPixelEdge,
+               header.2 > 0, Int(header.2) <= maxCachedPixelEdge,
+               header.3 == header.1 * 4 {
+                let sz = CGSize(width: Int(header.1), height: Int(header.2))
+                cacheSizeInMemory(key, sz)
+                return sz
+            }
+        }
+        return nil
     }
 
     nonisolated static func saveSize(_ size: CGSize, for url: URL, maxPixels: Int) {
         guard dirReady, let key = fileKey(for: url, maxPixels: maxPixels) else { return }
-        let file = cacheDir.appendingPathComponent("\(key).size")
+        cacheSizeInMemory(key, size)
+        let path = "\(cacheDirPath)/\(key).size"
         var values = (Double(size.width), Double(size.height))
-        let data = withUnsafeBytes(of: &values) { Data($0) }
-        try? data.write(to: file, options: .atomic)
+        withUnsafeBytes(of: &values) { raw in
+            _ = writeAtomicPOSIX(bytes: raw.baseAddress!, count: MemoryLayout<(Double, Double)>.size, toPath: path)
+        }
     }
 
     nonisolated static func load(for url: URL, maxPixels: Int) -> NSImage? {
         guard maxPixels <= maxCachedPixelEdge,
               let key = fileKey(for: url, maxPixels: maxPixels) else { return nil }
-        let file = cacheDir.appendingPathComponent("\(key).thumb")
-        guard let data = try? Data(contentsOf: file), data.count > 16 else { return nil }
-        let (magicVal, width, height, bytesPerRow) = data.withUnsafeBytes { ptr -> (UInt32, Int, Int, Int) in
-            let m = ptr.load(fromByteOffset: 0, as: UInt32.self)
-            let w = Int(ptr.load(fromByteOffset: 4, as: UInt32.self))
-            let h = Int(ptr.load(fromByteOffset: 8, as: UInt32.self))
-            let bpr = Int(ptr.load(fromByteOffset: 12, as: UInt32.self))
-            return (m, w, h, bpr)
+        if let entry = memoryCache.object(forKey: key as NSString) {
+            return entry.image
         }
+        return loadFromDisk(key: key)
+    }
+
+    nonisolated static func loadFromDisk(for url: URL, maxPixels: Int) -> NSImage? {
+        guard maxPixels <= maxCachedPixelEdge,
+              let key = fileKey(for: url, maxPixels: maxPixels) else { return nil }
+        return loadFromDisk(key: key)
+    }
+
+    nonisolated private static func loadFromDisk(key: String) -> NSImage? {
+        let path = "\(cacheDirPath)/\(key).thumb"
+        let fd = open(path, O_RDONLY)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0, st.st_size > 16 else { return nil }
+        let fileBytes = Int(st.st_size)
+        guard let mutable = NSMutableData(length: fileBytes) else { return nil }
+        let base = mutable.mutableBytes
+        var total = 0
+        while total < fileBytes {
+            let n = Darwin.read(fd, base.advanced(by: total), fileBytes - total)
+            if n < 0 {
+                if errno == EINTR { continue }
+                return nil
+            }
+            if n == 0 { break }
+            total += n
+        }
+        guard total == fileBytes else { return nil }
+        let magicVal = base.load(fromByteOffset: 0, as: UInt32.self)
+        let width = Int(base.load(fromByteOffset: 4, as: UInt32.self))
+        let height = Int(base.load(fromByteOffset: 8, as: UInt32.self))
+        let bytesPerRow = Int(base.load(fromByteOffset: 12, as: UInt32.self))
         guard magicVal == magic,
               width > 0, width <= maxCachedPixelEdge,
               height > 0, height <= maxCachedPixelEdge,
               bytesPerRow == width * 4,
-              data.count == 16 + height * bytesPerRow else { return nil }
-        let pixelData = data.subdata(in: 16..<data.count)
-        guard let provider = CGDataProvider(data: pixelData as CFData),
-              let cg = CGImage(
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bitsPerPixel: 32,
-                bytesPerRow: bytesPerRow,
-                space: srgbSpace,
-                bitmapInfo: CGBitmapInfo(rawValue: bgraBitmapInfo),
-                provider: provider,
-                decode: nil,
-                shouldInterpolate: true,
-                intent: .defaultIntent
-              ) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: width, height: height))
+              fileBytes == 16 + height * bytesPerRow else { return nil }
+        guard let cg = makeZeroCopyCGImage(nsData: mutable, width: width, height: height, bytesPerRow: bytesPerRow) else {
+            return nil
+        }
+        let image = NSImage(cgImage: cg, size: NSSize(width: width, height: height))
+        cacheSizeInMemory(key, NSSize(width: width, height: height))
+        memoryCache.setObject(CachedImageEntry(image), forKey: key as NSString, cost: fileBytes)
+        return image
     }
 
     nonisolated static func saveAsync(_ cg: CGImage, for url: URL, maxPixels: Int) {
@@ -132,47 +363,37 @@ enum ThumbnailCache {
         }
         let bpr = w * 4
         let pixelBytesCount = h * bpr
-        var buffer = Data(count: 16 + pixelBytesCount)
-        let ok = buffer.withUnsafeMutableBytes { rawPtr -> Bool in
-            guard let base = rawPtr.baseAddress else { return false }
-            base.storeBytes(of: magic, toByteOffset: 0, as: UInt32.self)
-            base.storeBytes(of: UInt32(w), toByteOffset: 4, as: UInt32.self)
-            base.storeBytes(of: UInt32(h), toByteOffset: 8, as: UInt32.self)
-            base.storeBytes(of: UInt32(bpr), toByteOffset: 12, as: UInt32.self)
-            guard let ctx = CGContext(
-                data: base.advanced(by: 16),
-                width: w,
-                height: h,
-                bitsPerComponent: 8,
-                bytesPerRow: bpr,
-                space: srgbSpace,
-                bitmapInfo: bgraBitmapInfo
-            ) else { return false }
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-            return true
+        let totalBytes = 16 + pixelBytesCount
+        guard let mutable = NSMutableData(length: totalBytes) else {
+            return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
         }
-        guard ok else { return NSImage(cgImage: cg, size: NSSize(width: w, height: h)) }
-        let file = cacheDir.appendingPathComponent("\(key).thumb")
-        try? buffer.write(to: file, options: .atomic)
-        saveSize(CGSize(width: w, height: h), for: url, maxPixels: maxPixels)
-        let pixelData = buffer.subdata(in: 16..<buffer.count)
-        if let provider = CGDataProvider(data: pixelData as CFData),
-           let decoded = CGImage(
+        let base = mutable.mutableBytes
+        base.storeBytes(of: magic, toByteOffset: 0, as: UInt32.self)
+        base.storeBytes(of: UInt32(w), toByteOffset: 4, as: UInt32.self)
+        base.storeBytes(of: UInt32(h), toByteOffset: 8, as: UInt32.self)
+        base.storeBytes(of: UInt32(bpr), toByteOffset: 12, as: UInt32.self)
+        guard let ctx = CGContext(
+            data: base.advanced(by: 16),
             width: w,
             height: h,
             bitsPerComponent: 8,
-            bitsPerPixel: 32,
             bytesPerRow: bpr,
             space: srgbSpace,
-            bitmapInfo: CGBitmapInfo(rawValue: bgraBitmapInfo),
-            provider: provider,
-            decode: nil,
-            shouldInterpolate: true,
-            intent: .defaultIntent
-           ) {
-            return NSImage(cgImage: decoded, size: NSSize(width: w, height: h))
+            bitmapInfo: bgraBitmapInfo
+        ) else {
+            return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
         }
-        return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let thumbPath = "\(cacheDirPath)/\(key).thumb"
+        _ = writeAtomicPOSIX(bytes: base, count: totalBytes, toPath: thumbPath)
+        let sz = CGSize(width: w, height: h)
+        cacheSizeInMemory(key, sz)
+        if let decoded = makeZeroCopyCGImage(nsData: mutable, width: w, height: h, bytesPerRow: bpr) {
+            let image = NSImage(cgImage: decoded, size: sz)
+            memoryCache.setObject(CachedImageEntry(image), forKey: key as NSString, cost: totalBytes)
+            return image
+        }
+        return NSImage(cgImage: cg, size: sz)
     }
 
     nonisolated static func scheduleCleanupIfNeeded() {

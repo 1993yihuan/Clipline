@@ -79,7 +79,7 @@ enum Layout {
     /// past it when nothing hangs loose.
     @MainActor
     static func knotX(for line: Line, width: CGFloat) -> CGFloat? {
-        guard let last = line.items.lastIndex(where: \.kept) else { return nil }
+        guard let last = line.lastKeptIndex else { return nil }
         let xAt = { (i: Int) in
             x(index: i, count: line.items.count, width: width,
               visible: line.visibleCount, scroll: line.scroll, pinned: line.pinnedLead)
@@ -133,7 +133,7 @@ struct LineView: View {
                         .transition(.opacity)
                 }
 
-                Rope(width: width)
+                Rope(width: width).equatable()
 
                 if let zone = line.dropZone, line.items.isEmpty {
                     DropHint(zone: zone)
@@ -146,7 +146,7 @@ struct LineView: View {
                 }
 
                 if let x = currentKnotX {
-                    Knot()
+                    Knot().equatable()
                         .position(x: x, y: Layout.ropeY(x: x, width: width) + 0.5)
                         .transition(.opacity)
                 }
@@ -322,7 +322,7 @@ struct LineView: View {
 }
 
 /// Where the line is tied: what hangs left of it is pinned and stays.
-private struct Knot: View {
+private struct Knot: View, Equatable {
     var body: some View {
         ZStack {
             Ellipse()
@@ -401,7 +401,7 @@ private struct DropHighlight: View {
 /// A thin, neutral line: a mid gray core with a faint highlight and a soft
 /// shadow, so it reads on light and dark backgrounds alike. It fades out at
 /// both ends so it seems to come from beyond the screen.
-struct Rope: View {
+struct Rope: View, Equatable {
     let width: CGFloat
 
     private var path: Path {

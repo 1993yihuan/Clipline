@@ -49,7 +49,7 @@ enum DropPayload {
 
     static func canAccept(_ pasteboard: NSPasteboard) -> Bool {
         guard !hasRejectedTypes(pasteboard) else { return false }
-        if !readExistingFileURLs(from: pasteboard).isEmpty { return true }
+        if hasExistingFileURL(in: pasteboard) { return true }
         if let imageType = pasteboard.availableType(from: [.png, .tiff]),
            let data = pasteboard.data(forType: imageType),
            !data.isEmpty, data.count <= maxImageBytes {
@@ -57,6 +57,26 @@ enum DropPayload {
         }
         if extractWebLink(from: pasteboard) != nil { return true }
         if extractText(from: pasteboard) != nil { return true }
+        return false
+    }
+
+    private static func hasExistingFileURL(in pasteboard: NSPasteboard) -> Bool {
+        for item in pasteboard.pasteboardItems ?? [] {
+            if let str = item.string(forType: .fileURL), let url = URL(string: str), url.isFileURL,
+               access(url.path, F_OK) == 0 {
+                return true
+            }
+            if let data = item.data(forType: .fileURL),
+               let url = URL(dataRepresentation: data, relativeTo: nil), url.isFileURL,
+               access(url.path, F_OK) == 0 {
+                return true
+            }
+        }
+        if let objs = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
+            for url in objs where url.isFileURL && access(url.path, F_OK) == 0 {
+                return true
+            }
+        }
         return false
     }
 

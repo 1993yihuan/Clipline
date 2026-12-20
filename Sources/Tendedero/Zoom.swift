@@ -31,9 +31,17 @@ final class Zoom {
 
     private let window: NSPanel
     private let host = NSHostingView(rootView: ZoomView(image: nil, size: .zero))
+    var currentShownImage: NSImage? { host.rootView.image }
+    private let hiResCache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 16
+        return c
+    }()
+    private var decodeTask: Task<Void, Never>?
 
     private var shownID: UUID?
     private var shownThumb: NSImage?
+    private var shownFileKey: String?
     private var candidate: UUID?
     private var candidateSince = Date.distantPast
     private var lostSince: Date?
@@ -88,9 +96,12 @@ final class Zoom {
     func hide() {
         candidate = nil
         lostSince = nil
+        decodeTask?.cancel()
+        decodeTask = nil
         guard shownID != nil else { return }
         shownID = nil
         shownThumb = nil
+        shownFileKey = nil
         window.orderOut(nil)
     }
 
@@ -117,43 +128,107 @@ final class Zoom {
                              width: size.width, height: size.height)
         let frame = content.insetBy(dx: -Self.margin, dy: -Self.margin).integral
 
-        if item.id != shownID || item.thumb !== shownThumb {
+        let appearanceTag = item.isText
+            ? (((NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua) ? "dark" : "light")
+            : ""
+        let pixels = Int(max(size.width, size.height) * screen.backingScaleFactor)
+        let fileKey = item.isGenericFile
+            ? "\(item.url.path)|\(item.hasContentThumbnail)|\(Int(innerSize.width.rounded()))x\(Int(innerSize.height.rounded()))"
+            : (item.isText ? "\(item.url.path)|\(appearanceTag)|\(pixels)" : "")
+        if item.id != shownID || item.thumb !== shownThumb || ((item.isGenericFile || item.isText) && shownFileKey != fileKey) {
             if shownID == nil { generation += 1 }
-            // Drawn again at the larger size, so it stays sharp.
-            let pixels = Int(max(size.width, size.height) * screen.backingScaleFactor)
-            let image: NSImage
+            decodeTask?.cancel()
+            decodeTask = nil
+            shownID = item.id
+            shownThumb = item.thumb
+            shownFileKey = fileKey
+
             if item.isGenericFile {
-                image = fileCardImage(
+                let payload = ZoomFileCard(
                     url: item.url,
                     thumb: item.thumb,
                     hasContentThumbnail: item.hasContentThumbnail,
-                    size: innerSize,
-                    scale: screen.backingScaleFactor
-                ) ?? item.thumb
+                    innerSize: innerSize
+                )
+                host.rootView = ZoomView(image: nil, size: size, generation: generation, fileCard: payload)
             } else {
-                image = makeThumbnail(item.url, maxPixels: pixels) ?? item.thumb
+                let mtime = Note.modificationTimestamp(item.url) ?? item.modified?.timeIntervalSince1970 ?? 0
+                let cacheKey = "\(item.url.path)|\(mtime)|\(pixels)|\(appearanceTag)" as NSString
+                if let cachedHiRes = hiResCache.object(forKey: cacheKey) {
+                    host.rootView = ZoomView(image: cachedHiRes, size: size, generation: generation)
+                } else {
+                    // Show ready thumbnail immediately, then upgrade asynchronously with zero first-frame hitch.
+                    host.rootView = ZoomView(image: item.thumb, size: size, generation: generation)
+                    let targetID = item.id
+                    let targetGen = generation
+                    let url = item.url
+                    if item.isText {
+                        decodeTask = Task { @MainActor [weak self] in
+                            await Task.yield()
+                            guard !Task.isCancelled, let self,
+                                  self.shownID == targetID, self.generation == targetGen else { return }
+                            guard let decoded = noteCard(url, maxPixels: pixels) else { return }
+                            guard !Task.isCancelled,
+                                  self.shownID == targetID, self.generation == targetGen else { return }
+                            self.hiResCache.setObject(decoded, forKey: cacheKey)
+                            self.host.rootView = ZoomView(image: decoded, size: size, generation: self.generation)
+                        }
+                    } else {
+                        decodeTask = Task { [weak self] in
+                            let decoded = await Task.detached(priority: .userInitiated) {
+                                makeThumbnail(url, maxPixels: pixels)
+                            }.value
+                            guard !Task.isCancelled, let self, let decoded,
+                                  self.shownID == targetID, self.generation == targetGen else { return }
+                            self.hiResCache.setObject(decoded, forKey: cacheKey)
+                            self.host.rootView = ZoomView(image: decoded, size: size, generation: self.generation)
+                        }
+                    }
+                }
             }
-            host.rootView = ZoomView(image: image, size: size, generation: generation)
-            shownID = item.id
-            shownThumb = item.thumb
         }
         if window.frame != frame { window.setFrame(frame, display: true) }
         if !window.isVisible { window.orderFrontRegardless() }
     }
 }
 
+struct ZoomFileCard {
+    let url: URL
+    let thumb: NSImage
+    let hasContentThumbnail: Bool
+    let innerSize: CGSize
+}
+
 struct ZoomView: View {
     let image: NSImage?
     let size: CGSize
     var generation = 0
+    var fileCard: ZoomFileCard? = nil
 
     var body: some View {
-        if let image {
+        let innerW = size.width - Frame.inset * 2
+        let innerH = size.height - Frame.inset * 2
+        if let fileCard {
+            Grown(generation: generation) {
+                FileCardView(
+                    url: fileCard.url,
+                    thumb: fileCard.thumb,
+                    hasContentThumbnail: fileCard.hasContentThumbnail,
+                    size: fileCard.innerSize
+                )
+                .frame(width: innerW, height: innerH)
+                .clipShape(RoundedRectangle(cornerRadius: Frame.radius - Frame.inset, style: .continuous))
+                .padding(Frame.inset)
+                .glassFrame(cornerRadius: Frame.radius)
+                .shadow(color: .black.opacity(0.28), radius: 18, y: 10)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let image {
             Grown(generation: generation) {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: size.width - Frame.inset * 2, height: size.height - Frame.inset * 2)
+                    .frame(width: innerW, height: innerH)
                     .clipShape(RoundedRectangle(cornerRadius: Frame.radius - Frame.inset, style: .continuous))
                     .padding(Frame.inset)
                     .glassFrame(cornerRadius: Frame.radius)

@@ -90,6 +90,8 @@ struct Pegged: Identifiable, Equatable {
     var hasContentThumbnail: Bool = false
     /// Hung by dragging from outside the app into the line.
     var droppedManually: Bool = false
+    /// Precomputed standardized path for fast O(1) duplicate checks.
+    let standardizedPath: String
 
     /// A screen recording rather than a screenshot.
     var isRecording: Bool { kind == .recording }
@@ -109,7 +111,9 @@ struct Pegged: Identifiable, Equatable {
         kind: PeggedKind? = nil,
         needsAsyncThumb: Bool = false,
         hasContentThumbnail: Bool = false,
-        droppedManually: Bool = false
+        droppedManually: Bool = false,
+        standardizedPath: String? = nil,
+        modified: Date? = nil
     ) {
         let resolvedKind = kind ?? classify(url)
         self.url = url
@@ -118,9 +122,10 @@ struct Pegged: Identifiable, Equatable {
         self.needsAsyncThumb = needsAsyncThumb
         self.hasContentThumbnail = hasContentThumbnail
         self.droppedManually = droppedManually
+        self.standardizedPath = standardizedPath ?? fastStandardizedPath(url)
         self.inInbox = Inbox.isTemporaryFile(url) || NoteFolder.contains(url)
         self.inCustomFolder = Inbox.isInCustomFolder(url)
-        modified = Note.modificationDate(url)
+        self.modified = modified ?? Note.modificationDate(url)
     }
 
     mutating func refreshPathFlags() {
@@ -241,28 +246,64 @@ final class Line: ObservableObject {
         }
     }
 
+    private enum DurationUnitKind: Hashable { case seconds, minutes, dayHourMinute }
+    private struct DurationFormatterKey: Hashable {
+        let localeID: String
+        let unit: DurationUnitKind
+    }
+    private struct DurationStringKey: Hashable {
+        let localeID: String
+        let unit: DurationUnitKind
+        let value: Int
+    }
+    nonisolated private static let durationFormatters = OSAllocatedUnfairLock<[DurationFormatterKey: DateComponentsFormatter]>(initialState: [:])
+    nonisolated private static let durationStrings = OSAllocatedUnfairLock<[DurationStringKey: String]>(initialState: [:])
+
+    nonisolated private static func formatDuration(_ value: Int, interval: TimeInterval, unit: DurationUnitKind, fallback: String) -> String {
+        let localeID = Bundle.main.preferredLocalizations.first ?? "en"
+        let strKey = DurationStringKey(localeID: localeID, unit: unit, value: value)
+        if let cached = durationStrings.withLock({ $0[strKey] }) {
+            return cached
+        }
+        let fmtKey = DurationFormatterKey(localeID: localeID, unit: unit)
+        let formatted = durationFormatters.withLock { cache in
+            let formatter: DateComponentsFormatter
+            if let existing = cache[fmtKey] {
+                formatter = existing
+            } else {
+                let f = DateComponentsFormatter()
+                switch unit {
+                case .seconds: f.allowedUnits = [.second]
+                case .minutes: f.allowedUnits = [.minute]
+                case .dayHourMinute: f.allowedUnits = [.day, .hour, .minute]
+                }
+                f.unitsStyle = .full
+                var calendar = Calendar.current
+                calendar.locale = Locale(identifier: localeID)
+                f.calendar = calendar
+                cache[fmtKey] = f
+                formatter = f
+            }
+            return formatter.string(from: interval) ?? fallback
+        }
+        durationStrings.withLock { cache in
+            if cache.count >= 512 { cache.removeAll(keepingCapacity: true) }
+            cache[strKey] = formatted
+        }
+        return formatted
+    }
+
     /// A short time in the app's language: "30 seconds", "90 seconds",
     /// "5 minutes".
     nonisolated static func duration(seconds: Int) -> String {
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = seconds > 90 && seconds % 60 == 0 ? [.minute] : [.second]
-        formatter.unitsStyle = .full
-        var calendar = Calendar.current
-        calendar.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
-        formatter.calendar = calendar
-        return formatter.string(from: TimeInterval(seconds)) ?? "\(seconds) s"
+        let unit: DurationUnitKind = (seconds > 90 && seconds % 60 == 0) ? .minutes : .seconds
+        return formatDuration(seconds, interval: TimeInterval(seconds), unit: unit, fallback: "\(seconds) s")
     }
 
     /// Minutes as days, hours and minutes, in the app's language: "1 day,
     /// 6 hours, 30 minutes".
     nonisolated static func duration(minutes: Int) -> String {
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = [.day, .hour, .minute]
-        formatter.unitsStyle = .full
-        var calendar = Calendar.current
-        calendar.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
-        formatter.calendar = calendar
-        return formatter.string(from: TimeInterval(minutes * 60)) ?? "\(minutes) min"
+        formatDuration(minutes, interval: TimeInterval(minutes * 60), unit: .dayHourMinute, fallback: "\(minutes) min")
     }
 
     nonisolated private static let trashesOverflowCache = CachedDefault { UserDefaults.standard.bool(forKey: "overflowToTrash") }
@@ -300,6 +341,8 @@ final class Line: ObservableObject {
     private(set) var shownCount: Int = 0
     private(set) var keptCount: Int = 0
     private(set) var pinnedLead: Int = 0
+    private(set) var heldCount: Int = 0
+    private(set) var lastKeptIndex: Int? = nil
     var itemIndexByID: [UUID: Int] = [:]
     private var numberByID: [UUID: Int] = [:]
     private(set) var shownVersion: UInt64 = 0
@@ -342,12 +385,16 @@ final class Line: ObservableObject {
         var live = 0
         var kept = 0
         var lead = 0
+        var held = 0
+        var lastKept: Int? = nil
         var hasFalling = false
         var countingLead = true
         var keptStates: [Bool] = []
         keptStates.reserveCapacity(items.count)
         for (i, item) in items.enumerated() {
             idxMap[item.id] = i
+            if item.kept { lastKept = i }
+            if item.held { held += 1 }
             if item.falling {
                 hasFalling = true
             } else {
@@ -364,6 +411,8 @@ final class Line: ObservableObject {
         hasFallingItems = hasFalling
         keptCount = kept
         pinnedLead = lead
+        heldCount = held
+        lastKeptIndex = lastKept
         if !arrivedIDs.isEmpty {
             arrivedIDs = arrivedIDs.filter { idxMap[$0] != nil }
         }
@@ -390,7 +439,7 @@ final class Line: ObservableObject {
             filtered = items
         } else {
             let words = searchWords
-            filtered = items.filter { $0.falling || search.matches($0.url, words) }
+            filtered = items.filter { $0.falling || search.matches($0.url, kind: $0.kind, words) }
         }
         shown = filtered
         var count = 0
@@ -441,28 +490,62 @@ final class Line: ObservableObject {
     }
 
     private func indexForSearch() {
-        search.update(items.filter { !$0.falling && !$0.isSecret }.map(\.url))
+        let targets: [(url: URL, kind: PeggedKind, modified: Double?)] = items.compactMap { item in
+            guard !item.falling && !item.isSecret else { return nil }
+            return (item.url, item.kind, item.modified?.timeIntervalSince1970)
+        }
+        search.update(targets)
     }
 
     // MARK: Hanging and dropping
 
-    @discardableResult
-    func hang(_ url: URL, quietly: Bool = false, flying: Bool = false, byHand: Bool = false,
-              droppedManually: Bool = false) -> UUID? {
-        guard !items.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.falling }) else { return nil }
-        let kind = classify(url)
-        let maxPixels = Int(320 * Layout.size.scale)
+    private func preparePegged(
+        for url: URL,
+        standardizedPath: String,
+        byHand: Bool,
+        flying: Bool,
+        droppedManually: Bool,
+        maxPixels: Int,
+        deferMediaDecode: Bool
+    ) -> (item: Pegged, needsAsync: Bool)? {
+        let (kind, imageSize) = FileThumbnail.classifyWithSize(url, maxPixels: maxPixels)
         let thumb: NSImage
         var hasContentThumb = false
-        var needsQL = false
+        var needsAsync = false
         switch kind {
         case .text:
             guard let size = noteCardSize(url, maxPixels: maxPixels) else { return nil }
             thumb = NSImage(size: size)
-        case .recording, .image:
-            guard let loaded = makeThumbnail(url) else { return nil }
-            thumb = loaded
-            hasContentThumb = true
+        case .image:
+            if let cached = ThumbnailCache.load(for: url, maxPixels: maxPixels) {
+                thumb = cached
+                hasContentThumb = true
+            } else if deferMediaDecode, let size = imageSize {
+                thumb = NSImage(size: size)
+                hasContentThumb = true
+                needsAsync = true
+            } else if let loaded = makeThumbnail(url, maxPixels: maxPixels) {
+                thumb = loaded
+                hasContentThumb = true
+            } else {
+                return nil
+            }
+        case .recording:
+            if let cached = ThumbnailCache.load(for: url, maxPixels: maxPixels) {
+                thumb = cached
+                hasContentThumb = true
+            } else if deferMediaDecode {
+                let size = ThumbnailCache.cachedSize(for: url, maxPixels: maxPixels)
+                    ?? CGSize(width: CGFloat(maxPixels), height: max(1, (CGFloat(maxPixels) * 9.0 / 16.0).rounded()))
+                thumb = NSImage(size: size)
+                hasContentThumb = true
+                needsAsync = true
+            } else if let loaded = makeThumbnail(url, maxPixels: maxPixels) {
+                thumb = loaded
+                hasContentThumb = true
+            } else {
+                return nil
+            }
         case .file:
             guard access(url.path, F_OK) == 0 else { return nil }
             if let cached = ThumbnailCache.load(for: url, maxPixels: maxPixels) {
@@ -470,23 +553,43 @@ final class Line: ObservableObject {
                 hasContentThumb = true
             } else {
                 thumb = FileThumbnail.fallbackIcon(for: url, maxPixels: maxPixels)
-                needsQL = true
+                needsAsync = true
             }
         }
         var item = Pegged(
             url: url,
             thumb: thumb,
             kind: kind,
+            needsAsyncThumb: needsAsync,
             hasContentThumbnail: hasContentThumb,
-            droppedManually: droppedManually
+            droppedManually: droppedManually,
+            standardizedPath: standardizedPath
         )
         item.flying = flying
-        // Hung by hand, it is pinned from the start, among the pinned ones.
         item.kept = byHand
         item.byHand = byHand
         if flying { arrivedIDs.insert(item.id) }
+        return (item, needsAsync)
+    }
+
+    @discardableResult
+    func hang(_ url: URL, quietly: Bool = false, flying: Bool = false, byHand: Bool = false,
+              droppedManually: Bool = false) -> UUID? {
+        let stdPath = fastStandardizedPath(url)
+        guard !items.contains(where: { $0.standardizedPath == stdPath && !$0.falling }) else { return nil }
+        let maxPixels = Int(320 * Layout.size.scale)
+        guard let prepared = preparePegged(
+            for: url,
+            standardizedPath: stdPath,
+            byHand: byHand,
+            flying: flying,
+            droppedManually: droppedManually,
+            maxPixels: maxPixels,
+            deferMediaDecode: flying
+        ) else { return nil }
+        let item = prepared.item
         // The line moves anyway for a new photo, so the gaps close with it.
-        sweepFallen()
+        if hasFallingItems { sweepFallen() }
         if byHand { items.insert(item, at: keptCount) } else { items.append(item) }
         scroll = 0
         // A full line lets the oldest photo fall off the far end. Only one: a
@@ -497,8 +600,10 @@ final class Line: ObservableObject {
             letGo(oldest.id)
         }
         save()
-        if needsQL {
-            scheduleFileThumbnail(for: item.id, url: url, maxPixels: maxPixels)
+        if prepared.needsAsync {
+            scheduleAsyncThumbnail(for: item.id, url: url, kind: item.kind, maxPixels: maxPixels)
+        } else if item.isGenericFile && !item.hasContentThumbnail {
+            FileThumbnail.prefetchMetadataSubtitle(for: url)
         }
         if !quietly { play("Tink", volume: 0.35) }
         return item.id
@@ -509,22 +614,109 @@ final class Line: ObservableObject {
     @discardableResult
     func hangDropped(_ urls: [URL], zone: DropZone, quietly: Bool = false) -> [UUID] {
         guard !urls.isEmpty else { return [] }
+        let maxPixels = Int(320 * Layout.size.scale)
+        var existingByPath: [String: UUID] = [:]
+        existingByPath.reserveCapacity(items.count)
+        for item in items where !item.falling {
+            existingByPath[item.standardizedPath] = item.id
+        }
+
         var affected: [UUID] = []
-        var anyChanged = false
+        affected.reserveCapacity(urls.count)
+        var pinIDs: [UUID] = []
+        var newPinned: [Pegged] = []
+        var newLoose: [Pegged] = []
+        var asyncMedia: [(UUID, URL)] = []
+        var asyncFiles: [(UUID, URL)] = []
+        var seenNew: Set<String> = []
+        let byHand = zone == .pinned
+
         for url in urls {
             let std = url.standardizedFileURL
-            if let existing = items.first(where: { $0.url.standardizedFileURL == std && !$0.falling }) {
-                if zone == .pinned && !existing.kept {
-                    pin(existing.id, quietly: true)
-                    anyChanged = true
+            let stdPath = fastStandardizedPath(std)
+            if let existingID = existingByPath[stdPath] {
+                if byHand {
+                    pinIDs.append(existingID)
                 }
-                affected.append(existing.id)
+                affected.append(existingID)
                 continue
             }
-            if let id = hang(std, quietly: true, flying: false, byHand: zone == .pinned, droppedManually: true) {
-                affected.append(id)
+            guard seenNew.insert(stdPath).inserted,
+                  let prepared = preparePegged(
+                    for: std,
+                    standardizedPath: stdPath,
+                    byHand: byHand,
+                    flying: false,
+                    droppedManually: true,
+                    maxPixels: maxPixels,
+                    deferMediaDecode: true
+                  ) else { continue }
+            let item = prepared.item
+            affected.append(item.id)
+            if byHand {
+                newPinned.append(item)
+            } else {
+                newLoose.append(item)
+            }
+            if prepared.needsAsync {
+                if item.isGenericFile {
+                    asyncFiles.append((item.id, std))
+                } else {
+                    asyncMedia.append((item.id, std))
+                }
+            }
+        }
+
+        var anyChanged = false
+        for id in pinIDs {
+            if let idx = itemIndexByID[id], !items[idx].kept {
+                pin(id, quietly: true)
                 anyChanged = true
             }
+        }
+
+        if !newPinned.isEmpty || !newLoose.isEmpty {
+            var updated = items
+            if hasFallingItems {
+                updated.removeAll { $0.falling }
+            }
+            let currentKept = updated.prefix(while: \.kept).count
+            if !newPinned.isEmpty {
+                updated.insert(contentsOf: newPinned, at: currentKept)
+            }
+            if !newLoose.isEmpty {
+                updated.append(contentsOf: newLoose)
+            }
+            let newIDs = Set(newPinned.map(\.id) + newLoose.map(\.id))
+            var liveTotal = updated.reduce(0) { $0 + ($1.falling ? 0 : 1) }
+            if liveTotal > maxItems {
+                for item in updated where !item.falling && !item.kept && !item.held && !newIDs.contains(item.id) {
+                    guard liveTotal > maxItems else { break }
+                    // Overflow one item per newly dropped item beyond maxItems, preserving letGo semantics.
+                    let copy = isCopy(item.url)
+                    if (Self.trashesOverflow || copy), item.inInbox,
+                       updated.contains(where: { $0.id == item.id }) {
+                        // Commit current batch first so trash() operates on live items cleanly.
+                        items = updated
+                        letGo(item.id)
+                        updated = items
+                        liveTotal = liveCount
+                        continue
+                    }
+                    if let idx = updated.firstIndex(where: { $0.id == item.id }) {
+                        updated.remove(at: idx)
+                        liveTotal -= 1
+                    }
+                }
+            }
+            items = updated
+            scroll = 0
+            anyChanged = true
+            save()
+        }
+
+        if !asyncMedia.isEmpty || !asyncFiles.isEmpty {
+            runAsyncThumbnailBatch(media: asyncMedia, files: asyncFiles, maxPixels: maxPixels)
         }
         if anyChanged && !quietly {
             play("Tink", volume: 0.35)
@@ -1239,14 +1431,19 @@ final class Line: ObservableObject {
     /// After editing, the photo on the line shows the new version.
     func reloadThumbnail(for url: URL) {
         guard let i = items.firstIndex(where: { $0.url == url && !$0.falling }) else { return }
+        FileThumbnail.invalidateMetadataCache(for: url)
+        if items[i].isText {
+            _ = Note.reload(url)
+        }
         if items[i].isGenericFile {
             let maxPixels = Int(320 * Layout.size.scale)
-            items[i].thumb = ThumbnailCache.load(for: url, maxPixels: maxPixels)
-                ?? FileThumbnail.fallbackIcon(for: url, maxPixels: maxPixels)
-            items[i].hasContentThumbnail = ThumbnailCache.load(for: url, maxPixels: maxPixels) != nil
+            let cached = ThumbnailCache.load(for: url, maxPixels: maxPixels)
+            items[i].thumb = cached ?? FileThumbnail.fallbackIcon(for: url, maxPixels: maxPixels)
+            items[i].hasContentThumbnail = cached != nil
             items[i].modified = Note.modificationDate(url)
             if !items[i].hasContentThumbnail {
                 scheduleFileThumbnail(for: items[i].id, url: url, maxPixels: maxPixels)
+                FileThumbnail.prefetchMetadataSubtitle(for: url)
             }
         } else if let thumb = makeThumbnail(url) {
             items[i].thumb = thumb
@@ -1351,28 +1548,48 @@ final class Line: ObservableObject {
     /// After a change of size, every photo is redrawn sharp at the new one.
     func reloadThumbnails() {
         let maxPixels = Int(320 * Layout.size.scale)
-        for i in items.indices where !items[i].falling {
-            if items[i].isSecret {
-                if let thumb = secretCard() { items[i].thumb = thumb }
-            } else if items[i].isText {
-                if let size = noteCardSize(items[i].url, maxPixels: maxPixels) {
-                    items[i].thumb = NSImage(size: size)
+        var updated = items
+        for i in updated.indices where !updated[i].falling {
+            if updated[i].isSecret {
+                if let thumb = secretCard() { updated[i].thumb = thumb }
+            } else if updated[i].isText {
+                if let size = noteCardSize(updated[i].url, maxPixels: maxPixels) {
+                    updated[i].thumb = NSImage(size: size)
                 }
-            } else if items[i].isGenericFile {
-                if let cached = ThumbnailCache.load(for: items[i].url, maxPixels: maxPixels) {
-                    items[i].thumb = cached
-                    items[i].hasContentThumbnail = true
-                    items[i].needsAsyncThumb = false
+            } else if updated[i].isGenericFile {
+                if let cached = ThumbnailCache.load(for: updated[i].url, maxPixels: maxPixels) {
+                    updated[i].thumb = cached
+                    updated[i].hasContentThumbnail = true
+                    updated[i].needsAsyncThumb = false
                 } else {
-                    items[i].thumb = FileThumbnail.fallbackIcon(for: items[i].url, maxPixels: maxPixels)
-                    items[i].hasContentThumbnail = false
-                    items[i].needsAsyncThumb = true
+                    updated[i].thumb = FileThumbnail.fallbackIcon(for: updated[i].url, maxPixels: maxPixels)
+                    updated[i].hasContentThumbnail = false
+                    updated[i].needsAsyncThumb = true
                 }
             } else {
-                items[i].needsAsyncThumb = true
+                updated[i].needsAsyncThumb = true
             }
         }
+        items = updated
         startThumbnailPipeline(maxPixels: maxPixels)
+    }
+
+    func scheduleAsyncThumbnail(for id: UUID, url: URL, kind: PeggedKind, maxPixels: Int) {
+        if kind == .file {
+            scheduleFileThumbnail(for: id, url: url, maxPixels: maxPixels)
+            FileThumbnail.prefetchMetadataSubtitle(for: url)
+            return
+        }
+        Task { [weak self] in
+            let image: NSImage? = await Task.detached(priority: .userInitiated) {
+                makeThumbnail(url, maxPixels: maxPixels, syncCacheWrite: true)
+            }.value
+            guard let self, let image,
+                  let idx = self.itemIndexByID[id],
+                  !self.items[idx].falling else { return }
+            self.items[idx].thumb = image
+            self.items[idx].needsAsyncThumb = false
+        }
     }
 
     func scheduleFileThumbnail(for id: UUID, url: URL, maxPixels: Int) {
@@ -1383,7 +1600,7 @@ final class Line: ObservableObject {
                 guard let self,
                       let idx = self.itemIndexByID[id],
                       !self.items[idx].falling,
-                      self.items[idx].url.standardizedFileURL == url.standardizedFileURL else { return }
+                      self.items[idx].standardizedPath == fastStandardizedPath(url) else { return }
                 self.items[idx].thumb = result.image
                 self.items[idx].hasContentThumbnail = true
                 self.items[idx].needsAsyncThumb = false
@@ -1447,11 +1664,14 @@ final class Line: ObservableObject {
     func pin(_ id: UUID, quietly: Bool = false, step: UUID = UUID()) {
         guard let i = items.firstIndex(where: { $0.id == id && !$0.falling && !$0.kept && !$0.isSecret }),
               let index = liveIndex(of: id) else { return }
-        var item = items.remove(at: i)
+        var updated = items
+        var item = updated.remove(at: i)
         let before = TakenDown(url: item.url, index: index, trashed: nil,
                                kept: item.kept, byHand: item.byHand, pinChange: true)
         item.kept = true
-        items.insert(item, at: keptCount)
+        let insertAt = updated.reduce(0) { $0 + (!$1.falling && $1.kept ? 1 : 0) }
+        updated.insert(item, at: insertAt)
+        items = updated
         save()
         remember(before, in: step)
         if !quietly { play("Tink", volume: 0.35) }
@@ -1462,11 +1682,14 @@ final class Line: ObservableObject {
     func unpin(_ id: UUID, step: UUID = UUID()) {
         guard let i = items.firstIndex(where: { $0.id == id && !$0.falling && $0.kept && !$0.byHand }),
               let index = liveIndex(of: id) else { return }
-        var item = items.remove(at: i)
+        var updated = items
+        var item = updated.remove(at: i)
         let before = TakenDown(url: item.url, index: index, trashed: nil,
                                kept: item.kept, byHand: item.byHand, pinChange: true)
         item.kept = false
-        items.insert(item, at: keptCount)
+        let insertAt = updated.reduce(0) { $0 + (!$1.falling && $1.kept ? 1 : 0) }
+        updated.insert(item, at: insertAt)
+        items = updated
         save()
         remember(before, in: step)
     }
@@ -1574,6 +1797,16 @@ final class Line: ObservableObject {
         CGImageDestinationAddImageFromSource(dest, source, 0, nil)
         return CGImageDestinationFinalize(dest) ? data as Data : nil
     }
+}
+
+@inline(__always)
+nonisolated func fastStandardizedPath(_ url: URL) -> String {
+    let p = url.path
+    if !p.contains("/./"), !p.contains("/../"), !p.contains("//"), (p.count <= 1 || !p.hasSuffix("/")),
+       !p.hasSuffix("/."), !p.hasSuffix("/..") {
+        return p
+    }
+    return url.standardizedFileURL.path
 }
 
 /// Screen recordings, as macOS saves them.

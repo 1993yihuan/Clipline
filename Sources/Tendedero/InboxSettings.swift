@@ -19,11 +19,19 @@ final class InboxSettings {
     private let folderKey = "inboxFolder"
     private let appliedKey = "inboxAppliedFolder"
 
+    private struct ResolvedCustom {
+        let folder: URL
+        let stdPath: String
+        let resolvedPath: String
+        let dev: dev_t?
+        let ino: ino_t?
+    }
+
     private struct CacheState {
         var isEnabled: Bool?
         var wasOffered: Bool?
         var folder: URL?
-        var resolvedCustom: (folder: URL, path: String)?
+        var resolvedCustom: ResolvedCustom?
     }
     private let cache = OSAllocatedUnfairLock(initialState: CacheState())
     private var defaultsObserver: NSObjectProtocol?
@@ -116,15 +124,35 @@ final class InboxSettings {
     /// Whether a file sits right in the folder you chose for screenshots.
     func isInCustomFolder(_ url: URL) -> Bool {
         guard let custom = customFolder else { return false }
-        let customResolved: String
+        let entry: ResolvedCustom
         if let cached = cache.withLock({ $0.resolvedCustom }), cached.folder == custom {
-            customResolved = cached.path
+            entry = cached
         } else {
-            let p = Self.resolved(custom)
-            cache.withLock { $0.resolvedCustom = (custom, p) }
-            customResolved = p
+            var st = stat()
+            let hasStat = stat(custom.path, &st) == 0
+            let created = ResolvedCustom(
+                folder: custom,
+                stdPath: custom.standardizedFileURL.path,
+                resolvedPath: Self.resolved(custom),
+                dev: hasStat ? st.st_dev : nil,
+                ino: hasStat ? st.st_ino : nil
+            )
+            cache.withLock { $0.resolvedCustom = created }
+            entry = created
         }
-        return Self.resolved(url.deletingLastPathComponent()) == customResolved
+        let clean = fastStandardizedPath(url)
+        if let slash = clean.lastIndex(of: "/"), slash > clean.startIndex {
+            let parentSlice = clean[..<slash]
+            if parentSlice == entry.stdPath || parentSlice == entry.resolvedPath { return true }
+            if let dev = entry.dev, let ino = entry.ino {
+                var st = stat()
+                if String(parentSlice).withCString({ stat($0, &st) }) == 0 {
+                    return st.st_dev == dev && st.st_ino == ino
+                }
+            }
+            return false
+        }
+        return Self.resolved(url.deletingLastPathComponent()) == entry.resolvedPath
     }
 
     /// Whether this is one of Tendedero's own folders.
@@ -250,7 +278,7 @@ final class InboxSettings {
     /// time a card is drawn, so it compares paths as written; `resolving`
     /// follows symbolic links, for a folder being chosen.
     func isTemporaryFile(_ url: URL, resolving: Bool = false) -> Bool {
-        let path = resolving ? Self.resolved(url) : url.standardizedFileURL.path
+        let path = resolving ? Self.resolved(url) : fastStandardizedPath(url)
         return ownPrefixes.contains { path.hasPrefix($0) }
     }
 

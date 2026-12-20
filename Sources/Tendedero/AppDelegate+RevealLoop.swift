@@ -24,20 +24,63 @@ extension AppDelegate {
         guard isPresent, isRevealed, !Self.reducesMotion, CaptureFlight.flightsInProgress < 2,
               let screen = panel.screen,
               let to = cardFrame(for: id),
-              let item = line.items.first(where: { $0.id == id }) else {
+              let idx = line.itemIndexByID[id], idx < line.items.count else {
             line.land(id)
             return
         }
+        let item = line.items[idx]
         // Sharp enough while it starts out at the captured size, which a
         // full Retina screen would otherwise take at full resolution.
-        let pixels = Int(max(from.width, from.height) * screen.backingScaleFactor)
-        guard let image = makeThumbnail(item.url, maxPixels: min(1500, max(400, pixels)))?
-            .cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            line.land(id)
+        let pixels = min(1500, max(400, Int(max(from.width, from.height) * screen.backingScaleFactor)))
+        let isTextItem = item.isText
+        if let readyCG = item.thumb.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            let flight = CaptureFlight.fly(image: readyCG, from: from, to: to, tilt: CGFloat(item.tilt), on: screen) { [weak self] in
+                self?.line.land(id)
+            }
+            let token = flight.flightToken
+            if Int(max(readyCG.width, readyCG.height)) < pixels {
+                let url = item.url
+                if isTextItem {
+                    Task { @MainActor [weak flight] in
+                        await Task.yield()
+                        guard let flight, flight.isActive, flight.flightToken == token else { return }
+                        if let hiRes = noteCard(url, maxPixels: pixels)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                            flight.updateImage(hiRes, token: token)
+                        }
+                    }
+                } else {
+                    Task { @MainActor [weak flight] in
+                        let hiRes = await Task.detached(priority: .userInitiated) {
+                            makeThumbnail(url, maxPixels: pixels)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                        }.value
+                        if let hiRes { flight?.updateImage(hiRes, token: token) }
+                    }
+                }
+            }
             return
         }
-        CaptureFlight.fly(image: image, from: from, to: to, tilt: CGFloat(item.tilt), on: screen) { [weak self] in
-            self?.line.land(id)
+        let url = item.url
+        let tilt = CGFloat(item.tilt)
+        Task { @MainActor [weak self] in
+            let cg: CGImage?
+            if isTextItem {
+                await Task.yield()
+                cg = noteCard(url, maxPixels: pixels)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            } else {
+                cg = await Task.detached(priority: .userInitiated) {
+                    makeThumbnail(url, maxPixels: pixels)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                }.value
+            }
+            guard let self else { return }
+            guard let cg, self.isPresent, self.isRevealed,
+                  let currentScreen = self.panel.screen,
+                  let currentTo = self.cardFrame(for: id) else {
+                self.line.land(id)
+                return
+            }
+            CaptureFlight.fly(image: cg, from: from, to: currentTo, tilt: tilt, on: currentScreen) { [weak self] in
+                self?.line.land(id)
+            }
         }
     }
 
@@ -303,10 +346,15 @@ extension AppDelegate {
 
     private func handleHiddenMouseMove() {
         guard wanted, !isRevealed else { return }
+        if !menuBarSuppressed && (line.liveCount == 0 || !Self.opensFromMenuBar || AreaEditor.isOpen) {
+            return
+        }
         let mouse = NSEvent.mouseLocation
         let screenUnderPointer = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
-        let inMenuBar = screenUnderPointer.map { NSMouseInRect(mouse, Self.menuBarBand(of: $0), false) } ?? false
-        if !inMenuBar { menuBarSuppressed = false }
+        if menuBarSuppressed {
+            let inMenuBar = screenUnderPointer.map { NSMouseInRect(mouse, Self.menuBarBand(of: $0), false) } ?? false
+            if !inMenuBar { menuBarSuppressed = false }
+        }
         guard line.liveCount > 0, Self.opensFromMenuBar, !menuBarSuppressed, !AreaEditor.isOpen,
               let screen = screenUnderPointer,
               revealRects(RevealArea.current, on: screen).contains(where: { NSMouseInRect(mouse, $0, false) }) else {
@@ -341,16 +389,14 @@ extension AppDelegate {
     /// The menu bar strip at the top of a screen. With an auto-hiding menu
     /// bar the visible frame reaches the top, so the system thickness is used.
     static func menuBarBand(of screen: NSScreen) -> NSRect {
-        if let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
-           let cached = menuBarBandCache[id] {
+        let key = ObjectIdentifier(screen)
+        if let cached = menuBarBandCache[key] {
             return cached
         }
         var h = screen.frame.maxY - screen.visibleFrame.maxY
         if h < 1 { h = max(NSStatusBar.system.thickness, screen.safeAreaInsets.top) }
         let rect = NSRect(x: screen.frame.minX, y: screen.frame.maxY - h, width: screen.frame.width, height: h)
-        if let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID {
-            menuBarBandCache[id] = rect
-        }
+        menuBarBandCache[key] = rect
         return rect
     }
 
@@ -378,12 +424,12 @@ extension AppDelegate {
 
     /// The camera housing, on screens that have one. Never part of the area.
     static func notch(of screen: NSScreen) -> NSRect? {
-        let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-        if let displayID, let cached = notchCache[displayID] {
+        let key = ObjectIdentifier(screen)
+        if let cached = notchCache[key] {
             return cached
         }
         guard var left = screen.auxiliaryTopLeftArea, var right = screen.auxiliaryTopRightArea else {
-            if let displayID { notchCache[displayID] = .some(nil) }
+            notchCache[key] = .some(nil)
             return nil
         }
         // Given relative to the screen on some systems, in global coordinates
@@ -393,12 +439,12 @@ extension AppDelegate {
             right = right.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY)
         }
         guard right.minX > left.maxX else {
-            if let displayID { notchCache[displayID] = .some(nil) }
+            notchCache[key] = .some(nil)
             return nil
         }
         let bar = menuBarBand(of: screen)
         let rect = NSRect(x: left.maxX, y: bar.minY, width: right.minX - left.maxX, height: bar.height)
-        if let displayID { notchCache[displayID] = .some(rect) }
+        notchCache[key] = .some(rect)
         return rect
     }
 
@@ -627,7 +673,11 @@ extension AppDelegate {
         let hit = line.hitRects.first { $0.value.contains(flipped) }
             ?? line.highlighted.flatMap { id in line.hitRects[id].map { (key: id, value: $0) } }
         // A hidden password has nothing to see larger.
-        let item = hit.flatMap { hit in line.items.first { $0.id == hit.key && !$0.falling && !$0.flying && !$0.isSecret } }
+        let item: Pegged? = hit.flatMap { hit in
+            guard let idx = line.itemIndexByID[hit.key], idx < line.items.count else { return nil }
+            let candidate = line.items[idx]
+            return (!candidate.falling && !candidate.flying && !candidate.isSecret) ? candidate : nil
+        }
         let card = hit.map {
             CGRect(x: panel.frame.minX + $0.value.minX, y: panel.frame.maxY - $0.value.maxY,
                    width: $0.value.width, height: $0.value.height)
@@ -649,15 +699,13 @@ extension AppDelegate {
         let draggingID = line.draggingID
         let pressedID = line.pressedID
         let reorderingID = line.reorder?.draggedID
-        var heldCount = 0
-        for item in line.items where item.held { heldCount += 1 }
         let gate = MotionGate(
             isDragging: isDragging,
             isShowingMenu: menuOpen,
             pressedID: pressedID,
             draggingID: draggingID,
             reorderingID: reorderingID,
-            heldCount: heldCount
+            heldCount: line.heldCount
         )
 
         if stationary && !motionState.needsTick && gate == lastMotionGate {
@@ -667,15 +715,18 @@ extension AppDelegate {
 
         let flipped = CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
         let hitRects = line.hitRects
-        var inputs: [CardMotionInput] = []
-        inputs.reserveCapacity(hitRects.count)
-        for item in line.shown {
-            guard let rect = hitRects[item.id] else { continue }
-            let suppressed = menuOpen || isDragging || item.held || item.falling || item.flying
-                || item.id == draggingID || item.id == pressedID || item.id == reorderingID
-            inputs.append(CardMotionInput(id: item.id, rect: rect, isSuppressed: suppressed))
+        motionInputsScratch.removeAll(keepingCapacity: true)
+        if motionInputsScratch.capacity < hitRects.count {
+            motionInputsScratch.reserveCapacity(hitRects.count)
         }
-        motionState.step(mouseInPanel: flipped, cards: inputs, globalSuppressed: menuOpen,
+        for (id, rect) in hitRects {
+            guard let idx = line.itemIndexByID[id], idx < line.items.count else { continue }
+            let item = line.items[idx]
+            let suppressed = menuOpen || isDragging || item.held || item.falling || item.flying
+                || id == draggingID || id == pressedID || id == reorderingID
+            motionInputsScratch.append(CardMotionInput(id: id, rect: rect, isSuppressed: suppressed))
+        }
+        motionState.step(mouseInPanel: flipped, cards: motionInputsScratch, globalSuppressed: menuOpen,
                          now: now.timeIntervalSinceReferenceDate)
     }
 

@@ -40,7 +40,44 @@ enum Inbox {
 
     private struct TestingOverrides {
         var folder: URL
-        var customFolder: URL?
+        var folderPrefixes: [String]
+        var customFolder: URL? {
+            didSet { updateCustomCache() }
+        }
+        var customStdPath: String?
+        var customResolvedPath: String?
+        var customDev: dev_t?
+        var customIno: ino_t?
+
+        init(folder: URL, customFolder: URL?) {
+            self.folder = folder
+            self.folderPrefixes = [
+                folder.resolvingSymlinksInPath().standardizedFileURL.path + "/",
+                folder.standardizedFileURL.path + "/",
+            ]
+            self.customFolder = customFolder
+            updateCustomCache()
+        }
+
+        private mutating func updateCustomCache() {
+            guard let customFolder else {
+                customStdPath = nil
+                customResolvedPath = nil
+                customDev = nil
+                customIno = nil
+                return
+            }
+            customStdPath = customFolder.standardizedFileURL.path
+            customResolvedPath = customFolder.resolvingSymlinksInPath().standardizedFileURL.path
+            var st = stat()
+            if stat(customFolder.path, &st) == 0 {
+                customDev = st.st_dev
+                customIno = st.st_ino
+            } else {
+                customDev = nil
+                customIno = nil
+            }
+        }
     }
 
     private static var testingOverrides: TestingOverrides?
@@ -82,7 +119,8 @@ enum Inbox {
     /// screenshot taken before a switch still goes to the Trash.
     static func isTemporaryFile(_ url: URL) -> Bool {
         if let testingOverrides {
-            return url.standardizedFileURL.path.hasPrefix(testingOverrides.folder.standardizedFileURL.path + "/")
+            let path = fastStandardizedPath(url)
+            return testingOverrides.folderPrefixes.contains { path.hasPrefix($0) }
         }
         return settings.isTemporaryFile(url)
     }
@@ -90,9 +128,20 @@ enum Inbox {
     /// Right in the folder you chose for screenshots.
     static func isInCustomFolder(_ url: URL) -> Bool {
         if let testingOverrides {
-            return testingOverrides.customFolder.map {
-                url.deletingLastPathComponent().standardizedFileURL.path == $0.standardizedFileURL.path
-            } ?? false
+            guard let std = testingOverrides.customStdPath,
+                  let resolved = testingOverrides.customResolvedPath else { return false }
+            let clean = fastStandardizedPath(url)
+            if let slash = clean.lastIndex(of: "/"), slash > clean.startIndex {
+                let parentSlice = clean[..<slash]
+                if parentSlice == std || parentSlice == resolved { return true }
+                if let dev = testingOverrides.customDev, let ino = testingOverrides.customIno {
+                    var st = stat()
+                    if String(parentSlice).withCString({ stat($0, &st) }) == 0 {
+                        return st.st_dev == dev && st.st_ino == ino
+                    }
+                }
+            }
+            return url.deletingLastPathComponent().standardizedFileURL.path == std
         }
         return settings.isInCustomFolder(url)
     }

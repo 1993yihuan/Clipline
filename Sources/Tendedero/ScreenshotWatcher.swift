@@ -213,7 +213,11 @@ final class ScreenshotWatcher {
             guard let self else { return }
             let checked = urls.map { url -> (URL, Int?, Bool) in
                 let size = Self.fileSize(url)
-                return (url, size, size.map { Self.isWhole(url, size: $0, before: sizes[url]) } ?? false)
+                let whole = size.map { Self.isWhole(url, size: $0, before: sizes[url]) } ?? false
+                if whole {
+                    _ = makeThumbnail(url, syncCacheWrite: true)
+                }
+                return (url, size, whole)
             }
             DispatchQueue.main.async {
                 guard !self.stopped else { return }
@@ -253,7 +257,9 @@ final class ScreenshotWatcher {
     /// Asked of the file system each time: a URL keeps the resource values it
     /// read once, and a file still being written would seem to stop growing.
     private static func fileSize(_ url: URL) -> Int? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { return nil }
+        return Int(st.st_size)
     }
 
     /// Whether an image has been written to the end. Most formats say where

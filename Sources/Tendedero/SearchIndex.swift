@@ -15,6 +15,8 @@ final class SearchIndex {
     }
 
     private var entries: [String: Entry] = [:]
+    private var knownKinds: [String: PeggedKind] = [:]
+    private var fileSearchCache: [String: String] = [:]
     private var reading: Set<String> = []
     private var saveWork: DispatchWorkItem?
     private let queue = DispatchQueue(label: "app.tendedero.read-text", qos: .utility)
@@ -25,47 +27,97 @@ final class SearchIndex {
         .appendingPathComponent("Tendedero/SearchIndex.json")
 
     init() {
-        if let data = try? Data(contentsOf: Self.file),
-           let saved = try? JSONDecoder().decode([String: Entry].self, from: data) {
-            entries = saved
+        let fileURL = Self.file
+        queue.async { [weak self] in
+            guard let data = try? Data(contentsOf: fileURL),
+                  let saved = try? JSONDecoder().decode([String: Entry].self, from: data) else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    for (key, entry) in saved where self.entries[key] == nil {
+                        self.entries[key] = entry
+                    }
+                    self.onChange()
+                }
+            }
         }
     }
 
     /// Keeps the words of exactly what hangs: reads what is new or changed,
     /// forgets what left. Cheap when nothing changed.
     func update(_ urls: [URL]) {
-        let live = Set(urls.map(\.path))
+        let items: [(url: URL, kind: PeggedKind, modified: Double?)] = urls.map { url in
+            let path = url.path
+            if isText(url) {
+                return (url, .text, nil)
+            }
+            let mod = Note.modificationTimestamp(url)
+            if let existing = entries[path], existing.modified == (mod ?? 0) {
+                let kind = knownKinds[path] ?? (isRecording(url) ? .recording : (existing.text.isEmpty ? .image : .file))
+                return (url, kind, mod)
+            }
+            if let cachedKind = knownKinds[path] {
+                return (url, cachedKind, mod)
+            }
+            let k = classify(url)
+            knownKinds[path] = k
+            return (url, k, mod)
+        }
+        update(items)
+    }
+
+    func update(_ items: [(url: URL, kind: PeggedKind, modified: Double?)]) {
+        var live: Set<String> = []
+        live.reserveCapacity(items.count)
+        for item in items {
+            live.insert(item.url.path)
+            knownKinds[item.url.path] = item.kind
+        }
         let before = entries.count
-        entries = entries.filter { live.contains($0.key) }
+        if !entries.isEmpty {
+            entries = entries.filter { live.contains($0.key) }
+        }
+        if knownKinds.count > live.count + 32 {
+            knownKinds = knownKinds.filter { live.contains($0.key) }
+        }
+        if fileSearchCache.count > live.count + 32 {
+            fileSearchCache = fileSearchCache.filter { live.contains($0.key) }
+        }
         var changed = entries.count != before
 
-        var ocrCandidates: [URL] = []
-        for url in urls {
-            switch classify(url) {
+        var ocrCandidates: [(URL, Double?)] = []
+        for item in items {
+            let url = item.url
+            let path = url.path
+            switch item.kind {
             case .text:
                 continue
             case .file:
-                let modified = Note.modificationDate(url)?.timeIntervalSince1970 ?? 0
-                let existing = entries[url.path]
+                let modified = item.modified ?? Note.modificationTimestamp(url) ?? 0
+                let existing = entries[path]
                 if existing?.modified != modified || existing?.text.isEmpty != false {
                     let folded = Self.fold(FileThumbnail.searchText(for: url))
-                    entries[url.path] = Entry(modified: modified, text: folded)
+                    entries[path] = Entry(modified: modified, text: folded)
+                    fileSearchCache[path] = folded
                     changed = true
                 }
             case .image, .recording:
-                if !reading.contains(url.path) {
-                    ocrCandidates.append(url)
+                if !reading.contains(path) {
+                    let knownMod = entries[path]?.modified
+                    if let mod = item.modified, knownMod == mod {
+                        continue
+                    }
+                    ocrCandidates.append((url, knownMod))
                 }
             }
         }
         if changed { scheduleSave() }
         guard !ocrCandidates.isEmpty else { return }
-        let knownModified = ocrCandidates.map { ($0, entries[$0.path]?.modified) }
         queue.async { [weak self] in
             var skipped: [String] = []
-            for (url, beforeMod) in knownModified {
+            for (url, beforeMod) in ocrCandidates {
                 let path = url.path
-                guard let modified = Note.modificationDate(url)?.timeIntervalSince1970,
+                guard let modified = Note.modificationTimestamp(url),
                       beforeMod != modified else {
                     skipped.append(path)
                     continue
@@ -91,7 +143,7 @@ final class SearchIndex {
                 }
             }
         }
-        for url in ocrCandidates { reading.insert(url.path) }
+        for (url, _) in ocrCandidates { reading.insert(url.path) }
     }
 
     /// The text in a picture, or in a recording's first frame.
@@ -113,18 +165,66 @@ final class SearchIndex {
     /// Whether an item has every word of the search, ignoring case, accents
     /// and width: "menu" finds "Menú".
     func matches(_ url: URL, _ words: [String]) -> Bool {
-        let text: String
+        let kind: PeggedKind
         if isText(url) {
+            kind = .text
+        } else if let known = knownKinds[url.path] {
+            kind = known
+        } else if entries[url.path] != nil {
+            kind = .file
+        } else {
+            let classified = classify(url)
+            knownKinds[url.path] = classified
+            kind = classified
+        }
+        return matches(url, kind: kind, words)
+    }
+
+    func matches(_ url: URL, kind: PeggedKind, _ words: [String]) -> Bool {
+        let text: String
+        switch kind {
+        case .text:
             guard let note = Note.cached(url) else { return false }
             text = note.foldedSearchText
-        } else if let indexed = entries[url.path]?.text {
+        case .image, .recording:
+            guard let indexed = entries[url.path]?.text, !indexed.isEmpty else { return false }
             text = indexed
-        } else if classify(url) == .file {
-            text = Self.fold(FileThumbnail.searchText(for: url))
-        } else {
-            text = ""
+        case .file:
+            let path = url.path
+            if let indexed = entries[path]?.text {
+                text = indexed
+            } else if let cached = fileSearchCache[path] {
+                text = cached
+            } else {
+                let computed = Self.fold(FileThumbnail.searchText(for: url))
+                fileSearchCache[path] = computed
+                text = computed
+            }
         }
-        return words.allSatisfy { text.contains($0) }
+        return words.allSatisfy { Self.containsFolded(text, $0) }
+    }
+
+    @inline(__always)
+    private static func containsFolded(_ text: String, _ word: String) -> Bool {
+        if word.isEmpty { return true }
+        var t = text
+        var w = word
+        return t.withUTF8 { tBuf in
+            w.withUTF8 { wBuf in
+                guard tBuf.count >= wBuf.count,
+                      let tBase = tBuf.baseAddress,
+                      let wBase = wBuf.baseAddress else { return false }
+                var isASCII = true
+                for i in 0..<tBuf.count where tBuf[i] >= 0x80 {
+                    isASCII = false
+                    break
+                }
+                if isASCII {
+                    return memmem(tBase, tBuf.count, wBase, wBuf.count) != nil
+                }
+                return text.contains(word)
+            }
+        }
     }
 
     /// The words of a search, folded the same way as what is searched.
@@ -133,7 +233,25 @@ final class SearchIndex {
     }
 
     nonisolated static func fold(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        let utf8 = text.utf8
+        var isPureASCII = true
+        var hasUppercase = false
+        for b in utf8 {
+            if b >= 0x80 { isPureASCII = false; break }
+            if b >= 65 && b <= 90 { hasUppercase = true }
+        }
+        if isPureASCII {
+            if !hasUppercase { return text }
+            return String(unsafeUninitializedCapacity: utf8.count) { buf in
+                var i = 0
+                for b in utf8 {
+                    buf[i] = (b >= 65 && b <= 90) ? (b &+ 32) : b
+                    i += 1
+                }
+                return i
+            }
+        }
+        return text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 
     /// Written a moment after the last change, private to the user, like the

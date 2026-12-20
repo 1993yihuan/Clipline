@@ -48,14 +48,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var keepDownTimer: Timer?
     var mouseMoveMonitors: [Any] = []
     let motionState = CardMotionState()
+    var motionInputsScratch: [CardMotionInput] = []
     var lastMotionGate: MotionGate?
     var lastTickMouse: NSPoint?
     var lastTickHitVersion: UInt64 = .max
     var lastTickPanelFrame: NSRect = .zero
     var lastTickInside = false
     var lastTickSearching = false
-    static var menuBarBandCache: [CGDirectDisplayID: NSRect] = [:]
-    static var notchCache: [CGDirectDisplayID: NSRect?] = [:]
+    static var menuBarBandCache: [ObjectIdentifier: NSRect] = [:]
+    static var notchCache: [ObjectIdentifier: NSRect?] = [:]
     /// Once a minute, photos past Keep on line's For how long leave the line.
     private var expiryTimer: Timer?
 

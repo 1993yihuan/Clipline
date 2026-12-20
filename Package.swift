@@ -75,5 +75,10 @@ let package = Package(
             dependencies: ["TendederoCore"],
             path: "Tests/Drop"
         ),
+        .executableTarget(
+            name: "PerfBench",
+            dependencies: ["TendederoCore"],
+            path: "Tests/PerfBench"
+        ),
     ]
 )

@@ -10,8 +10,10 @@ struct FileCardView: View {
     let thumb: NSImage
     let hasContentThumbnail: Bool
     let size: CGSize
+    var precomputedSubtitle: String? = nil
 
     @Environment(\.colorScheme) private var scheme
+    @State private var asyncSubtitle: String?
 
     static var fallbackInnerSize: CGSize {
         CGSize(width: (118 * Layout.size.scale).rounded(), height: Layout.photoMaxHeight)
@@ -26,7 +28,7 @@ struct FileCardView: View {
     }
 
     private var subtitle: String {
-        FileThumbnail.metadataSubtitle(for: url)
+        precomputedSubtitle ?? asyncSubtitle ?? FileThumbnail.cachedMetadataSubtitleIfReady(for: url) ?? ""
     }
 
     var body: some View {
@@ -94,6 +96,16 @@ struct FileCardView: View {
                     endPoint: .bottom
                 )
             )
+            .task(id: url) {
+                guard precomputedSubtitle == nil else { return }
+                if let cached = FileThumbnail.cachedMetadataSubtitleIfReady(for: url) {
+                    if asyncSubtitle != cached { asyncSubtitle = cached }
+                    return
+                }
+                FileThumbnail.prefetchMetadataSubtitle(for: url) { resolved in
+                    asyncSubtitle = resolved
+                }
+            }
         }
     }
 }
@@ -109,11 +121,13 @@ func fileCardImage(
     scale: CGFloat = 2
 ) -> NSImage? {
     let dark = (NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    let subtitle = FileThumbnail.metadataSubtitle(for: url)
     let view = FileCardView(
         url: url,
         thumb: thumb,
         hasContentThumbnail: hasContentThumbnail,
-        size: size
+        size: size,
+        precomputedSubtitle: subtitle
     )
     .environment(\.colorScheme, dark ? .dark : .light)
     let renderer = ImageRenderer(content: view)

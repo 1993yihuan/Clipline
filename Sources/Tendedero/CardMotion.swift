@@ -67,6 +67,7 @@ struct CardMotionEngine: Sendable {
         var breezeAngle: Double = 0
         var breezeVelocity: Double = 0
         var lastDirectHitTime: TimeInterval = -.infinity
+        fileprivate var lastSeenGen: UInt64 = 0
     }
 
     private struct HoverState: Equatable, Sendable {
@@ -89,6 +90,8 @@ struct CardMotionEngine: Sendable {
     private var pendingWaves: [PendingTailWave] = []
     private var lastMouse: CGPoint?
     private var lastTimestamp: TimeInterval?
+    private var frameGen: UInt64 = 0
+    private var orderedScratch: [CardMotionInput] = []
 
     init(config: CardMotionConfig = CardMotionConfig()) {
         self.config = config
@@ -134,18 +137,56 @@ struct CardMotionEngine: Sendable {
         now: TimeInterval
     ) -> [UUID: CardMotionOutput] {
         guard !isDisabled else { return [:] }
-
-        let activeIDs = Set(cards.map(\.id))
-        if states.count > activeIDs.count {
-            states = states.filter { activeIDs.contains($0.key) }
+        var outputs: [UUID: CardMotionOutput] = [:]
+        outputs.reserveCapacity(cards.count)
+        stepCore(mouseInPanel: mouse, cards: cards, globalSuppressed: globalSuppressed, now: now) { id, out in
+            outputs[id] = out
         }
-        pendingWaves.removeAll { !activeIDs.contains($0.targetID) }
+        return outputs
+    }
+
+    /// Allocation-free simulation step used by the 30Hz coordinator.
+    mutating func stepCore(
+        mouseInPanel mouse: CGPoint,
+        cards: [CardMotionInput],
+        globalSuppressed: Bool = false,
+        now: TimeInterval,
+        emit: (UUID, CardMotionOutput) -> Void
+    ) {
+        guard !isDisabled else { return }
+
+        frameGen &+= 1
+        let gen = frameGen
 
         let rawDt = lastTimestamp.map { now - $0 } ?? (1.0 / 30.0)
         let dt = rawDt > 0 ? min(rawDt, 0.05) : 0
         let swipeDt = (lastTimestamp != nil && rawDt > 0 && rawDt <= 0.15) ? rawDt : nil
 
-        let orderedCards = cards.sorted { $0.rect.midX < $1.rect.midX }
+        var isSorted = true
+        var prevMidX = -CGFloat.infinity
+        for card in cards {
+            let mx = card.rect.midX
+            if mx < prevMidX {
+                isSorted = false
+                break
+            }
+            prevMidX = mx
+        }
+        let orderedCards: [CardMotionInput]
+        if isSorted {
+            orderedCards = cards
+        } else {
+            orderedScratch.removeAll(keepingCapacity: true)
+            orderedScratch.append(contentsOf: cards)
+            orderedScratch.sort { $0.rect.midX < $1.rect.midX }
+            orderedCards = orderedScratch
+        }
+
+        if !pendingWaves.isEmpty {
+            pendingWaves.removeAll { wave in
+                !orderedCards.contains(where: { $0.id == wave.targetID })
+            }
+        }
 
         // Detect swipe crossings before updating hover stillness so a fast whip off a settled card still responds.
         var pointerSpeed: Double = 0
@@ -163,68 +204,79 @@ struct CardMotionEngine: Sendable {
                              globalSuppressed: globalSuppressed, pointerSpeed: pointerSpeed, now: now)
         deliverDueTailWaves(orderedCards: orderedCards, globalSuppressed: globalSuppressed, now: now)
 
-        var outputs: [UUID: CardMotionOutput] = [:]
-        outputs.reserveCapacity(orderedCards.count)
-
         let smoothAlpha = dt > 0 ? (1.0 - exp(-config.tiltSmoothingRate * dt)) : 0
         let subSteps = dt > 0 ? max(1, Int(ceil(dt / (1.0 / 120.0)))) : 0
         let subDt = subSteps > 0 ? dt / Double(subSteps) : 0
+        let invHScale = 1.0 / Double(config.horizontalScale)
+        let invVScale = 1.0 / Double(config.verticalScale)
+        let maxYaw = config.maxYawDegrees
+        let maxPitch = config.maxPitchDegrees
+        let maxBreeze = config.maxBreezeDegrees
+        let kNormal = config.breezeStiffness
+        let cNormal = config.breezeDamping
+        let kSupp = config.suppressedBreezeStiffness
+        let cSupp = config.suppressedBreezeDamping
+        let settledID = (hovered?.settled == true) ? hovered?.id : nil
 
         for card in orderedCards {
-            var state = states[card.id] ?? CardState()
-            let isHoverSettled = (hovered?.id == card.id && hovered?.settled == true)
+            let isHoverSettled = (settledID == card.id)
             let suppressed = globalSuppressed || card.isSuppressed || isHoverSettled
+            let output: CardMotionOutput = {
+                func updateCard(_ state: inout CardState) -> CardMotionOutput {
+                    let targetYaw: Double
+                    let targetPitch: Double
+                    if suppressed {
+                        targetYaw = 0
+                        targetPitch = 0
+                    } else {
+                        let dx = mouse.x - card.rect.midX
+                        let dy = mouse.y - card.rect.midY
+                        targetYaw = maxYaw * tanh(Double(dx) * invHScale)
+                        targetPitch = -maxPitch * tanh(Double(dy) * invVScale)
+                    }
 
-            let targetYaw: Double
-            let targetPitch: Double
-            if suppressed {
-                targetYaw = 0
-                targetPitch = 0
-            } else {
-                let dx = mouse.x - card.rect.midX
-                let dy = mouse.y - card.rect.midY
-                // Verified against SwiftUI rotation3DEffect:
-                // +yaw (Y axis) brings left edge closer -> card faces right (+dx).
-                // -pitch (X axis) brings top edge closer -> card faces down (+dy in flipped panel coords).
-                targetYaw = config.maxYawDegrees * tanh(Double(dx) / Double(config.horizontalScale))
-                targetPitch = -config.maxPitchDegrees * tanh(Double(dy) / Double(config.verticalScale))
-            }
+                    state.targetYaw = targetYaw
+                    state.targetPitch = targetPitch
+                    if smoothAlpha > 0 {
+                        state.yaw += (targetYaw - state.yaw) * smoothAlpha
+                        state.pitch += (targetPitch - state.pitch) * smoothAlpha
+                        if abs(targetYaw - state.yaw) < 0.015 { state.yaw = targetYaw }
+                        if abs(targetPitch - state.pitch) < 0.015 { state.pitch = targetPitch }
+                    }
 
-            state.targetYaw = targetYaw
-            state.targetPitch = targetPitch
-            if smoothAlpha > 0 {
-                state.yaw += (targetYaw - state.yaw) * smoothAlpha
-                state.pitch += (targetPitch - state.pitch) * smoothAlpha
-                if abs(targetYaw - state.yaw) < 0.015 { state.yaw = targetYaw }
-                if abs(targetPitch - state.pitch) < 0.015 { state.pitch = targetPitch }
-            }
+                    if subSteps > 0 && (abs(state.breezeAngle) > 0.001 || abs(state.breezeVelocity) > 0.001) {
+                        let k = suppressed ? kSupp : kNormal
+                        let c = suppressed ? cSupp : cNormal
+                        for _ in 0..<subSteps {
+                            let accel = -k * state.breezeAngle - c * state.breezeVelocity
+                            state.breezeVelocity += accel * subDt
+                            state.breezeAngle += state.breezeVelocity * subDt
+                        }
+                        state.breezeAngle = min(max(state.breezeAngle, -maxBreeze), maxBreeze)
+                        if abs(state.breezeAngle) < 0.015 && abs(state.breezeVelocity) < 0.2 {
+                            state.breezeAngle = 0
+                            state.breezeVelocity = 0
+                        }
+                    }
 
-            if subSteps > 0 && (abs(state.breezeAngle) > 0.001 || abs(state.breezeVelocity) > 0.001) {
-                let k = suppressed ? config.suppressedBreezeStiffness : config.breezeStiffness
-                let c = suppressed ? config.suppressedBreezeDamping : config.breezeDamping
-                for _ in 0..<subSteps {
-                    let accel = -k * state.breezeAngle - c * state.breezeVelocity
-                    state.breezeVelocity += accel * subDt
-                    state.breezeAngle += state.breezeVelocity * subDt
+                    state.lastSeenGen = gen
+                    return CardMotionOutput(
+                        pitch: state.pitch,
+                        yaw: state.yaw,
+                        breezeAngle: state.breezeAngle
+                    )
                 }
-                state.breezeAngle = min(max(state.breezeAngle, -config.maxBreezeDegrees), config.maxBreezeDegrees)
-                if abs(state.breezeAngle) < 0.015 && abs(state.breezeVelocity) < 0.2 {
-                    state.breezeAngle = 0
-                    state.breezeVelocity = 0
-                }
-            }
+                return updateCard(&states[card.id, default: CardState()])
+            }()
+            emit(card.id, output)
+        }
 
-            states[card.id] = state
-            outputs[card.id] = CardMotionOutput(
-                pitch: state.pitch,
-                yaw: state.yaw,
-                breezeAngle: state.breezeAngle
-            )
+        if states.count > orderedCards.count {
+            states = states.filter { $0.value.lastSeenGen == gen }
         }
 
         lastMouse = mouse
         lastTimestamp = now
-        return outputs
     }
 
     // MARK: - Private helpers
@@ -244,8 +296,12 @@ struct CardMotionEngine: Sendable {
         // negative degrees swing the card bottom rightward (wind blowing left -> right, vx > 0).
         let signedPeak = vx > 0 ? -peakMagnitude : peakMagnitude
 
+        let minSweepX = min(prev.x, curr.x) - 2
+        let maxSweepX = max(prev.x, curr.x) + 2
+
         for (index, card) in orderedCards.enumerated() {
             guard !card.isSuppressed else { continue }
+            if card.rect.maxX < minSweepX || card.rect.minX > maxSweepX { continue }
             var state = states[card.id] ?? CardState()
             guard now - state.lastDirectHitTime >= config.triggerCooldown else { continue }
 
@@ -316,7 +372,6 @@ struct CardMotionEngine: Sendable {
         now: TimeInterval
     ) {
         guard !pendingWaves.isEmpty else { return }
-        let byID = Dictionary(uniqueKeysWithValues: orderedCards.map { ($0.id, $0) })
         var remaining: [PendingTailWave] = []
         remaining.reserveCapacity(pendingWaves.count)
 
@@ -326,7 +381,7 @@ struct CardMotionEngine: Sendable {
                 continue
             }
             guard !globalSuppressed,
-                  let card = byID[wave.targetID],
+                  let card = orderedCards.first(where: { $0.id == wave.targetID }),
                   !card.isSuppressed,
                   !(hovered?.id == card.id && hovered?.settled == true) else {
                 continue
@@ -429,21 +484,23 @@ struct CardMotionEngine: Sendable {
     }
 }
 
-/// Per-card observable transform state so 30fps ticks only invalidate cards whose angles changed.
+/// Per-card observable transform state so 30fps ticks only invalidate cards whose angles changed
+/// and publish at most once per frame per card.
 @MainActor
 final class CardMotionItemState: ObservableObject {
-    @Published fileprivate(set) var pitch: Double = 0
-    @Published fileprivate(set) var yaw: Double = 0
-    @Published fileprivate(set) var breezeAngle: Double = 0
+    @Published fileprivate(set) var output: CardMotionOutput = .zero
+    fileprivate var lastSeenGen: UInt64 = 0
 
-    fileprivate func update(to output: CardMotionOutput) -> Bool {
-        let changed = abs(output.pitch - pitch) > 0.0005
-            || abs(output.yaw - yaw) > 0.0005
-            || abs(output.breezeAngle - breezeAngle) > 0.0005
+    var pitch: Double { output.pitch }
+    var yaw: Double { output.yaw }
+    var breezeAngle: Double { output.breezeAngle }
+
+    fileprivate func update(to newOutput: CardMotionOutput) -> Bool {
+        let changed = abs(newOutput.pitch - output.pitch) > 0.0005
+            || abs(newOutput.yaw - output.yaw) > 0.0005
+            || abs(newOutput.breezeAngle - output.breezeAngle) > 0.0005
         guard changed else { return false }
-        pitch = output.pitch
-        yaw = output.yaw
-        breezeAngle = output.breezeAngle
+        output = newOutput
         return true
     }
 
@@ -457,6 +514,7 @@ final class CardMotionItemState: ObservableObject {
 final class CardMotionState {
     private var engine: CardMotionEngine
     private var itemStates: [UUID: CardMotionItemState] = [:]
+    private var stepGen: UInt64 = 0
 
     init(config: CardMotionConfig = CardMotionConfig()) {
         self.engine = CardMotionEngine(config: config)
@@ -498,23 +556,33 @@ final class CardMotionState {
     ) -> Int {
         guard !engine.isDisabled else { return 0 }
 
-        let activeIDs = Set(cards.map(\.id))
-        if itemStates.count > activeIDs.count + 16 {
-            itemStates = itemStates.filter { activeIDs.contains($0.key) }
-        }
-
-        let outputs = engine.step(mouseInPanel: mouse, cards: cards, globalSuppressed: globalSuppressed, now: now)
+        stepGen &+= 1
+        let gen = stepGen
         var publishedCount = 0
-        for (id, output) in outputs {
-            if let itemState = itemStates[id], itemState.update(to: output) {
-                publishedCount += 1
-            } else if output != .zero && card(for: id).update(to: output) {
-                publishedCount += 1
+
+        engine.stepCore(mouseInPanel: mouse, cards: cards, globalSuppressed: globalSuppressed, now: now) { id, output in
+            if let itemState = itemStates[id] {
+                itemState.lastSeenGen = gen
+                if itemState.update(to: output) {
+                    publishedCount += 1
+                }
+            } else if output != .zero {
+                let created = card(for: id)
+                created.lastSeenGen = gen
+                if created.update(to: output) {
+                    publishedCount += 1
+                }
             }
         }
-        for (id, itemState) in itemStates where !activeIDs.contains(id) {
-            if itemState.update(to: .zero) {
-                publishedCount += 1
+
+        if itemStates.count > cards.count {
+            for (_, itemState) in itemStates where itemState.lastSeenGen != gen {
+                if itemState.update(to: .zero) {
+                    publishedCount += 1
+                }
+            }
+            if itemStates.count > cards.count + 16 {
+                itemStates = itemStates.filter { $0.value.lastSeenGen == gen }
             }
         }
         return publishedCount
