@@ -1246,6 +1246,8 @@ struct CheckFailed: Error { let message: String }
         // Stop background 30Hz mouseTimer so real cursor position doesn't race with deterministic motionState.step.
         delegate.mouseTimer?.invalidate()
         delegate.mouseTimer = nil
+        // CI runners may enable macOS Reduce Motion; explicitly enable motionState for deterministic stepping.
+        delegate.motionState.setDisabled(false)
         delegate.motionState.reset()
         try check(!delegate.isInRevealTransition() && testLine.hitRects.count == 3,
                   "Line settles past reveal transition with live hitRects for all cards")
