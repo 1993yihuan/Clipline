@@ -526,6 +526,7 @@ struct CheckFailed: Error { let message: String }
         try checkMicroJitterClickVsDrag()
         try checkActiveSwayAndTiltHitTestingAndInteractions()
         try checkDeleteFallAnimations()
+        try checkCardHoverCursorAndCornerBorder()
         try checkDesktopCopies()
         try checkEditedElsewhere()
     }
@@ -2057,6 +2058,236 @@ struct CheckFailed: Error { let message: String }
                       "putBack restores all e2e trashed items from Trash")
             try? fm.removeItem(at: e2eNoteURL)
         }
+    }
+
+    func checkCardHoverCursorAndCornerBorder() throws {
+        func enterEvent(at point: NSPoint, windowNumber: Int = 0) -> NSEvent {
+            NSEvent.enterExitEvent(with: .mouseEntered, location: point, modifierFlags: [],
+                                   timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: windowNumber, context: nil,
+                                   eventNumber: 100, trackingNumber: 0, userData: nil)!
+        }
+        func moveEvent(at point: NSPoint, windowNumber: Int = 0) -> NSEvent {
+            NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                               timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: windowNumber, context: nil,
+                               eventNumber: 101, clickCount: 0, pressure: 0)!
+        }
+        func exitEvent(at point: NSPoint, windowNumber: Int = 0) -> NSEvent {
+            NSEvent.enterExitEvent(with: .mouseExited, location: point, modifierFlags: [],
+                                   timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: windowNumber, context: nil,
+                                   eventNumber: 102, trackingNumber: 0, userData: nil)!
+        }
+
+        // 1. Single card hover, pointingHand cursor, and corner cross hover transitions.
+        let card = GrabView(frame: NSRect(x: 0, y: 0, width: 120, height: 90))
+        var hoverLog: [Bool] = []
+        var cornerLog: [Bool] = []
+        card.onHoverChange = { hoverLog.append($0) }
+        card.onCornerHoverChange = { cornerLog.append($0) }
+
+        let centerPoint = NSPoint(x: 60, y: 45)
+        let cornerPoint = NSPoint(x: 10, y: card.bounds.height - 10)
+        let cornerEdgeInside = NSPoint(x: GrabView.crossHitSize - 1, y: card.bounds.height - GrabView.crossHitSize)
+        let cornerEdgeOutside = NSPoint(x: GrabView.crossHitSize, y: card.bounds.height - 1)
+
+        try check(card.isInCross(point: cornerPoint)
+                  && card.isInCross(point: cornerEdgeInside)
+                  && !card.isInCross(point: cornerEdgeOutside)
+                  && !card.isInCross(point: centerPoint),
+                  "isInCross geometry matches top-left 26x26 corner button hit box")
+
+        card.mouseEntered(with: enterEvent(at: centerPoint))
+        try check(card.isHovered && !card.isCornerHovered
+                  && GrabView.activeHoveredViewCount == 1
+                  && GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.pointingHand,
+                  "Entering card center enables hover and pointingHand cursor without corner border")
+
+        card.mouseMoved(with: moveEvent(at: cornerPoint))
+        try check(card.isHovered && card.isCornerHovered
+                  && GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.pointingHand,
+                  "Moving into top-left button activates cornerHovering while keeping pointingHand cursor")
+
+        card.mouseMoved(with: moveEvent(at: centerPoint))
+        try check(card.isHovered && !card.isCornerHovered
+                  && GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.pointingHand,
+                  "Moving out of top-left button onto card body clears cornerHovering while keeping pointingHand cursor")
+
+        card.mouseExited(with: exitEvent(at: NSPoint(x: 160, y: 45)))
+        try check(!card.isHovered && !card.isCornerHovered
+                  && GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Exiting card clears hover, cornerHovering, and restores arrow cursor")
+
+        // Entering directly inside the top-left button and exiting directly from it.
+        card.mouseEntered(with: enterEvent(at: cornerPoint))
+        try check(card.isHovered && card.isCornerHovered && GrabView.isPointingHandCursorActive,
+                  "Entering directly on top-left corner activates both card hover and cornerHovering")
+        card.mouseExited(with: exitEvent(at: NSPoint(x: -10, y: card.bounds.height - 10)))
+        try check(!card.isHovered && !card.isCornerHovered
+                  && GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Exiting directly from top-left corner clears both states and restores arrow cursor")
+        try check(hoverLog == [true, false, true, false] && cornerLog == [true, false, true, false],
+                  "Hover and corner callbacks fire cleanly in exact sequence")
+
+        // 2. Interleaved enter/exit across adjacent cards (B enter -> A exit) does not flicker cursor to arrow.
+        let cardA = GrabView(frame: NSRect(x: 0, y: 0, width: 120, height: 90))
+        let cardB = GrabView(frame: NSRect(x: 140, y: 0, width: 120, height: 90))
+        cardA.mouseEntered(with: enterEvent(at: NSPoint(x: 60, y: 45)))
+        try check(GrabView.activeHoveredViewCount == 1 && GrabView.isPointingHandCursorActive,
+                  "Card A enters hover and activates pointingHand cursor")
+        cardB.mouseEntered(with: enterEvent(at: NSPoint(x: 200, y: 45)))
+        try check(GrabView.activeHoveredViewCount == 2
+                  && GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.pointingHand,
+                  "Card B enters before Card A exits")
+        cardA.mouseExited(with: exitEvent(at: NSPoint(x: 130, y: 45)))
+        try check(!cardA.isHovered && cardB.isHovered
+                  && GrabView.activeHoveredViewCount == 1
+                  && GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.pointingHand,
+                  "Card A exiting after Card B entered keeps pointingHand cursor active without flicker")
+        cardB.mouseExited(with: exitEvent(at: NSPoint(x: 300, y: 45)))
+        try check(!cardB.isHovered
+                  && GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Exiting the last hovered card restores arrow cursor")
+
+        // 3. Disabling hit testing and detaching from window clear hover, cornerHovering, and cursor.
+        let hostWindow = NSWindow(contentRect: NSRect(x: 120, y: 240, width: 220, height: 140),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        hostWindow.isReleasedWhenClosed = false
+        let hostContainer = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 140))
+        hostWindow.contentView = hostContainer
+        let hostedCard = GrabView(frame: NSRect(x: 20, y: 20, width: 120, height: 90))
+        hostContainer.addSubview(hostedCard)
+        hostWindow.orderFront(nil)
+        defer { hostWindow.orderOut(nil) }
+
+        var hostedHover = false
+        var hostedCorner = false
+        hostedCard.onHoverChange = { hostedHover = $0 }
+        hostedCard.onCornerHoverChange = { hostedCorner = $0 }
+
+        let hostedCornerInWin = hostedCard.convert(NSPoint(x: 8, y: hostedCard.bounds.height - 8), to: nil)
+        hostedCard.mouseEntered(with: enterEvent(at: hostedCornerInWin, windowNumber: hostWindow.windowNumber))
+        try check(hostedCard.isHovered && hostedCard.isCornerHovered && GrabView.isPointingHandCursorActive,
+                  "Hosted GrabView activates cornerHovering and pointingHand inside window")
+
+        hostedCard.isHitTestingEnabled = false
+        pump(0.02)
+        try check(!hostedCard.isHovered && !hostedCard.isCornerHovered
+                  && !hostedHover && !hostedCorner
+                  && GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Disabling hit testing clears card/corner hover and restores arrow cursor")
+
+        hostedCard.isHitTestingEnabled = true
+        hostedCard.mouseEntered(with: enterEvent(at: hostedCornerInWin, windowNumber: hostWindow.windowNumber))
+        pump(0.02)
+        try check(hostedCard.isHovered && hostedCard.isCornerHovered && hostedHover && hostedCorner
+                  && GrabView.isPointingHandCursorActive,
+                  "Re-enabling hit testing and re-entering restores hover and corner border state")
+
+        hostedCard.removeFromSuperview()
+        pump(0.02)
+        try check(!hostedCard.isHovered && !hostedCard.isCornerHovered
+                  && !hostedHover && !hostedCorner
+                  && GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Detaching GrabView from window clears hover, cornerHovering, and restores arrow cursor")
+
+        // 4. PeggedView Equatable sensitivity to cornerHovering.
+        let sampleURL = try png("EquatableCorner.png")
+        let sampleLine = self.line()
+        let sampleID = sampleLine.hang(sampleURL, quietly: true)!
+        let sampleItem = sampleLine.items.first { $0.id == sampleID }!
+        let plainPegged = PeggedView(
+            item: sampleItem,
+            copied: false,
+            selected: false,
+            dragging: false,
+            highlighted: false,
+            pressed: false,
+            hovering: true,
+            cornerHovering: false,
+            commandNumber: nil,
+            gust: 0,
+            initiallyArrived: true,
+            onArrived: {},
+            line: sampleLine
+        )
+        let cornerPegged = PeggedView(
+            item: sampleItem,
+            copied: false,
+            selected: false,
+            dragging: false,
+            highlighted: false,
+            pressed: false,
+            hovering: true,
+            cornerHovering: true,
+            commandNumber: nil,
+            gust: 0,
+            initiallyArrived: true,
+            onArrived: {},
+            line: sampleLine
+        )
+        try check(plainPegged != cornerPegged && plainPegged == plainPegged && cornerPegged == cornerPegged,
+                  "PeggedView Equatable detects cornerHovering state changes")
+
+        // 5. Hiding non-activating LinePanel clears card hover and pointingHand cursor.
+        let panelLine = self.line()
+        let panelPhoto = try png("PanelHideHover.png")
+        _ = panelLine.hang(panelPhoto, quietly: true)
+        for item in panelLine.items { panelLine.markArrived(item.id) }
+        let delegate = AppDelegate(line: panelLine)
+        let host = NSHostingView(rootView: LineView(line: panelLine, motion: delegate.motionState))
+        host.sizingOptions = []
+        let dropView = LineDropView(line: panelLine, content: host)
+        delegate.dropView = dropView
+        delegate.panel = LinePanel(content: dropView)
+        delegate.configurePanel(delegate.panel)
+        delegate.wireLineCallbacks()
+        delegate.panel.placeOnScreen(NSScreen.main ?? NSScreen.screens[0])
+        delegate.updateCapacity()
+        delegate.isPresent = true
+        delegate.wanted = true
+        delegate.setRevealed(true)
+        defer {
+            delegate.setRevealed(false)
+            delegate.panel.orderOut(nil)
+        }
+        pump(0.5)
+        delegate.mouseTimer?.invalidate()
+        delegate.mouseTimer = nil
+
+        func findGrabViews(_ view: NSView) -> [GrabView] {
+            (view as? GrabView).map { [$0] } ?? view.subviews.flatMap(findGrabViews)
+        }
+        guard let panelGrab = findGrabViews(dropView).first(where: { $0.url?.standardizedFileURL == panelPhoto.standardizedFileURL }) else {
+            throw CheckFailed(message: "Missing GrabView inside LinePanel")
+        }
+        let cornerInWindow = panelGrab.convert(NSPoint(x: 8, y: panelGrab.bounds.height - 8), to: nil)
+        panelGrab.mouseEntered(with: enterEvent(at: cornerInWindow, windowNumber: delegate.panel.windowNumber))
+        try check(panelGrab.isHovered && panelGrab.isCornerHovered && GrabView.isPointingHandCursorActive,
+                  "Card inside revealed LinePanel enters corner hover and pointingHand cursor")
+        delegate.setRevealed(false)
+        pump(0.05)
+        try check(!panelGrab.isHovered && !panelGrab.isCornerHovered
+                  && GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Hiding LinePanel clears all GrabView hover/corner states and restores arrow cursor")
     }
 
     func cleanUp() {

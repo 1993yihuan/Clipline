@@ -17,20 +17,33 @@ struct GrabArea: NSViewRepresentable {
     let line: Line
     var isHitTestingEnabled: Bool = true
     var onHoverChange: (Bool) -> Void = { _ in }
+    var onCornerHoverChange: (Bool) -> Void = { _ in }
 
     final class Coordinator {
         var item: Pegged
         var line: Line
         var onHoverChange: (Bool) -> Void
-        init(item: Pegged, line: Line, onHoverChange: @escaping (Bool) -> Void) {
+        var onCornerHoverChange: (Bool) -> Void
+        init(
+            item: Pegged,
+            line: Line,
+            onHoverChange: @escaping (Bool) -> Void,
+            onCornerHoverChange: @escaping (Bool) -> Void
+        ) {
             self.item = item
             self.line = line
             self.onHoverChange = onHoverChange
+            self.onCornerHoverChange = onCornerHoverChange
         }
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(item: item, line: line, onHoverChange: onHoverChange)
+        Coordinator(
+            item: item,
+            line: line,
+            onHoverChange: onHoverChange,
+            onCornerHoverChange: onCornerHoverChange
+        )
     }
 
     func makeNSView(context: Context) -> GrabView {
@@ -44,6 +57,7 @@ struct GrabArea: NSViewRepresentable {
         context.coordinator.item = item
         context.coordinator.line = line
         context.coordinator.onHoverChange = onHoverChange
+        context.coordinator.onCornerHoverChange = onCornerHoverChange
         sync(view, coordinator: context.coordinator)
     }
 
@@ -171,6 +185,9 @@ struct GrabArea: NSViewRepresentable {
         }
         view.onHoverChange = { [weak coordinator] hovering in
             coordinator?.onHoverChange(hovering)
+        }
+        view.onCornerHoverChange = { [weak coordinator] cornerHovering in
+            coordinator?.onCornerHoverChange(cornerHovering)
         }
         view.menuProvider = { [weak view, weak coordinator] in
             guard let coordinator else { return NSMenu() }
@@ -401,12 +418,25 @@ final class GrabView: NSView, NSDraggingSource {
     var onForceClick: () -> Void = {}
     var onPressChange: (Bool) -> Void = { _ in }
     var onHoverChange: (Bool) -> Void = { _ in }
+    var onCornerHoverChange: (Bool) -> Void = { _ in }
     var menuProvider: () -> NSMenu = { NSMenu() }
     var isHitTestingEnabled = true {
         didSet {
             guard isHitTestingEnabled != oldValue else { return }
             updateTrackingAreas()
+            window?.invalidateCursorRects(for: self)
         }
+    }
+
+    private static let activeHoverViews = NSHashTable<GrabView>.weakObjects()
+    private static var hasAppliedPointingHandCursor = false
+
+    static var activeHoveredViewCount: Int {
+        activeHoverViews.allObjects.filter { $0.isHovered && $0.isHitTestingEnabled }.count
+    }
+
+    static var isPointingHandCursorActive: Bool {
+        hasAppliedPointingHandCursor
     }
 
     private var downPoint: NSPoint?
@@ -417,7 +447,10 @@ final class GrabView: NSView, NSDraggingSource {
     private var didLongPress = false
     private var pressedCross = false
     private var hoverTrackingArea: NSTrackingArea?
-    private var isHovered = false
+    private(set) var isHovered = false
+    private(set) var isCornerHovered = false
+    private var lastNotifiedHovered = false
+    private var lastNotifiedCornerHovered = false
 
     /// How long you hold before Markup opens. Long enough not to fire on a
     /// slow click, short enough to feel deliberate.
@@ -434,31 +467,77 @@ final class GrabView: NSView, NSDraggingSource {
         downPoint = nil
         lastDragPoint = nil
         onDragScrollEnd()
+        syncHover(atScreenPoint: NSEvent.mouseLocation)
     }
 
-    private func setHovered(_ hovered: Bool, deferStateUpdate: Bool = false) {
-        guard isHovered != hovered else { return }
-        isHovered = hovered
-        if deferStateUpdate {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.isHovered == hovered else { return }
-                self.onHoverChange(hovered)
+    private func updateActiveHoverRegistry() {
+        if isHovered && isHitTestingEnabled {
+            if !Self.activeHoverViews.contains(self) {
+                Self.activeHoverViews.add(self)
             }
         } else {
-            onHoverChange(hovered)
+            Self.activeHoverViews.remove(self)
         }
     }
 
-    private func isPointerInsideNow() -> Bool {
+    static func syncCursor() {
+        let hasHover = activeHoverViews.allObjects.contains { $0.isHovered && $0.isHitTestingEnabled }
+        if isDragging {
+            hasAppliedPointingHandCursor = false
+            return
+        }
+        if hasHover && !isShowingMenu {
+            if !hasAppliedPointingHandCursor || NSCursor.current != NSCursor.pointingHand {
+                NSCursor.pointingHand.set()
+                hasAppliedPointingHandCursor = true
+            }
+        } else if hasAppliedPointingHandCursor || NSCursor.current == NSCursor.pointingHand {
+            NSCursor.arrow.set()
+            hasAppliedPointingHandCursor = false
+        }
+    }
+
+    private func deliverHoverCallbacksIfNeeded() {
+        if lastNotifiedHovered != isHovered {
+            lastNotifiedHovered = isHovered
+            onHoverChange(isHovered)
+        }
+        if lastNotifiedCornerHovered != isCornerHovered {
+            lastNotifiedCornerHovered = isCornerHovered
+            onCornerHoverChange(isCornerHovered)
+        }
+    }
+
+    private func setHoverState(hovered: Bool, cornerHovered: Bool, deferStateUpdate: Bool = false) {
+        let effectiveHovered = hovered && isHitTestingEnabled
+        let effectiveCorner = effectiveHovered && cornerHovered
+        let changed = isHovered != effectiveHovered || isCornerHovered != effectiveCorner
+        isHovered = effectiveHovered
+        isCornerHovered = effectiveCorner
+
+        updateActiveHoverRegistry()
+        Self.syncCursor()
+
+        guard changed else { return }
+        if deferStateUpdate {
+            DispatchQueue.main.async { [weak self] in
+                self?.deliverHoverCallbacksIfNeeded()
+            }
+        } else {
+            deliverHoverCallbacksIfNeeded()
+        }
+    }
+
+    private func pointerLocationInBounds() -> NSPoint? {
         guard isHitTestingEnabled,
               !isAnyDragScrolling(),
               let window,
               window.isVisible,
-              !window.ignoresMouseEvents else { return false }
+              !window.ignoresMouseEvents else { return nil }
         let screenPoint = NSEvent.mouseLocation
-        guard window.frame.contains(screenPoint) else { return false }
+        guard window.frame.contains(screenPoint) else { return nil }
         let localPoint = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
-        return bounds.contains(localPoint)
+        return bounds.contains(localPoint) ? localPoint : nil
     }
 
     func syncHover(atScreenPoint screenPoint: NSPoint) {
@@ -467,15 +546,27 @@ final class GrabView: NSView, NSDraggingSource {
               let window,
               window.isVisible,
               !window.ignoresMouseEvents else {
-            setHovered(false)
+            setHoverState(hovered: false, cornerHovered: false)
             return
         }
         let localPoint = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
-        setHovered(bounds.contains(localPoint))
+        let inside = bounds.contains(localPoint)
+        setHoverState(hovered: inside, cornerHovered: inside && isInCross(point: localPoint))
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         isHitTestingEnabled ? super.hitTest(point) : nil
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if isHitTestingEnabled {
+            addCursorRect(bounds, cursor: .pointingHand)
+        }
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        Self.syncCursor()
     }
 
     override func updateTrackingAreas() {
@@ -485,17 +576,21 @@ final class GrabView: NSView, NSDraggingSource {
             self.hoverTrackingArea = nil
         }
         guard isHitTestingEnabled, window != nil else {
-            setHovered(false, deferStateUpdate: true)
+            setHoverState(hovered: false, cornerHovered: false, deferStateUpdate: true)
             return
         }
-        let dragScrolling = isAnyDragScrolling()
-        if dragScrolling {
-            setHovered(false, deferStateUpdate: true)
-        }
-        var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
-        if !dragScrolling, isPointerInsideNow() {
+        var options: NSTrackingArea.Options = [
+            .mouseEnteredAndExited,
+            .mouseMoved,
+            .cursorUpdate,
+            .activeAlways,
+            .inVisibleRect,
+        ]
+        if let localPoint = pointerLocationInBounds() {
             options.insert(.assumeInside)
-            setHovered(true, deferStateUpdate: true)
+            setHoverState(hovered: true, cornerHovered: isInCross(point: localPoint), deferStateUpdate: true)
+        } else {
+            setHoverState(hovered: false, cornerHovered: false, deferStateUpdate: true)
         }
         let area = NSTrackingArea(rect: bounds, options: options, owner: self, userInfo: nil)
         addTrackingArea(area)
@@ -505,12 +600,26 @@ final class GrabView: NSView, NSDraggingSource {
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
         guard isHitTestingEnabled, !isAnyDragScrolling() else { return }
-        setHovered(true)
+        let localPoint = convert(event.locationInWindow, from: nil)
+        setHoverState(hovered: true, cornerHovered: isInCross(point: localPoint))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        guard isHitTestingEnabled, !isAnyDragScrolling() else {
+            if isHovered || isCornerHovered {
+                setHoverState(hovered: false, cornerHovered: false)
+            }
+            return
+        }
+        let localPoint = convert(event.locationInWindow, from: nil)
+        let inside = bounds.contains(localPoint)
+        setHoverState(hovered: inside, cornerHovered: inside && isInCross(point: localPoint))
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        setHovered(false)
+        setHoverState(hovered: false, cornerHovered: false)
     }
 
     override func viewDidMoveToWindow() {
@@ -518,9 +627,10 @@ final class GrabView: NSView, NSDraggingSource {
         if window == nil {
             endPress()
             endDragScrollIfNeeded()
-            setHovered(false, deferStateUpdate: true)
+            setHoverState(hovered: false, cornerHovered: false, deferStateUpdate: true)
         } else {
             updateTrackingAreas()
+            window?.invalidateCursorRects(for: self)
         }
     }
 
@@ -530,11 +640,14 @@ final class GrabView: NSView, NSDraggingSource {
     /// handled here because this view sits on top of the SwiftUI card.
     static let crossHitSize: CGFloat = 26
 
-    private func isInCross(_ event: NSEvent) -> Bool {
-        let p = convert(event.locationInWindow, from: nil)
+    func isInCross(point: NSPoint) -> Bool {
         let corner = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - Self.crossHitSize,
                             width: Self.crossHitSize, height: Self.crossHitSize)
-        return corner.contains(p)
+        return corner.contains(point)
+    }
+
+    private func isInCross(_ event: NSEvent) -> Bool {
+        isInCross(point: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -606,6 +719,7 @@ final class GrabView: NSView, NSDraggingSource {
                 startedDrag = false
                 downPoint = nil
                 lastDragPoint = nil
+                syncHover(atScreenPoint: NSEvent.mouseLocation)
                 return
             }
             let prev = lastDragPoint ?? p
@@ -624,6 +738,7 @@ final class GrabView: NSView, NSDraggingSource {
             isDragScrolling = true
             lastDragPoint = p
             onDragScrollUpdate(dx)
+            setHoverState(hovered: false, cornerHovered: false)
             return
         }
         startExternalDrag(with: event)
@@ -660,6 +775,7 @@ final class GrabView: NSView, NSDraggingSource {
         }
         if externalDragSessionHandler?(items, event) == true {
             GrabView.isDragging = true
+            GrabView.syncCursor()
             onDragStart()
             return
         }
@@ -668,6 +784,7 @@ final class GrabView: NSView, NSDraggingSource {
         // Released where nothing accepts it: it flies back to the line.
         session.animatesToStartingPositionsOnCancelOrFail = true
         GrabView.isDragging = true
+        GrabView.syncCursor()
         onDragStart()
     }
 
@@ -685,6 +802,7 @@ final class GrabView: NSView, NSDraggingSource {
         draggingSecret = true
         if externalDragSessionHandler?([item], event) == true {
             GrabView.isDragging = true
+            GrabView.syncCursor()
             onDragStart()
             return
         }
@@ -692,6 +810,7 @@ final class GrabView: NSView, NSDraggingSource {
         session.animatesToStartingPositionsOnCancelOrFail = true
         objc_setAssociatedObject(session, &SecretDragProvider.key, provider, .OBJC_ASSOCIATION_RETAIN)
         GrabView.isDragging = true
+        GrabView.syncCursor()
         onDragStart()
     }
 
@@ -720,6 +839,7 @@ final class GrabView: NSView, NSDraggingSource {
             lastDragPoint = nil
             didLongPress = false
             onDragScrollEnd()
+            syncHover(atScreenPoint: NSEvent.mouseLocation)
             return
         }
         if pressedCross {
@@ -747,8 +867,10 @@ final class GrabView: NSView, NSDraggingSource {
         endPress()
         // The menu runs until it closes, and the line stays down meanwhile.
         GrabView.isShowingMenu = true
+        GrabView.syncCursor()
         NSMenu.popUpContextMenu(menuProvider(), with: event, for: self)
         GrabView.isShowingMenu = false
+        syncHover(atScreenPoint: NSEvent.mouseLocation)
     }
 
     // MARK: NSDraggingSource
@@ -770,15 +892,18 @@ final class GrabView: NSView, NSDraggingSource {
         if draggingSecret {
             draggingSecret = false
             onDragEnd()
+            syncHover(atScreenPoint: NSEvent.mouseLocation)
             return
         }
         // Dropped on the Trash: macOS only tells us, we move the file.
         if operation.contains(.delete) {
             onDragEnd()
             onTrash()
+            syncHover(atScreenPoint: NSEvent.mouseLocation)
             return
         }
         onDragEnd()
+        syncHover(atScreenPoint: NSEvent.mouseLocation)
         // Finder finishes a move a moment later. Check again then, so a photo
         // saved into a folder leaves the line.
         if operation.contains(.move) {

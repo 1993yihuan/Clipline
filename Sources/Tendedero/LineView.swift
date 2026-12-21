@@ -477,6 +477,7 @@ private struct PeggedCardSlot: View {
     let hitTestingEnabled: Bool
 
     @State private var hovering = false
+    @State private var cornerHovering = false
 
     var body: some View {
         let cardView = PeggedView(
@@ -487,6 +488,7 @@ private struct PeggedCardSlot: View {
             highlighted: highlighted,
             pressed: pressed,
             hovering: hovering,
+            cornerHovering: cornerHovering,
             commandNumber: commandNumber,
             gust: gust,
             initiallyArrived: initiallyArrived,
@@ -521,7 +523,8 @@ private struct PeggedCardSlot: View {
                 item: item,
                 line: line,
                 isHitTestingEnabled: hitTestingEnabled,
-                onHoverChange: { hovering = $0 }
+                onHoverChange: { hovering = $0 },
+                onCornerHoverChange: { cornerHovering = $0 }
             )
             .frame(width: hitSize.width, height: hitSize.height)
             .padding(.top, PeggedView.cardOffsetBelowTop)

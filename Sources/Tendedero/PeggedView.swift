@@ -10,6 +10,7 @@ struct PeggedView: View, Equatable {
     let highlighted: Bool
     let pressed: Bool
     let hovering: Bool
+    let cornerHovering: Bool
     let commandNumber: Int?
     let gust: Int
     let initiallyArrived: Bool
@@ -27,6 +28,7 @@ struct PeggedView: View, Equatable {
         highlighted: Bool,
         pressed: Bool,
         hovering: Bool = false,
+        cornerHovering: Bool = false,
         commandNumber: Int?,
         gust: Int,
         initiallyArrived: Bool,
@@ -40,6 +42,7 @@ struct PeggedView: View, Equatable {
         self.highlighted = highlighted
         self.pressed = pressed
         self.hovering = hovering
+        self.cornerHovering = cornerHovering
         self.commandNumber = commandNumber
         self.gust = gust
         self.initiallyArrived = initiallyArrived
@@ -56,6 +59,7 @@ struct PeggedView: View, Equatable {
             && lhs.highlighted == rhs.highlighted
             && lhs.pressed == rhs.pressed
             && lhs.hovering == rhs.hovering
+            && lhs.cornerHovering == rhs.cornerHovering
             && lhs.commandNumber == rhs.commandNumber
             && lhs.gust == rhs.gust
             && lhs.line === rhs.line
@@ -225,13 +229,21 @@ struct PeggedView: View, Equatable {
                 // by hand, it only hides it from the line. A pinned photo is
                 // unpinned instead.
                 let icon = cornerIcon
+                let showCornerButton = hovering && !dragging && !item.held
+                let showCornerBorder = cornerHovering && showCornerButton
                 Image(systemName: icon.symbol)
                     .font(.system(size: icon.size, weight: icon.weight))
                     .foregroundStyle(.primary)
                     .frame(width: 20, height: 20)
                     .glassFrame(circle: true)
+                    .overlay {
+                        Circle()
+                            .strokeBorder(Color.accentColor.opacity(0.88), lineWidth: 1.5)
+                            .opacity(showCornerBorder ? 1 : 0)
+                            .animation(.easeOut(duration: 0.14), value: cornerHovering)
+                    }
                     .padding(3)
-                    .opacity(hovering && !dragging && !item.held ? 1 : 0)
+                    .opacity(showCornerButton ? 1 : 0)
                     .scaleEffect(hovering ? 1 : 0.6)
                     .allowsHitTesting(false)
             }

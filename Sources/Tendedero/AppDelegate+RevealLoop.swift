@@ -396,6 +396,7 @@ extension AppDelegate {
         lastTickMouse = nil
         lastTickHitVersion = .max
         panel?.ignoresMouseEvents = true
+        panel?.syncGrabViewHovers(atScreenPoint: NSEvent.mouseLocation)
         holdPutBackKey(false)
         holdPhotoKeys(over: nil)
         holdSelectionKeys(false)
