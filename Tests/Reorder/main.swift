@@ -430,10 +430,20 @@ struct CheckFailed: Error { let message: String }
         // Wait > holdDuration after drag starts to ensure drag cancels long-press timer.
         cView.onLongPress = { markupOpened = true }
 
+        // Slight pointer jitter (<= 7pt) during click must still copy rather than swallowing as reorder.
+        cView.mouseDown(with: mouseEvent(.leftMouseDown, windowPoint: start))
+        cView.mouseDragged(with: mouseEvent(.leftMouseDragged, windowPoint: NSPoint(x: start.x - 6, y: start.y)))
+        try check(!GrabView.isDragging && line.reorder == nil,
+                  "GrabView ignores <= 7pt click jitter instead of starting reorder")
+        cView.mouseUp(with: mouseEvent(.leftMouseUp, windowPoint: NSPoint(x: start.x - 6, y: start.y)))
+        try check(pasteboard.changeCount == beforePB + 1 && line.copiedIDs == [cID],
+                  "Releasing after <= 7pt jitter still triggers single-click copy")
+
+        let beforeDragPB = pasteboard.changeCount
         cView.mouseDown(with: mouseEvent(.leftMouseDown, windowPoint: start))
         cView.mouseDragged(with: mouseEvent(.leftMouseDragged, windowPoint: NSPoint(x: start.x - 10, y: start.y)))
         try check(GrabView.isDragging && line.reorder?.draggedID == cID,
-                  "GrabView enters in-line reorder after moving > 4pt")
+                  "GrabView enters in-line reorder after moving > 7pt")
 
         cView.mouseDragged(with: mouseEvent(.leftMouseDragged, windowPoint: NSPoint(x: targetX, y: start.y)))
         pump(0.55)
@@ -442,7 +452,7 @@ struct CheckFailed: Error { let message: String }
 
         cView.mouseUp(with: mouseEvent(.leftMouseUp, windowPoint: NSPoint(x: targetX, y: start.y)))
         pump(0.45)
-        try check(!GrabView.isDragging && line.reorder == nil && pasteboard.changeCount == beforePB,
+        try check(!GrabView.isDragging && line.reorder == nil && pasteboard.changeCount == beforeDragPB,
                   "Releasing GrabView finishes reorder without triggering single-click copy")
         try check(line.settleToken(for: cID) == 1 && line.canPutBack,
                   "Releasing GrabView records undo step and increments settle token")

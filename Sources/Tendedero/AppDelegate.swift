@@ -6,7 +6,17 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    let line = Line()
+    let line: Line
+
+    init(line: Line) {
+        self.line = line
+        super.init()
+    }
+
+    convenience override init() {
+        self.init(line: Line())
+    }
+
     var panel: LinePanel!
     var statusItem: NSStatusItem!
     var statusMenu: NSMenu!
@@ -55,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lastTickPanelFrame: NSRect = .zero
     var lastTickInside = false
     var lastTickSearching = false
+    var lastTickInRevealTransition = false
     static var menuBarBandCache: [ObjectIdentifier: NSRect] = [:]
     static var notchCache: [ObjectIdentifier: NSRect?] = [:]
     /// Once a minute, photos past Keep on line's For how long leave the line.
@@ -164,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.endExternalDrop()
         }
         panel = LinePanel(content: dropView)
+        configurePanel(panel)
         panel.placeOnScreen()
         updateCapacity()
 
@@ -224,21 +236,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Hang on Tendedero, in the menu of images in Finder and other apps.
         NSApp.servicesProvider = self
-        NSUpdateDynamicServices()
+        DispatchQueue.main.async {
+            NSUpdateDynamicServices()
+        }
 
         Markup.shared.onSaved = { [weak self] url in self?.line.reloadThumbnail(for: url) }
         Share.shared.clearAll()
         Trim.shared.onSaved = { [weak self] url in self?.line.reloadThumbnail(for: url) }
-        panel.onScroll = { [weak self] event in
-            // Sideways on a trackpad, or the wheel of a mouse.
-            let delta = abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY)
-                ? event.scrollingDeltaX : event.scrollingDeltaY
-            self?.line.scroll(by: event.hasPreciseScrollingDeltas ? delta : delta * 12)
-        }
-        line.onFall = { [weak self] item in self?.fall(item) }
-        line.onHold = { [weak self] id in self?.hold(id) }
-        line.onHangBack = { id in Held.hangBack(id) }
-        line.onUndoableAction = { [weak self] in self?.keepUndoAtPointer() }
+        wireLineCallbacks()
 
         line.$items
             .receive(on: RunLoop.main)
@@ -314,6 +319,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.wanted = false
                 self.refresh()
             }
+        }
+    }
+
+    func wireLineCallbacks() {
+        line.onFall = { [weak self] item in self?.fall(item) }
+        line.onHold = { [weak self] id in self?.hold(id) }
+        line.onHangBack = { id in Held.hangBack(id) }
+        line.onUndoableAction = { [weak self] in self?.keepUndoAtPointer() }
+        line.onHitRectsChanged = { [weak self] in
+            guard let self, self.isRevealed else { return }
+            self.updateMousePassThrough(NSEvent.mouseLocation)
         }
     }
 

@@ -271,7 +271,7 @@ struct PeggedView: View, Equatable {
             }
             .animation(.easeOut(duration: 0.15), value: commandNumber != nil)
             .animation(.easeOut(duration: 0.18), value: lifted)
-            .animation(copied ? .easeOut(duration: 0.06) : .easeOut(duration: 0.2), value: copied)
+            .animation(copied ? nil : .easeOut(duration: 0.18), value: copied)
             .onHover { hovering = $0 }
     }
 

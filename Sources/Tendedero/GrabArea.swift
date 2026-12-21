@@ -409,6 +409,8 @@ final class GrabView: NSView, NSDraggingSource {
     /// How long you hold before Markup opens. Long enough not to fire on a
     /// slow click, short enough to feel deliberate.
     private static let holdDuration: TimeInterval = 0.45
+    /// Minimum pointer travel before a click turns into a reorder or external drag.
+    static let dragThreshold: CGFloat = 7
     /// Dragging below the panel's bottom edge hands off to system file drag.
     private static let externalDragThresholdY: CGFloat = -12
 
@@ -532,7 +534,7 @@ final class GrabView: NSView, NSDraggingSource {
         }
 
         guard let start = downPoint, !startedDrag, url != nil || secret != nil else { return }
-        guard hypot(p.x - start.x, p.y - start.y) > 4, !didLongPress else { return }
+        guard hypot(p.x - start.x, p.y - start.y) > Self.dragThreshold, !didLongPress else { return }
         startedDrag = true
         endPress()
         if p.y >= Self.externalDragThresholdY, canReorder(), onReorderBegin(start, p, panelWidth) {

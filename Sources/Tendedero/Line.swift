@@ -179,12 +179,24 @@ final class Line: ObservableObject {
             guard revealed != oldValue else { return }
             gustWork?.cancel()
             gustWork = nil
-            if revealed { revealedAt = Date(); scheduleGust(); refreshEdited() }
+            if revealed {
+                revealedAt = Date()
+                scheduleGust()
+                refreshEdited()
+            } else {
+                revealedAt = .distantPast
+            }
         }
     }
     /// When the line last came down. The breeze blows for a minute after;
     /// a line kept down then hangs still, so it costs nothing while you work.
-    private var revealedAt = Date.distantPast
+    private(set) var revealedAt = Date.distantPast
+
+    func isInRevealTransition(now: Date = Date(), duration: TimeInterval) -> Bool {
+        revealed && now.timeIntervalSince(revealedAt) < duration
+    }
+
+    var onHitRectsChanged: (() -> Void)?
 
     /// Card frames in window coordinates, reported by the views. The panel
     /// uses them to only catch clicks over photos and let the rest through.
@@ -192,6 +204,7 @@ final class Line: ObservableObject {
         didSet {
             if hitRects != oldValue {
                 hitRectsVersion &+= 1
+                onHitRectsChanged?()
             }
         }
     }
@@ -1054,12 +1067,10 @@ final class Line: ObservableObject {
             // A note is its words, styled and plain, marked as Tendedero's
             // own so it is not hung again.
             if isText(url) {
-                if url.pathExtension.lowercased() == "rtf", let data = try? Data(contentsOf: url) {
-                    let data = lightPageRTF(data)
-                    entry.setData(data, forType: .rtf)
-                    if let plain = NSAttributedString(rtf: data, documentAttributes: nil)?.string {
-                        entry.setString(plain, forType: .string)
-                    }
+                if url.pathExtension.lowercased() == "rtf" {
+                    let provider = ClipboardRTFProvider(url: url, batch: batch)
+                    batch.add(provider)
+                    entry.setDataProvider(provider, forTypes: [.rtf, .string])
                 } else if let text = try? String(contentsOf: url, encoding: .utf8) {
                     entry.setString(text, forType: .string)
                 }
@@ -1866,15 +1877,27 @@ private func lightPage(_ source: NSAttributedString, _ edits: [LightPageEdit]) -
     return m
 }
 
+/// RTF bytes cleaned for a white page together with the plain text extracted
+/// in the same single `NSAttributedString` parse.
+func prepareLightPageRTF(_ data: Data) -> (rtf: Data, plain: String?) {
+    guard let a = NSAttributedString(rtf: data, documentAttributes: nil) else {
+        return (data, nil)
+    }
+    let plain = a.string
+    guard let edits = lightPageEdits(a) else {
+        return (data, plain)
+    }
+    let clean = lightPage(a, edits)
+    let cleanedData = (try? clean.data(from: NSRange(location: 0, length: clean.length),
+                                       documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])) ?? data
+    return (cleanedData, plain)
+}
+
 /// RTF bytes, cleaned as above. Bytes with nothing to clean are kept as they
 /// came: reading RTF into the text system drops what it does not know, such
 /// as footnotes from InDesign or Word.
 func lightPageRTF(_ data: Data) -> Data {
-    guard let a = NSAttributedString(rtf: data, documentAttributes: nil),
-          let edits = lightPageEdits(a) else { return data }
-    let clean = lightPage(a, edits)
-    return (try? clean.data(from: NSRange(location: 0, length: clean.length),
-                            documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])) ?? data
+    prepareLightPageRTF(data).rtf
 }
 
 /// Marks a pasteboard written by the line itself, so copying a note off the

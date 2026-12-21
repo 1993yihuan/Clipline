@@ -164,7 +164,7 @@ extension AppDelegate {
         old.contentView = NSView()
         old.orderOut(nil)
         let fresh = LinePanel(content: content ?? NSView())
-        fresh.onScroll = old.onScroll
+        configurePanel(fresh)
         fresh.setFrame(old.frame, display: false)
         fresh.ignoresMouseEvents = old.ignoresMouseEvents
         fresh.alphaValue = old.alphaValue
@@ -189,6 +189,7 @@ extension AppDelegate {
         line.revealed = on
         lastTickMouse = nil
         lastTickHitVersion = .max
+        lastTickInRevealTransition = on
         // It always comes down showing the newest.
         if on { line.scroll = 0 }
         // Tucked away, the line leaves no window behind: an invisible strip
@@ -199,7 +200,9 @@ extension AppDelegate {
                 panel.orderFrontRegardless()
                 DispatchQueue.main.async { [weak self] in self?.keepOnActiveSpace() }
             }
+            updateMousePassThrough(NSEvent.mouseLocation)
         } else {
+            panel.resetRevealFallbackClick()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 guard let self, !self.isRevealed else { return }
                 self.panel.orderOut(nil)
@@ -562,10 +565,12 @@ extension AppDelegate {
         }
 
         let searching = searchBar?.isShown == true
+        let inRevealTransition = isInRevealTransition(now: now)
         let stationary = lastTickMouse == mouse
             && lastTickHitVersion == line.hitRectsVersion
             && lastTickPanelFrame == panel.frame
             && lastTickSearching == searching
+            && lastTickInRevealTransition == inRevealTransition
             && !GrabView.isDragging
             && !GrabView.isShowingMenu
             && !keyboardHasLine
@@ -581,6 +586,7 @@ extension AppDelegate {
             lastTickHitVersion = line.hitRectsVersion
             lastTickPanelFrame = panel.frame
             lastTickSearching = searching
+            lastTickInRevealTransition = inRevealTransition
             let screenUnderPointer = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
             let inMenuBar = screenUnderPointer.map { NSMouseInRect(mouse, Self.menuBarBand(of: $0), false) } ?? false
             if !inMenuBar { menuBarSuppressed = false }
@@ -730,18 +736,96 @@ extension AppDelegate {
                          now: now.timeIntervalSinceReferenceDate)
     }
 
+    static let revealSlideCorridorDuration: TimeInterval = 0.35
+
+    func configurePanel(_ targetPanel: LinePanel) {
+        targetPanel.onScroll = { [weak self] event in
+            // Sideways on a trackpad, or the wheel of a mouse.
+            let delta = abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY)
+                ? event.scrollingDeltaX : event.scrollingDeltaY
+            self?.line.scroll(by: event.hasPreciseScrollingDeltas ? delta : delta * 12)
+        }
+        targetPanel.onRevealFallbackHit = { [weak self] flippedPoint in
+            self?.revealFallbackTarget(at: flippedPoint)
+        }
+        targetPanel.onRevealFallbackAction = { [weak self] action in
+            self?.handleRevealFallbackAction(action)
+        }
+    }
+
+    func isInRevealTransition(now: Date = Date()) -> Bool {
+        isRevealed && line.isInRevealTransition(now: now, duration: Self.revealSlideCorridorDuration)
+    }
+
+    func effectiveHitRects() -> [UUID: CGRect] {
+        if line.hitRects.values.contains(where: { $0.maxY > 0 }) {
+            return line.hitRects
+        }
+        return Layout.fallbackHitRects(for: line, width: panel.frame.width)
+    }
+
+    static func hitTestRect(_ rect: CGRect, extendToTop: Bool) -> CGRect {
+        let expandedX = rect.minX - 4
+        let expandedWidth = rect.width + 8
+        if extendToTop {
+            return CGRect(x: expandedX, y: 0, width: expandedWidth, height: max(0, rect.maxY) + 4)
+        }
+        return CGRect(x: expandedX, y: rect.minY - 4, width: expandedWidth, height: rect.height + 8)
+    }
+
+    func revealFallbackTarget(at flipped: CGPoint) -> LinePanel.RevealFallbackTarget? {
+        guard isInRevealTransition(), !GrabView.isDragging, !GrabView.isShowingMenu else { return nil }
+        let rects = effectiveHitRects()
+        for item in line.shown where !item.falling {
+            guard let rect = rects[item.id] else { continue }
+            if Self.hitTestRect(rect, extendToTop: true).contains(flipped) {
+                return LinePanel.RevealFallbackTarget(
+                    id: item.id,
+                    isSecret: item.isSecret,
+                    isHeld: item.held,
+                    isSelected: line.selectedIDs.contains(item.id)
+                )
+            }
+        }
+        return nil
+    }
+
+    func handleRevealFallbackAction(_ action: LinePanel.RevealFallbackAction) {
+        switch action {
+        case .copy(let id):
+            line.copy(id)
+        case .open(let id):
+            line.open(id)
+        case .toggleSelect(let id):
+            line.toggleSelection(id)
+        case .hangBack(let id):
+            line.onHangBack?(id)
+        case .press(let id):
+            line.pressedID = id
+        case .clearSelection:
+            line.clearSelection()
+        }
+    }
+
     /// The panel spans the whole width of the screen, so it only accepts the
     /// mouse while the cursor is over a photo. Everywhere else, clicks go to
     /// whatever is underneath.
-    private func updateMousePassThrough(_ mouse: NSPoint) {
+    func updateMousePassThrough(_ mouse: NSPoint) {
         guard !GrabView.isDragging else { return }
         if isExternalDropActive {
             if panel.ignoresMouseEvents { panel.ignoresMouseEvents = false }
             return
         }
+        guard isRevealed else {
+            if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+            return
+        }
         let local = panel.convertPoint(fromScreen: mouse)
         let flipped = CGPoint(x: local.x, y: panel.frame.height - local.y)
-        let overPhoto = line.hitRects.values.contains { $0.insetBy(dx: -4, dy: -4).contains(flipped) }
+        let extendToTop = isInRevealTransition()
+        let overPhoto = effectiveHitRects().values.contains {
+            Self.hitTestRect($0, extendToTop: extendToTop).contains(flipped)
+        }
         if panel.ignoresMouseEvents == overPhoto {
             panel.ignoresMouseEvents = !overPhoto
         }

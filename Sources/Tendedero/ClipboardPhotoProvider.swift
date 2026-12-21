@@ -1,6 +1,12 @@
 import AppKit
 import os
 
+protocol ClipboardBatchProvider: AnyObject {
+    var allTypesProvided: Bool { get }
+    func prewarm()
+    func cancel()
+}
+
 /// Coordinates lazy pasteboard data providers, background prewarming, memory TTL,
 /// and per-batch temporary HEIC directory cleanup for one clipboard write.
 final class ClipboardPhotoBatch: @unchecked Sendable {
@@ -15,7 +21,7 @@ final class ClipboardPhotoBatch: @unchecked Sendable {
     private static let orphanSweepDone = OSAllocatedUnfairLock(initialState: false)
 
     let folder: URL
-    private var providers: [ClipboardPhotoProvider] = []
+    private var providers: [any ClipboardBatchProvider] = []
     private let prewarmGroup = DispatchGroup()
     private let stateLock = OSAllocatedUnfairLock(initialState: State())
 
@@ -30,7 +36,7 @@ final class ClipboardPhotoBatch: @unchecked Sendable {
 
     var isEmpty: Bool { providers.isEmpty }
 
-    func add(_ provider: ClipboardPhotoProvider) {
+    func add(_ provider: any ClipboardBatchProvider) {
         providers.append(provider)
     }
 
@@ -53,7 +59,7 @@ final class ClipboardPhotoBatch: @unchecked Sendable {
         previous?.cancelAndCleanup()
     }
 
-    func providerFinished(_ provider: ClipboardPhotoProvider, on pasteboard: NSPasteboard?) {
+    func providerFinished(_ provider: any ClipboardBatchProvider, on pasteboard: NSPasteboard?) {
         // Never query pasteboard.changeCount here: AppKit may invoke this callback
         // synchronously from inside -[NSPasteboard changeCount] -> handleOwnershipChange.
         if provider.allTypesProvided {
@@ -136,7 +142,7 @@ final class ClipboardPhotoBatch: @unchecked Sendable {
 
 /// Thread-safe lazy pasteboard provider for one copied photo. Coalesces in-flight
 /// prewarm work with on-demand paste reads and evicts cached PNG bytes after TTL.
-final class ClipboardPhotoProvider: NSObject, NSPasteboardItemDataProvider, @unchecked Sendable {
+final class ClipboardPhotoProvider: NSObject, NSPasteboardItemDataProvider, ClipboardBatchProvider, @unchecked Sendable {
     private let url: URL
     private let isHEIC: Bool
     private let shareableFolder: URL?
@@ -201,6 +207,129 @@ final class ClipboardPhotoProvider: NSObject, NSPasteboardItemDataProvider, @unc
                 Line.shareable(self.url, in: folder)
             }) {
                 item.setString(file.absoluteString, forType: .fileURL)
+            }
+        }
+    }
+
+    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
+        batch?.providerFinished(self, on: pasteboard)
+    }
+}
+
+struct PreparedRTFPayload: Sendable {
+    let rtf: Data
+    let plain: String?
+}
+
+/// Bounded cache of light-cleaned RTF clipboard payloads keyed by file path and stat version,
+/// preventing repeated `NSAttributedString(rtf:)` parses across clicks.
+final class ClipboardRTFCache: @unchecked Sendable {
+    private struct Entry {
+        let mtime: Double?
+        let size: Int
+        let payload: PreparedRTFPayload
+        var lastAccess: UInt64
+    }
+
+    private struct Storage {
+        var entries: [String: Entry] = [:]
+        var clock: UInt64 = 0
+    }
+
+    private static let lock = OSAllocatedUnfairLock(initialState: Storage())
+    private static let maxEntries = 24
+    private static let maxCachedBytes = 2 * 1024 * 1024
+
+    static func loadOrPrepare(url: URL) -> PreparedRTFPayload? {
+        let key = url.standardizedFileURL.path
+        let statInfo = fileVersion(url)
+        if let cached = lock.withLock({ storage -> PreparedRTFPayload? in
+            guard var entry = storage.entries[key],
+                  entry.mtime == statInfo.mtime,
+                  entry.size == statInfo.size else {
+                return nil
+            }
+            storage.clock &+= 1
+            entry.lastAccess = storage.clock
+            storage.entries[key] = entry
+            return entry.payload
+        }) {
+            return cached
+        }
+
+        guard let rawData = try? Data(contentsOf: url) else { return nil }
+        let prepared = prepareLightPageRTF(rawData)
+        let payload = PreparedRTFPayload(rtf: prepared.rtf, plain: prepared.plain)
+
+        if payload.rtf.count <= maxCachedBytes {
+            lock.withLock { storage in
+                if storage.entries.count >= maxEntries,
+                   let oldestKey = storage.entries.min(by: { $0.value.lastAccess < $1.value.lastAccess })?.key {
+                    storage.entries.removeValue(forKey: oldestKey)
+                }
+                storage.clock &+= 1
+                storage.entries[key] = Entry(
+                    mtime: statInfo.mtime,
+                    size: statInfo.size,
+                    payload: payload,
+                    lastAccess: storage.clock
+                )
+            }
+        }
+        return payload
+    }
+
+    private static func fileVersion(_ url: URL) -> (mtime: Double?, size: Int) {
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { return (nil, -1) }
+        let mtime = Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1_000_000_000.0
+        return (mtime, Int(st.st_size))
+    }
+}
+
+/// Thread-safe lazy pasteboard provider for `.rtf` notes so single-click copy updates
+/// `copiedIDs` and the pasteboard synchronously without parsing RTF on the main thread.
+final class ClipboardRTFProvider: NSObject, NSPasteboardItemDataProvider, ClipboardBatchProvider, @unchecked Sendable {
+    private let url: URL
+    private weak var batch: ClipboardPhotoBatch?
+    private let payloadWork = CachedWork<PreparedRTFPayload>()
+    private let providedTypesLock = OSAllocatedUnfairLock<Set<NSPasteboard.PasteboardType>>(initialState: [])
+
+    init(url: URL, batch: ClipboardPhotoBatch) {
+        self.url = url
+        self.batch = batch
+    }
+
+    var allTypesProvided: Bool {
+        providedTypesLock.withLock { $0.count >= 2 }
+    }
+
+    func prewarm() {
+        _ = resolvePayload(forPrewarm: true)
+    }
+
+    func cancel() {
+        payloadWork.cancel()
+    }
+
+    private func resolvePayload(forPrewarm: Bool) -> PreparedRTFPayload? {
+        payloadWork.resolve(forPrewarm: forPrewarm) {
+            ClipboardRTFCache.loadOrPrepare(url: self.url)
+        }
+    }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        if type == .rtf {
+            providedTypesLock.withLock { _ = $0.insert(type) }
+            if let payload = resolvePayload(forPrewarm: false) {
+                item.setData(payload.rtf, forType: .rtf)
+            }
+            return
+        }
+        if type == .string {
+            providedTypesLock.withLock { _ = $0.insert(type) }
+            if let plain = resolvePayload(forPrewarm: false)?.plain {
+                item.setString(plain, forType: .string)
             }
         }
     }

@@ -91,6 +91,57 @@ enum Layout {
         let next = last + 1 < line.items.count ? xAt(last + 1) : xAt(last) + spacing
         return (xAt(last) + next) / 2
     }
+
+    /// Deterministic card hit frames in flipped panel coordinates (top-left origin),
+    /// matching `LineView`'s resting layout when `hitRects` is not yet reported or still negative.
+    @MainActor
+    static func fallbackHitRects(for line: Line, width: CGFloat) -> [UUID: CGRect] {
+        guard width > 0 else { return [:] }
+        let shown = line.shown
+        let count = shown.count
+        guard count > 0 else { return [:] }
+        let pinned = line.isSearching ? 0 : line.pinnedLead
+        let scroll = line.isSearching ? 0 : line.scroll
+        let visible = line.visibleCount
+        let currentKnotX = line.isSearching ? nil : knotX(for: line, width: width)
+        let bounds: ClosedRange<CGFloat>? = {
+            guard Line.keepOnLine != nil, count > visible else { return nil }
+            let pinnedStay = pinnedEdge(count: count, width: width, visible: visible, pinned: pinned) != nil
+            let start = pinnedStay ? (currentKnotX ?? 0) : 0
+            return min(start, width)...width
+        }()
+
+        let anchorsPinned = Layout.anchorsPinned(pinned, visible: visible)
+        let minX = -spacing * 2
+        let maxX = width + spacing * 2
+        let draggingID = line.draggingID
+        let reorderingID = line.reorder?.draggedID
+        let keyboardID = line.keyboardID
+
+        var rects: [UUID: CGRect] = [:]
+        rects.reserveCapacity(min(count, visible + pinned + 6))
+        for (index, item) in shown.enumerated() {
+            guard !item.falling else { continue }
+            let baseX = x(index: index, count: count, width: width, visible: visible, scroll: scroll, pinned: pinned)
+            let inWindow = (anchorsPinned && index < pinned)
+                || (baseX >= minX && baseX <= maxX)
+                || item.flying || item.id == draggingID || item.id == reorderingID || item.id == keyboardID
+            guard inWindow else { continue }
+            let isReordering = reorderingID == item.id
+            let visualX = isReordering ? line.reorderVisualX(fallback: baseX, width: width) : baseX
+            let itemBounds = (!isReordering && index >= pinned) ? bounds : nil
+            let cardLeft = visualX - cardWidth / 2
+            let cardRight = visualX + cardWidth / 2
+            let out = isReordering ? false : (itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true)
+            guard !out else { continue }
+            let ropeY = ropeY(x: visualX, width: width)
+            let offsetY = isReordering ? line.reorderOffsetY(ropeY: ropeY) : 0
+            let cardTop = ropeY - pinAbove + PeggedView.cardOffsetBelowTop + offsetY
+            let size = PeggedView.cardSize(for: item)
+            rects[item.id] = CGRect(x: visualX - size.width / 2, y: cardTop, width: size.width, height: size.height)
+        }
+        return rects
+    }
 }
 
 struct LineView: View {
@@ -245,7 +296,7 @@ struct LineView: View {
             // Tucked away, the whole line waits above the top edge and slides
             // out from under the menu bar, the way an auto-hiding Dock does.
             .offset(y: line.revealed ? 0 : -(Layout.panelHeight + 12))
-            .animation(line.revealed ? .spring(response: 0.42, dampingFraction: 0.82)
+            .animation(line.revealed ? .spring(response: 0.24, dampingFraction: 0.88)
                                      : .easeIn(duration: 0.22), value: line.revealed)
         }
         .onPreferenceChange(HitRectsKey.self) { rects in

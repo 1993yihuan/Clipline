@@ -519,6 +519,9 @@ struct CheckFailed: Error { let message: String }
         try checkViewportWindowingAndCaches()
         try checkHEICCopies()
         try checkLargeAndLazyClipboardCopies()
+        try checkRTFNoteImmediateLazyCopy()
+        try checkImmediateRevealPassThroughAndSlideCorridor()
+        try checkMicroJitterClickVsDrag()
         try checkDesktopCopies()
         try checkEditedElsewhere()
     }
@@ -954,6 +957,226 @@ struct CheckFailed: Error { let message: String }
         try check(onScreen > 0 && onScreen < 9 && line.hitRects.count == onScreen,
                   "Cards on screen regain hit regions after the window width is restored")
         replacement.orderOut(nil)
+    }
+
+    func checkRTFNoteImmediateLazyCopy() throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: NoteFolder.url, withIntermediateDirectories: true)
+        let rtfURL = NoteFolder.url.appendingPathComponent("selection-check-\(UUID().uuidString).rtf")
+        defer { try? fm.removeItem(at: rtfURL) }
+
+        let styled = NSMutableAttributedString(string: "Instant RTF Note")
+        let fullRange = NSRange(location: 0, length: styled.length)
+        styled.addAttribute(.backgroundColor, value: NSColor(deviceRed: 0.05, green: 0.05, blue: 0.05, alpha: 1), range: fullRange)
+        styled.addAttribute(.foregroundColor, value: NSColor.white, range: fullRange)
+        let rawRTF = try styled.data(from: fullRange, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        try rawRTF.write(to: rtfURL)
+
+        let line = self.line()
+        let rtfID = line.hang(rtfURL, quietly: true)!
+        pasteboard.clearContents()
+        pasteboard.setString("before-rtf-copy", forType: .string)
+        let beforePB = pasteboard.changeCount
+
+        line.copy(rtfID)
+        let immediateTypes = pasteboard.pasteboardItems?.first?.types ?? []
+        try check(line.copiedIDs == [rtfID]
+                  && pasteboard.changeCount == beforePB + 1
+                  && immediateTypes.contains(.rtf)
+                  && immediateTypes.contains(.string),
+                  "RTF note copy marks copiedIDs and registers lazy .rtf/.string types synchronously")
+
+        let immediatePlain = pasteboard.string(forType: .string)
+        let immediateRTF = pasteboard.data(forType: .rtf)
+        let parsedRTF = immediateRTF.flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) }
+        let bg = parsedRTF?.attribute(.backgroundColor, at: 0, effectiveRange: nil) as? NSColor
+        let fg = parsedRTF?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        try check(immediatePlain == "Instant RTF Note"
+                  && parsedRTF?.string == "Instant RTF Note"
+                  && bg == nil && fg == nil,
+                  "Immediate pasteboard readback after RTF copy yields plain text and light-cleaned RTF synchronously")
+
+        // Editing the RTF file on disk invalidates the cached payload via mtime/size check.
+        let updated = NSMutableAttributedString(string: "Updated RTF Note Content")
+        let updatedData = try updated.data(from: NSRange(location: 0, length: updated.length),
+                                           documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        try updatedData.write(to: rtfURL)
+        try fm.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: rtfURL.path)
+
+        line.copy(rtfID)
+        try check(pasteboard.string(forType: .string) == "Updated RTF Note Content",
+                  "Editing an RTF note on disk invalidates the cached copy payload")
+    }
+
+    func checkImmediateRevealPassThroughAndSlideCorridor() throws {
+        let testLine = self.line()
+        let p1 = try png("Reveal-1.png"), p2 = try png("Reveal-2.png", red: 0.75)
+        let p1ID = testLine.hang(p1, quietly: true)!
+        let p2ID = testLine.hang(p2, quietly: true)!
+
+        let delegate = AppDelegate(line: testLine)
+        let host = NSHostingView(rootView: LineView(line: testLine, motion: delegate.motionState))
+        host.sizingOptions = []
+        let dropView = LineDropView(line: testLine, content: host)
+        delegate.dropView = dropView
+        delegate.panel = LinePanel(content: dropView)
+        delegate.configurePanel(delegate.panel)
+        delegate.wireLineCallbacks()
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        delegate.panel.placeOnScreen(screen)
+        delegate.updateCapacity()
+        delegate.isPresent = true
+        delegate.wanted = true
+        defer {
+            delegate.setRevealed(false)
+            delegate.panel.orderOut(nil)
+        }
+
+        // Simulate stale tucked-away negative hitRects before SwiftUI reports post-reveal coordinates.
+        testLine.hitRects = [p1ID: CGRect(x: 100, y: -220, width: 140, height: 100)]
+        try check(delegate.panel.ignoresMouseEvents, "Panel starts mouse-transparent while tucked away")
+
+        delegate.setRevealed(true)
+        let fallback = Layout.fallbackHitRects(for: testLine, width: delegate.panel.frame.width)
+        guard let r1 = fallback[p1ID], let r2 = fallback[p2ID] else {
+            throw CheckFailed(message: "Missing deterministic fallback hitRects for revealed cards")
+        }
+        func screenPoint(flippedX: CGFloat, flippedY: CGFloat) -> NSPoint {
+            NSPoint(x: delegate.panel.frame.minX + flippedX,
+                    y: delegate.panel.frame.maxY - flippedY)
+        }
+        func windowPoint(flippedX: CGFloat, flippedY: CGFloat) -> NSPoint {
+            NSPoint(x: flippedX, y: delegate.panel.frame.height - flippedY)
+        }
+        func sendPanelClick(flippedX: CGFloat, flippedY: CGFloat, shift: Bool = false, count: Int = 1) {
+            let pt = windowPoint(flippedX: flippedX, flippedY: flippedY)
+            let flags: NSEvent.ModifierFlags = shift ? [.shift] : []
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = NSEvent.mouseEvent(with: type, location: pt, modifierFlags: flags,
+                                              timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: delegate.panel.windowNumber,
+                                              context: nil, eventNumber: 1, clickCount: count, pressure: 1)!
+                delegate.panel.sendEvent(event)
+            }
+        }
+
+        delegate.updateMousePassThrough(screenPoint(flippedX: r1.midX, flippedY: r1.midY))
+        try check(!delegate.panel.ignoresMouseEvents,
+                  "On reveal, panel disables mouse pass-through over card via fallback geometry before SwiftUI reports hitRects")
+
+        let gapX = (r1.maxX + r2.minX) / 2
+        delegate.updateMousePassThrough(screenPoint(flippedX: gapX, flippedY: r1.midY))
+        try check(delegate.panel.ignoresMouseEvents,
+                  "On reveal, gaps between cards stay mouse-transparent")
+
+        let corridorY: CGFloat = 4
+        delegate.updateMousePassThrough(screenPoint(flippedX: r1.midX, flippedY: corridorY))
+        try check(!delegate.panel.ignoresMouseEvents,
+                  "During slide-down reveal window, upper corridor above card accepts mouse events")
+
+        // Verify onHitRectsChanged updates pass-through immediately without waiting for tick().
+        testLine.hitRects = [p1ID: r1, p2ID: r2]
+        delegate.updateMousePassThrough(screenPoint(flippedX: gapX, flippedY: corridorY))
+        try check(delegate.panel.ignoresMouseEvents, "Gap stays transparent after hitRects update")
+        delegate.panel.ignoresMouseEvents = true
+        let savedHitRects = testLine.hitRects
+        testLine.hitRects = [:]
+        testLine.hitRects = savedHitRects
+        // Even if cursor isn't over card in test environment, verify corridor click routing works cleanly:
+        let beforeCorridorCopy = pasteboard.changeCount
+        sendPanelClick(flippedX: r1.midX, flippedY: corridorY)
+        try check(pasteboard.changeCount == beforeCorridorCopy + 1 && testLine.copiedIDs == [p1ID],
+                  "Clicking slide-down corridor when GrabView is not hit copies card immediately")
+
+        sendPanelClick(flippedX: r2.midX, flippedY: corridorY, shift: true)
+        try check(testLine.selectedIDs == [p2ID] && pasteboard.changeCount == beforeCorridorCopy + 1,
+                  "Shift-clicking slide-down corridor toggles selection without copying")
+
+        let beforeGapClick = pasteboard.changeCount
+        sendPanelClick(flippedX: gapX, flippedY: corridorY)
+        try check(pasteboard.changeCount == beforeGapClick && testLine.selectedIDs == [p2ID],
+                  "Clicking gap during reveal transition does not copy or alter selection")
+
+        try FileManager.default.removeItem(at: p1)
+        sendPanelClick(flippedX: r1.midX, flippedY: corridorY, count: 2)
+        try check(testLine.copiedIDs.isEmpty && testLine.selectedIDs.isEmpty,
+                  "Double-clicking slide-down corridor opens card and clears copied badge and prior selection")
+
+        // When hitTest already hits a GrabView, LinePanel must let GrabView handle it once (no double trigger).
+        let directGrab = GrabView(frame: NSRect(x: r2.minX,
+                                               y: delegate.panel.frame.height - r2.maxY,
+                                               width: r2.width,
+                                               height: r2.height))
+        var directClickCount = 0
+        directGrab.url = p2
+        directGrab.onClick = {
+            directClickCount += 1
+            testLine.copy(p2ID)
+        }
+        dropView.addSubview(directGrab)
+        defer { directGrab.removeFromSuperview() }
+        let beforeDirect = pasteboard.changeCount
+        sendPanelClick(flippedX: r2.midX, flippedY: r2.midY)
+        try check(directClickCount == 1 && pasteboard.changeCount == beforeDirect + 1 && testLine.copiedIDs == [p2ID],
+                  "Reveal fallback never double-triggers when hitTest already hits GrabView")
+
+        delegate.setRevealed(false)
+        try check(delegate.panel.ignoresMouseEvents, "Tucking away restores panel mouse pass-through immediately")
+    }
+
+    func checkMicroJitterClickVsDrag() throws {
+        let img = try png("Jitter.png")
+        let view = GrabView(frame: NSRect(x: 0, y: 0, width: 120, height: 90))
+        view.url = img
+        var clicks = 0
+        var reorders = 0
+        var externalDrags = 0
+        view.onClick = { clicks += 1 }
+        view.canReorder = { true }
+        view.onReorderBegin = { _, _, _ in
+            reorders += 1
+            return true
+        }
+        view.externalDragSessionHandler = { _, _ in
+            externalDrags += 1
+            return true
+        }
+
+        let start = NSPoint(x: 60, y: 45)
+        let jitterEnd = NSPoint(x: start.x + 4.5, y: start.y + 4.0) // hypot ≈ 6.02pt <= 7pt
+        for (type, pt) in [(NSEvent.EventType.leftMouseDown, start),
+                           (.leftMouseDragged, jitterEnd),
+                           (.leftMouseUp, jitterEnd)] {
+            let e = NSEvent.mouseEvent(with: type, location: pt, modifierFlags: [],
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+                                       context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            switch type {
+            case .leftMouseDown: view.mouseDown(with: e)
+            case .leftMouseDragged: view.mouseDragged(with: e)
+            case .leftMouseUp: view.mouseUp(with: e)
+            default: break
+            }
+        }
+        try check(clicks == 1 && reorders == 0 && externalDrags == 0 && !GrabView.isDragging,
+                  "Micro-jitter (<= 7pt) during single click still copies instead of starting drag")
+
+        let dragEnd = NSPoint(x: start.x + 8.5, y: start.y) // > 7pt
+        for (type, pt) in [(NSEvent.EventType.leftMouseDown, start),
+                           (.leftMouseDragged, dragEnd),
+                           (.leftMouseUp, dragEnd)] {
+            let e = NSEvent.mouseEvent(with: type, location: pt, modifierFlags: [],
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+                                       context: nil, eventNumber: 2, clickCount: 1, pressure: 1)!
+            switch type {
+            case .leftMouseDown: view.mouseDown(with: e)
+            case .leftMouseDragged: view.mouseDragged(with: e)
+            case .leftMouseUp: view.mouseUp(with: e)
+            default: break
+            }
+        }
+        GrabView.isDragging = false
+        try check(clicks == 1 && reorders == 1,
+                  "Intentional drag (> 7pt) enters reorder without triggering click copy")
     }
 
     func cleanUp() {
