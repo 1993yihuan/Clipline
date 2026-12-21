@@ -102,34 +102,26 @@ struct GrabArea: NSViewRepresentable {
             // Moved into a folder: it is saved where you wanted it.
             coordinator.line.prune()
         }
-        view.canReorder = { [weak coordinator] in
+        view.canDragScroll = { [weak coordinator] in
             guard let coordinator else { return false }
-            return coordinator.line.canReorder(coordinator.item.id)
+            return coordinator.line.canDragScroll(coordinator.item.id)
         }
-        view.isReorderActive = { [weak coordinator] in
+        view.isDragScrollActive = { [weak coordinator] in
             guard let coordinator else { return false }
-            return coordinator.line.reorder?.draggedID == coordinator.item.id
+            return coordinator.line.dragScrollID == coordinator.item.id
         }
-        view.onReorderBegin = { [weak coordinator] start, current, width in
+        view.isAnyDragScrolling = { [weak coordinator] in
+            coordinator?.line.isDragScrolling ?? false
+        }
+        view.onDragScrollBegin = { [weak coordinator] in
             guard let coordinator else { return false }
-            return coordinator.line.beginReorder(
-                coordinator.item.id,
-                atWindowX: current.x,
-                windowY: current.y,
-                startWindowX: start.x,
-                startWindowY: start.y,
-                panelWidth: width
-            )
+            return coordinator.line.beginDragScroll(sourceID: coordinator.item.id)
         }
-        view.onReorderUpdate = { [weak coordinator] current, width in
-            guard let coordinator else { return false }
-            return coordinator.line.updateReorder(windowX: current.x, windowY: current.y, panelWidth: width)
+        view.onDragScrollUpdate = { [weak coordinator] deltaX in
+            coordinator?.line.updateDragScroll(by: deltaX)
         }
-        view.onReorderCommit = { [weak coordinator] in
-            coordinator?.line.commitReorder()
-        }
-        view.onReorderCancel = { [weak coordinator] in
-            coordinator?.line.cancelReorder()
+        view.onDragScrollEnd = { [weak coordinator] in
+            coordinator?.line.endDragScroll()
         }
         view.secret = { [weak coordinator] in
             guard let coordinator, coordinator.item.isSecret else { return nil }
@@ -397,12 +389,12 @@ final class GrabView: NSView, NSDraggingSource {
     var onDragEnd: () -> Void = {}
     /// Test seam to intercept system `beginDraggingSession` in headless test runs.
     var externalDragSessionHandler: (([NSDraggingItem], NSEvent) -> Bool)?
-    var canReorder: () -> Bool = { false }
-    var isReorderActive: () -> Bool = { false }
-    var onReorderBegin: (NSPoint, NSPoint, CGFloat) -> Bool = { _, _, _ in false }
-    var onReorderUpdate: (NSPoint, CGFloat) -> Bool = { _, _ in false }
-    var onReorderCommit: () -> Void = {}
-    var onReorderCancel: () -> Void = {}
+    var canDragScroll: () -> Bool = { false }
+    var isDragScrollActive: () -> Bool = { false }
+    var isAnyDragScrolling: () -> Bool = { false }
+    var onDragScrollBegin: () -> Bool = { false }
+    var onDragScrollUpdate: (CGFloat) -> Void = { _ in }
+    var onDragScrollEnd: () -> Void = {}
     var onTrash: () -> Void = {}
     var onDiscard: () -> Void = {}
     var onLongPress: () -> Void = {}
@@ -418,8 +410,9 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     private var downPoint: NSPoint?
+    private var lastDragPoint: NSPoint?
     private var startedDrag = false
-    private var isReordering = false
+    private var isDragScrolling = false
     private var holdTimer: Timer?
     private var didLongPress = false
     private var pressedCross = false
@@ -429,22 +422,18 @@ final class GrabView: NSView, NSDraggingSource {
     /// How long you hold before Markup opens. Long enough not to fire on a
     /// slow click, short enough to feel deliberate.
     private static let holdDuration: TimeInterval = 0.45
-    /// Minimum pointer travel before a click turns into a reorder or external drag.
+    /// Minimum pointer travel before a click turns into a drag-scroll or external drag.
     static let dragThreshold: CGFloat = 7
     /// Dragging below the panel's bottom edge hands off to system file drag.
     private static let externalDragThresholdY: CGFloat = -12
 
-    private var panelWidth: CGFloat {
-        window?.contentView?.bounds.width ?? window?.frame.width ?? 0
-    }
-
-    private func cancelReorderIfNeeded() {
-        guard isReordering else { return }
-        isReordering = false
-        GrabView.isDragging = false
+    private func endDragScrollIfNeeded() {
+        guard isDragScrolling else { return }
+        isDragScrolling = false
         startedDrag = false
         downPoint = nil
-        onReorderCancel()
+        lastDragPoint = nil
+        onDragScrollEnd()
     }
 
     private func setHovered(_ hovered: Bool, deferStateUpdate: Bool = false) {
@@ -462,6 +451,7 @@ final class GrabView: NSView, NSDraggingSource {
 
     private func isPointerInsideNow() -> Bool {
         guard isHitTestingEnabled,
+              !isAnyDragScrolling(),
               let window,
               window.isVisible,
               !window.ignoresMouseEvents else { return false }
@@ -473,6 +463,7 @@ final class GrabView: NSView, NSDraggingSource {
 
     func syncHover(atScreenPoint screenPoint: NSPoint) {
         guard isHitTestingEnabled,
+              !isAnyDragScrolling(),
               let window,
               window.isVisible,
               !window.ignoresMouseEvents else {
@@ -497,8 +488,12 @@ final class GrabView: NSView, NSDraggingSource {
             setHovered(false, deferStateUpdate: true)
             return
         }
+        let dragScrolling = isAnyDragScrolling()
+        if dragScrolling {
+            setHovered(false, deferStateUpdate: true)
+        }
         var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
-        if isPointerInsideNow() {
+        if !dragScrolling, isPointerInsideNow() {
             options.insert(.assumeInside)
             setHovered(true, deferStateUpdate: true)
         }
@@ -509,7 +504,7 @@ final class GrabView: NSView, NSDraggingSource {
 
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
-        guard isHitTestingEnabled else { return }
+        guard isHitTestingEnabled, !isAnyDragScrolling() else { return }
         setHovered(true)
     }
 
@@ -522,7 +517,7 @@ final class GrabView: NSView, NSDraggingSource {
         super.viewDidMoveToWindow()
         if window == nil {
             endPress()
-            cancelReorderIfNeeded()
+            endDragScrollIfNeeded()
             setHovered(false, deferStateUpdate: true)
         } else {
             updateTrackingAreas()
@@ -543,7 +538,7 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     override func mouseDown(with event: NSEvent) {
-        cancelReorderIfNeeded()
+        endDragScrollIfNeeded()
         pressedCross = false
         if event.modifierFlags.contains(.shift) {
             downPoint = nil
@@ -573,6 +568,7 @@ final class GrabView: NSView, NSDraggingSource {
             return
         }
         downPoint = event.locationInWindow
+        lastDragPoint = nil
         startedDrag = false
         didLongPress = false
         onPressChange(true)
@@ -604,36 +600,30 @@ final class GrabView: NSView, NSDraggingSource {
 
     override func mouseDragged(with event: NSEvent) {
         let p = event.locationInWindow
-        if isReordering {
-            guard isReorderActive() else {
-                isReordering = false
-                GrabView.isDragging = false
+        if isDragScrolling {
+            guard isDragScrollActive() else {
+                isDragScrolling = false
                 startedDrag = false
                 downPoint = nil
+                lastDragPoint = nil
                 return
             }
-            if p.y < Self.externalDragThresholdY {
-                isReordering = false
-                onReorderCancel()
-                startExternalDrag(with: event)
-                return
-            }
-            if !onReorderUpdate(p, panelWidth) {
-                isReordering = false
-                GrabView.isDragging = false
-                startedDrag = false
-                downPoint = nil
-            }
+            let prev = lastDragPoint ?? p
+            lastDragPoint = p
+            onDragScrollUpdate(p.x - prev.x)
             return
         }
 
         guard let start = downPoint, !startedDrag, url != nil || secret != nil else { return }
-        guard hypot(p.x - start.x, p.y - start.y) > Self.dragThreshold, !didLongPress else { return }
+        let dx = p.x - start.x
+        let dy = p.y - start.y
+        guard hypot(dx, dy) > Self.dragThreshold, !didLongPress else { return }
         startedDrag = true
         endPress()
-        if p.y >= Self.externalDragThresholdY, canReorder(), onReorderBegin(start, p, panelWidth) {
-            isReordering = true
-            GrabView.isDragging = true
+        if p.y >= Self.externalDragThresholdY, abs(dx) >= abs(dy), canDragScroll(), onDragScrollBegin() {
+            isDragScrolling = true
+            lastDragPoint = p
+            onDragScrollUpdate(dx)
             return
         }
         startExternalDrag(with: event)
@@ -723,13 +713,13 @@ final class GrabView: NSView, NSDraggingSource {
 
     override func mouseUp(with event: NSEvent) {
         endPress()
-        if isReordering {
-            isReordering = false
-            GrabView.isDragging = false
+        if isDragScrolling {
+            isDragScrolling = false
             startedDrag = false
             downPoint = nil
+            lastDragPoint = nil
             didLongPress = false
-            onReorderCommit()
+            onDragScrollEnd()
             return
         }
         if pressedCross {
@@ -743,14 +733,15 @@ final class GrabView: NSView, NSDraggingSource {
             onClick()
         }
         downPoint = nil
+        lastDragPoint = nil
         startedDrag = false
         didLongPress = false
     }
 
     override func rightMouseDown(with event: NSEvent) {
         guard !isHeld else { return }
-        if isReordering {
-            cancelReorderIfNeeded()
+        if isDragScrolling {
+            endDragScrollIfNeeded()
             return
         }
         endPress()

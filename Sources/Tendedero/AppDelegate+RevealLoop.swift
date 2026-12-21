@@ -6,7 +6,7 @@ extension AppDelegate {
         let isShowingMenu: Bool
         let pressedID: UUID?
         let draggingID: UUID?
-        let reorderingID: UUID?
+        let isDragScrolling: Bool
         let heldCount: Int
     }
 
@@ -190,6 +190,7 @@ extension AppDelegate {
         lastTickMouse = nil
         lastTickHitVersion = .max
         lastTickInRevealTransition = on
+        lastTickCanScroll = line.canScroll
         // It always comes down showing the newest.
         if on { line.scroll = 0 }
         // Tucked away, the line leaves no window behind: an invisible strip
@@ -203,6 +204,8 @@ extension AppDelegate {
             updateMousePassThrough(NSEvent.mouseLocation)
         } else {
             panel.resetRevealFallbackClick()
+            panel.resetGapDrag()
+            line.endDragScroll()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 guard let self, !self.isRevealed else { return }
                 self.panel.orderOut(nil)
@@ -211,10 +214,6 @@ extension AppDelegate {
         if !on {
             motionState.reset()
             lastMotionGate = nil
-            if line.reorder != nil {
-                line.cancelReorder()
-                if line.draggingID == nil { GrabView.isDragging = false }
-            }
             // Tucked away by any means, a search under way ends with it.
             if searchBar?.isShown == true { endSearch(tuckAway: false) }
             zoom.hide()
@@ -230,6 +229,7 @@ extension AppDelegate {
             pinned = false
             peekUntil = .distantPast
             panel.ignoresMouseEvents = true
+            panel.syncGrabViewHovers(atScreenPoint: NSEvent.mouseLocation)
             // Opened on purpose lasts until the line tucks away, however that
             // happens: an empty line then goes, as with the shortcut, and over
             // a full screen app the line goes too.
@@ -355,7 +355,7 @@ extension AppDelegate {
     }
 
     func handleRevealedMouseMove(at mouse: NSPoint = NSEvent.mouseLocation) {
-        guard wanted, isRevealed, panel != nil, !GrabView.isDragging else { return }
+        guard wanted, isRevealed, panel != nil, !GrabView.isDragging, !line.isDragScrolling else { return }
         updateMousePassThrough(mouse)
     }
 
@@ -578,12 +578,15 @@ extension AppDelegate {
 
         let searching = searchBar?.isShown == true
         let inRevealTransition = isInRevealTransition(now: now)
+        let canScroll = line.canScroll
         let stationary = lastTickMouse == mouse
             && lastTickHitVersion == line.hitRectsVersion
             && lastTickPanelFrame == panel.frame
             && lastTickSearching == searching
             && lastTickInRevealTransition == inRevealTransition
+            && lastTickCanScroll == canScroll
             && !GrabView.isDragging
+            && !line.isDragScrolling
             && !GrabView.isShowingMenu
             && !keyboardHasLine
 
@@ -599,6 +602,7 @@ extension AppDelegate {
             lastTickPanelFrame = panel.frame
             lastTickSearching = searching
             lastTickInRevealTransition = inRevealTransition
+            lastTickCanScroll = canScroll
             let screenUnderPointer = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
             let inMenuBar = screenUnderPointer.map { NSMouseInRect(mouse, Self.menuBarBand(of: $0), false) } ?? false
             if !inMenuBar { menuBarSuppressed = false }
@@ -629,7 +633,7 @@ extension AppDelegate {
         // A search keeps the line down until Escape or a click elsewhere, and
         // Keep the line down while something hangs on it.
         let keptDown = Self.keepsDown && line.liveCount > 0
-        let busy = keptDown || pinned || searching || atUndoAnchor || GrabView.isDragging || GrabView.isShowingMenu || Share.shared.isOpen
+        let busy = keptDown || pinned || searching || atUndoAnchor || GrabView.isDragging || line.isDragScrolling || GrabView.isShowingMenu || Share.shared.isOpen
             || isExternalDropActive || line.pressedID != nil || now < peekUntil
         if isExternalDropActive && NSEvent.pressedMouseButtons == 0 && !(dropView?.isPerformingDrop ?? false) {
             scheduleExternalDropCleanupIfNeeded()
@@ -680,7 +684,7 @@ extension AppDelegate {
     /// dragging, in a card's menu, or while one of our windows is in front,
     /// like Quick Look.
     private func updateZoom(_ mouse: NSPoint) {
-        guard Zoom.isEnabled, !GrabView.isDragging, !GrabView.isShowingMenu, NSApp.keyWindow == nil,
+        guard Zoom.isEnabled, !GrabView.isDragging, !line.isDragScrolling, !GrabView.isShowingMenu, NSApp.keyWindow == nil,
               let screen = panel.screen else {
             zoom.hide()
             return
@@ -716,13 +720,13 @@ extension AppDelegate {
         let isDragging = GrabView.isDragging
         let draggingID = line.draggingID
         let pressedID = line.pressedID
-        let reorderingID = line.reorder?.draggedID
+        let isDragScrolling = line.isDragScrolling
         let gate = MotionGate(
             isDragging: isDragging,
             isShowingMenu: menuOpen,
             pressedID: pressedID,
             draggingID: draggingID,
-            reorderingID: reorderingID,
+            isDragScrolling: isDragScrolling,
             heldCount: line.heldCount
         )
 
@@ -740,8 +744,8 @@ extension AppDelegate {
         for (id, rect) in hitRects {
             guard let idx = line.itemIndexByID[id], idx < line.items.count else { continue }
             let item = line.items[idx]
-            let suppressed = menuOpen || isDragging || item.held || item.falling || item.flying
-                || id == draggingID || id == pressedID || id == reorderingID
+            let suppressed = menuOpen || isDragging || isDragScrolling || item.held || item.falling || item.flying
+                || id == draggingID || id == pressedID
             motionInputsScratch.append(CardMotionInput(id: id, rect: rect, isSuppressed: suppressed))
         }
         motionState.step(mouseInPanel: flipped, cards: motionInputsScratch, globalSuppressed: menuOpen,
@@ -762,6 +766,21 @@ extension AppDelegate {
         }
         targetPanel.onRevealFallbackAction = { [weak self] action in
             self?.handleRevealFallbackAction(action)
+        }
+        targetPanel.canGapDragScroll = { [weak self] in
+            self?.line.canScroll ?? false
+        }
+        targetPanel.onGapDragScrollBegin = { [weak self] in
+            self?.line.beginDragScroll(sourceID: nil) ?? false
+        }
+        targetPanel.onGapDragScrollUpdate = { [weak self] deltaX in
+            self?.line.updateDragScroll(by: deltaX)
+        }
+        targetPanel.onGapDragScrollEnd = { [weak self] in
+            self?.line.endDragScroll()
+        }
+        targetPanel.onCancelActiveDragScroll = { [weak self] in
+            self?.line.endDragScroll()
         }
     }
 
@@ -785,8 +804,14 @@ extension AppDelegate {
         return CGRect(x: expandedX, y: rect.minY - 4, width: expandedWidth, height: rect.height + 8)
     }
 
+    static func scrollBand(from rects: [UUID: CGRect], extendToTop: Bool) -> CGRect? {
+        let union = rects.values.reduce(CGRect.null) { $0.union($1) }
+        guard !union.isNull else { return nil }
+        return hitTestRect(union, extendToTop: extendToTop)
+    }
+
     func revealFallbackTarget(at flipped: CGPoint) -> LinePanel.RevealFallbackTarget? {
-        guard isInRevealTransition(), !GrabView.isDragging, !GrabView.isShowingMenu else { return nil }
+        guard isInRevealTransition(), !GrabView.isDragging, !line.isDragScrolling, !GrabView.isShowingMenu else { return nil }
         let rects = effectiveHitRects()
         for item in line.shown where !item.falling {
             guard let rect = rects[item.id] else { continue }
@@ -820,10 +845,10 @@ extension AppDelegate {
     }
 
     /// The panel spans the whole width of the screen, so it only accepts the
-    /// mouse while the cursor is over a photo. Everywhere else, clicks go to
-    /// whatever is underneath.
+    /// mouse while the cursor is over a photo (or over the visible card band
+    /// when the line can scroll). Everywhere else, clicks go to whatever is underneath.
     func updateMousePassThrough(_ mouse: NSPoint) {
-        guard !GrabView.isDragging else { return }
+        guard !GrabView.isDragging, !line.isDragScrolling else { return }
         if isExternalDropActive {
             if panel.ignoresMouseEvents { panel.ignoresMouseEvents = false }
             return
@@ -836,11 +861,16 @@ extension AppDelegate {
         let local = panel.convertPoint(fromScreen: mouse)
         let flipped = CGPoint(x: local.x, y: panel.frame.height - local.y)
         let extendToTop = isInRevealTransition()
-        let overPhoto = effectiveHitRects().values.contains {
+        let rects = effectiveHitRects()
+        let overPhoto = rects.values.contains {
             Self.hitTestRect($0, extendToTop: extendToTop).contains(flipped)
         }
-        if panel.ignoresMouseEvents == overPhoto {
-            panel.ignoresMouseEvents = !overPhoto
+        let inScrollBand = !overPhoto
+            && line.canScroll
+            && (Self.scrollBand(from: rects, extendToTop: extendToTop)?.contains(flipped) ?? false)
+        let shouldCapture = overPhoto || inScrollBand
+        if panel.ignoresMouseEvents == shouldCapture {
+            panel.ignoresMouseEvents = !shouldCapture
         }
         panel.syncGrabViewHovers(atScreenPoint: mouse)
     }
@@ -895,7 +925,7 @@ extension AppDelegate {
     }
 
     private func handleExternalMouseDragged() {
-        guard !GrabView.isDragging, line.draggingID == nil, line.reorder == nil else { return }
+        guard !GrabView.isDragging, line.draggingID == nil, !line.isDragScrolling else { return }
         if !externalDragConfirmed {
             guard let baseCount = dragPasteboardCountAtMouseDown else { return }
             let dragPB = NSPasteboard(name: .drag)

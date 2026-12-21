@@ -407,7 +407,7 @@ struct CheckFailed: Error { let message: String }
         try check(abs(slowAim.pitch) < 0.05 && abs(slowAim.yaw) < 0.05,
                   "Slow aiming inside settled card keeps 3D tilt steady at 0°")
 
-        // Suppression (pressed/dragging/reordering/held) rapidly levels both 3D and 2D swing.
+        // Suppression (pressed/dragging/held) rapidly levels both 3D and 2D swing.
         var supEngine = CardMotionEngine()
         _ = supEngine.step(mouseInPanel: CGPoint(x: 240, y: 76), cards: [normalCard], now: 1.00)
         _ = supEngine.step(mouseInPanel: CGPoint(x: 340, y: 76), cards: [normalCard], now: 1.033)
@@ -419,7 +419,7 @@ struct CheckFailed: Error { let message: String }
             supOut = supEngine.step(mouseInPanel: CGPoint(x: 800, y: 400), cards: [suppressedCard], now: 1.2 + Double(i) / 30.0)[id]!
         }
         try check(abs(supOut.pitch) < 0.05 && abs(supOut.yaw) < 0.05 && abs(supOut.breezeAngle) < 0.05,
-                  "Suppressed card (pressed/dragging/reordering/held) converges to 0° (out=\(supOut))")
+                  "Suppressed card (pressed/dragging/held) converges to 0° (out=\(supOut))")
 
         // Global suppression (menu open) freezes and converges.
         var menuEngine = CardMotionEngine()

@@ -30,7 +30,7 @@ final class LineDropView: NSView {
 
     func shouldReject(pasteboard: NSPasteboard, draggingSource: Any?) -> Bool {
         if draggingSource != nil { return true }
-        if GrabView.isDragging || line.draggingID != nil || line.reorder != nil { return true }
+        if GrabView.isDragging || line.draggingID != nil || line.isDragScrolling { return true }
         return !DropPayload.canAccept(pasteboard)
     }
 

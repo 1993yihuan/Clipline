@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lastTickInside = false
     var lastTickSearching = false
     var lastTickInRevealTransition = false
+    var lastTickCanScroll = false
     static var menuBarBandCache: [ObjectIdentifier: NSRect] = [:]
     static var notchCache: [ObjectIdentifier: NSRect?] = [:]
     /// Once a minute, photos past Keep on line's For how long leave the line.
@@ -330,6 +331,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         line.onHitRectsChanged = { [weak self] in
             guard let self, self.isRevealed else { return }
             self.updateMousePassThrough(NSEvent.mouseLocation)
+        }
+        line.onDragScrollChanged = { [weak self] isDragScrolling in
+            guard let self, let panel = self.panel else { return }
+            if isDragScrolling {
+                self.zoom.hide()
+                panel.syncGrabViewHovers(atScreenPoint: NSEvent.mouseLocation)
+            } else if self.isRevealed {
+                self.updateMousePassThrough(NSEvent.mouseLocation)
+            } else {
+                if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+                panel.syncGrabViewHovers(atScreenPoint: NSEvent.mouseLocation)
+            }
         }
     }
 
@@ -750,6 +763,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Line.keepOnLine = n
         updateCapacity()
         line.trim()
+        if isRevealed { updateMousePassThrough(NSEvent.mouseLocation) }
         settingsDidChange()
         line.refreshPathFlags()
     }

@@ -7,13 +7,11 @@ struct PeggedView: View, Equatable {
     let copied: Bool
     let selected: Bool
     let dragging: Bool
-    let reordering: Bool
     let highlighted: Bool
     let pressed: Bool
     let hovering: Bool
     let commandNumber: Int?
     let gust: Int
-    let settleToken: UInt64
     let initiallyArrived: Bool
     let onArrived: () -> Void
     let line: Line
@@ -26,13 +24,11 @@ struct PeggedView: View, Equatable {
         copied: Bool,
         selected: Bool,
         dragging: Bool,
-        reordering: Bool,
         highlighted: Bool,
         pressed: Bool,
         hovering: Bool = false,
         commandNumber: Int?,
         gust: Int,
-        settleToken: UInt64,
         initiallyArrived: Bool,
         onArrived: @escaping () -> Void,
         line: Line
@@ -41,13 +37,11 @@ struct PeggedView: View, Equatable {
         self.copied = copied
         self.selected = selected
         self.dragging = dragging
-        self.reordering = reordering
         self.highlighted = highlighted
         self.pressed = pressed
         self.hovering = hovering
         self.commandNumber = commandNumber
         self.gust = gust
-        self.settleToken = settleToken
         self.initiallyArrived = initiallyArrived
         self.onArrived = onArrived
         self.line = line
@@ -59,17 +53,15 @@ struct PeggedView: View, Equatable {
             && lhs.copied == rhs.copied
             && lhs.selected == rhs.selected
             && lhs.dragging == rhs.dragging
-            && lhs.reordering == rhs.reordering
             && lhs.highlighted == rhs.highlighted
             && lhs.pressed == rhs.pressed
             && lhs.hovering == rhs.hovering
             && lhs.commandNumber == rhs.commandNumber
             && lhs.gust == rhs.gust
-            && lhs.settleToken == rhs.settleToken
             && lhs.line === rhs.line
     }
 
-    private var lifted: Bool { hovering || highlighted || reordering }
+    private var lifted: Bool { hovering || highlighted }
 
     /// Visual weight varies by glyph complexity so the hide and unpin symbols
     /// read at the same optical size as the cross inside the 20×20pt button.
@@ -102,7 +94,6 @@ struct PeggedView: View, Equatable {
         .onChange(of: item.flying) { was, now in if was && !now { land() } }
         .onChange(of: gust) { _, _ in breeze() }
         .onChange(of: copied) { _, isCopied in if isCopied { nudge(3) } }
-        .onChange(of: settleToken) { _, _ in nudge(2.2) }
     }
 
     /// The photo fits inside the card area keeping its proportions, so the
@@ -219,14 +210,13 @@ struct PeggedView: View, Equatable {
                         .allowsHitTesting(false)
                 }
             }
-            .shadow(color: .black.opacity(reordering ? 0.30 : (lifted ? 0.26 : 0.18)),
-                    radius: reordering ? 18 : (lifted ? 14 : 10),
-                    y: reordering ? 12 : (lifted ? 8 : 5))
+            .shadow(color: .black.opacity(lifted ? 0.26 : 0.18),
+                    radius: lifted ? 14 : 10,
+                    y: lifted ? 8 : 5)
             // Holding presses the photo in slowly, so a long press feels like
             // it is building up to something.
-            .scaleEffect(pressed ? 0.95 : (reordering ? 1.05 : (lifted ? 1.035 : 1)), anchor: .top)
+            .scaleEffect(pressed ? 0.95 : (lifted ? 1.035 : 1), anchor: .top)
             .animation(pressed ? .easeInOut(duration: 0.45) : .spring(response: 0.3, dampingFraction: 0.6), value: pressed)
-            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: reordering)
             .opacity(dragging ? 0.45 : 1)
             .overlay(alignment: .topLeading) {
                 // Drawn here, clicked through GrabView, which sits on top. A
@@ -241,7 +231,7 @@ struct PeggedView: View, Equatable {
                     .frame(width: 20, height: 20)
                     .glassFrame(circle: true)
                     .padding(3)
-                    .opacity(hovering && !dragging && !reordering && !item.held ? 1 : 0)
+                    .opacity(hovering && !dragging && !item.held ? 1 : 0)
                     .scaleEffect(hovering ? 1 : 0.6)
                     .allowsHitTesting(false)
             }

@@ -521,6 +521,7 @@ struct CheckFailed: Error { let message: String }
         try checkLargeAndLazyClipboardCopies()
         try checkRTFNoteImmediateLazyCopy()
         try checkImmediateRevealPassThroughAndSlideCorridor()
+        try checkScrollableGapAndDragScrollBehavior()
         try checkMicroJitterClickVsDrag()
         try checkActiveSwayAndTiltHitTestingAndInteractions()
         try checkDesktopCopies()
@@ -1146,19 +1147,361 @@ struct CheckFailed: Error { let message: String }
         try check(delegate.panel.ignoresMouseEvents, "Tucking away restores panel mouse pass-through immediately")
     }
 
+    func checkScrollableGapAndDragScrollBehavior() throws {
+        let savedKeep = Line.keepOnLine
+        defer { Line.keepOnLine = savedKeep }
+
+        let testLine = self.line()
+        Line.keepOnLine = 100
+        testLine.visibleCount = 4
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        let neededCards = max(10, Int(ceil(screen.visibleFrame.width / Layout.spacing)) + 4)
+        var ids: [UUID] = []
+        var urls: [URL] = []
+        for i in 0..<neededCards {
+            let url = try png("GapScroll-\(i).png", red: CGFloat(i % 10) * 0.1)
+            urls.append(url)
+            ids.append(testLine.hang(url, quietly: true)!)
+        }
+
+        let delegate = AppDelegate(line: testLine)
+        let host = NSHostingView(rootView: LineView(line: testLine, motion: delegate.motionState))
+        host.sizingOptions = []
+        let dropView = LineDropView(line: testLine, content: host)
+        delegate.dropView = dropView
+        delegate.panel = LinePanel(content: dropView)
+        delegate.configurePanel(delegate.panel)
+        delegate.wireLineCallbacks()
+        delegate.panel.placeOnScreen(screen)
+        testLine.visibleCount = 4
+        delegate.isPresent = true
+        delegate.wanted = true
+        delegate.setRevealed(true)
+        pump(0.45)
+        delegate.mouseTimer?.invalidate()
+        delegate.mouseTimer = nil
+        defer {
+            delegate.setRevealed(false)
+            delegate.panel.orderOut(nil)
+        }
+
+        let rects = delegate.effectiveHitRects()
+        let orderedRects = rects.values.sorted { $0.minX < $1.minX }
+        try check(orderedRects.count >= 2 && testLine.canScroll,
+                  "Scrollable line exposes visible cards and canScroll == true")
+
+        let first = orderedRects[0]
+        let second = orderedRects[1]
+        let union = orderedRects.reduce(CGRect.null) { $0.union($1) }
+        let gapX = (first.maxX + second.minX) / 2
+        let midY = first.midY
+
+        func screenPoint(flippedX: CGFloat, flippedY: CGFloat) -> NSPoint {
+            NSPoint(x: delegate.panel.frame.minX + flippedX,
+                    y: delegate.panel.frame.maxY - flippedY)
+        }
+        func windowPoint(flippedX: CGFloat, flippedY: CGFloat) -> NSPoint {
+            NSPoint(x: flippedX, y: delegate.panel.frame.height - flippedY)
+        }
+        func sendMouse(_ type: NSEvent.EventType, windowPt: NSPoint, flags: NSEvent.ModifierFlags = [], count: Int = 1) {
+            let e = NSEvent.mouseEvent(with: type, location: windowPt, modifierFlags: flags,
+                                       timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: delegate.panel.windowNumber,
+                                       context: nil, eventNumber: 1, clickCount: count, pressure: 1)!
+            delegate.panel.sendEvent(e)
+        }
+
+        // 1. Pass-through envelope checks for scrollable line
+        delegate.updateMousePassThrough(screenPoint(flippedX: first.midX, flippedY: midY))
+        try check(!delegate.panel.ignoresMouseEvents, "Card center disables mouse pass-through")
+
+        delegate.updateMousePassThrough(screenPoint(flippedX: gapX, flippedY: midY))
+        try check(!delegate.panel.ignoresMouseEvents,
+                  "Scrollable line disables mouse pass-through in gaps between visible cards")
+
+        delegate.updateMousePassThrough(screenPoint(flippedX: gapX, flippedY: union.maxY + 14))
+        try check(delegate.panel.ignoresMouseEvents,
+                  "Area below visible card band stays mouse-transparent even when scrollable")
+
+        delegate.updateMousePassThrough(screenPoint(flippedX: max(1, union.minX - 20), flippedY: midY))
+        try check(delegate.panel.ignoresMouseEvents,
+                  "Left edge outside visible card band stays mouse-transparent even when scrollable")
+
+        delegate.updateMousePassThrough(screenPoint(flippedX: min(delegate.panel.frame.width - 1, union.maxX + 20), flippedY: midY))
+        try check(delegate.panel.ignoresMouseEvents,
+                  "Right edge outside visible card band stays mouse-transparent even when scrollable")
+
+        // Search mode disables canScroll and restores gap pass-through
+        testLine.query = "GapScroll-\(neededCards - 1)"
+        delegate.updateMousePassThrough(screenPoint(flippedX: gapX, flippedY: midY))
+        try check(!testLine.canScroll && delegate.panel.ignoresMouseEvents,
+                  "Search mode disables canScroll and restores gap pass-through")
+        testLine.query = ""
+        pump(0.1)
+
+        // 2. Scroll wheel in gap updates line.scroll
+        delegate.updateMousePassThrough(screenPoint(flippedX: gapX, flippedY: midY))
+        let wheelCG = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 90, wheel3: 0)!
+        let wheelEvent = NSEvent(cgEvent: wheelCG)!
+        delegate.panel.sendEvent(wheelEvent)
+        try check(abs(testLine.scroll - 90) < 0.5,
+                  "Scroll wheel delivered to gap updates line.scroll (scroll=\(testLine.scroll))")
+
+        let wheelBackCG = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: -90, wheel3: 0)!
+        delegate.panel.sendEvent(NSEvent(cgEvent: wheelBackCG)!)
+        try check(abs(testLine.scroll) < 0.5, "Scroll wheel back returns scroll to 0")
+
+        // 3. Gap click (<= 4pt) neither scrolls nor copies; gap drag (> 4pt) pans 1:1
+        pasteboard.clearContents()
+        let beforeGapCopy = pasteboard.changeCount
+        let gapWinPt = windowPoint(flippedX: gapX, flippedY: midY)
+        sendMouse(.leftMouseDown, windowPt: gapWinPt)
+        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x + 3, y: gapWinPt.y))
+        sendMouse(.leftMouseUp, windowPt: NSPoint(x: gapWinPt.x + 3, y: gapWinPt.y))
+        try check(testLine.scroll == 0 && !testLine.isDragScrolling && pasteboard.changeCount == beforeGapCopy,
+                  "Gap micro-click (<= 4pt) does not scroll or copy")
+
+        sendMouse(.leftMouseDown, windowPt: gapWinPt)
+        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x + 60, y: gapWinPt.y))
+        try check(testLine.isDragScrolling && abs(testLine.scroll - 60) < 0.5,
+                  "Gap left-drag (> 4pt) enters drag-scroll and pans line 1:1 right (scroll=\(testLine.scroll))")
+        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x + 110, y: gapWinPt.y))
+        try check(abs(testLine.scroll - 110) < 0.5,
+                  "Continued gap left-drag keeps 1:1 panning (scroll=\(testLine.scroll))")
+        sendMouse(.leftMouseUp, windowPt: NSPoint(x: gapWinPt.x + 110, y: gapWinPt.y))
+        try check(!testLine.isDragScrolling && abs(testLine.scroll - 110) < 0.5 && pasteboard.changeCount == beforeGapCopy,
+                  "Gap drag release stops drag-scroll cleanly without copying")
+
+        // Right-click during gap drag cancels drag-scroll
+        sendMouse(.leftMouseDown, windowPt: gapWinPt)
+        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x + 25, y: gapWinPt.y))
+        try check(testLine.isDragScrolling, "Second gap drag enters active drag-scroll")
+        sendMouse(.rightMouseDown, windowPt: gapWinPt)
+        try check(!testLine.isDragScrolling, "Right-click mid-drag cancels active drag-scroll")
+        testLine.scroll = 0
+        pump(0.1)
+
+        // 4. Card left-drag: horizontal pans even when card scrolls off-screen; downward starts external drag
+        func allGrabs(_ view: NSView) -> [GrabView] {
+            (view as? GrabView).map { [$0] } ?? view.subviews.flatMap(allGrabs)
+        }
+        let newestURL = urls.last!
+        guard let cardGrab = allGrabs(dropView).first(where: { $0.url == newestURL }) else {
+            throw CheckFailed(message: "Missing mounted GrabView for newest card")
+        }
+        var externalStarts = 0
+        var longPresses = 0
+        cardGrab.externalDragSessionHandler = { _, _ in
+            externalStarts += 1
+            return true
+        }
+        cardGrab.onLongPress = { longPresses += 1 }
+
+        let cardWinStart = cardGrab.convert(NSPoint(x: cardGrab.bounds.midX, y: cardGrab.bounds.midY), to: nil)
+        let cardScreenStart = delegate.panel.convertPoint(toScreen: cardWinStart)
+        delegate.updateMousePassThrough(cardScreenStart)
+        try check(!delegate.panel.ignoresMouseEvents, "Pointer over starting card disables pass-through before drag")
+        let beforeCardPB = pasteboard.changeCount
+        let cardDown = NSEvent.mouseEvent(with: .leftMouseDown, location: cardWinStart, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: delegate.panel.windowNumber,
+                                          context: nil, eventNumber: 10, clickCount: 1, pressure: 1)!
+        cardGrab.mouseDown(with: cardDown)
+        let cardDrag1 = NSEvent.mouseEvent(with: .leftMouseDragged,
+                                           location: NSPoint(x: cardWinStart.x + 80, y: cardWinStart.y),
+                                           modifierFlags: [],
+                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: delegate.panel.windowNumber,
+                                           context: nil, eventNumber: 11, clickCount: 1, pressure: 1)!
+        cardGrab.mouseDragged(with: cardDrag1)
+        pump(0.5) // Exceeds 0.45s holdDuration to verify long press was cancelled
+        try check(testLine.isDragScrolling && testLine.dragScrollID == ids.last
+                  && abs(testLine.scroll - 80) < 0.5 && externalStarts == 0 && longPresses == 0,
+                  "Horizontal drag on card (> 7pt) cancels long press and pans line 1:1 without starting external drag")
+
+        // Drag far enough right that the starting card scrolls completely past the right edge,
+        // disabling its hit testing while drag-scroll event delivery stays unbroken.
+        let offscreenDragX = ceil(delegate.panel.frame.width / 2) + 200
+        let cardDragFar = NSEvent.mouseEvent(with: .leftMouseDragged,
+                                             location: NSPoint(x: cardWinStart.x + offscreenDragX, y: cardWinStart.y),
+                                             modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: delegate.panel.windowNumber,
+                                             context: nil, eventNumber: 12, clickCount: 1, pressure: 1)!
+        cardGrab.mouseDragged(with: cardDragFar)
+        pump(0.15)
+        try check(cardGrab.window != nil && !cardGrab.isHitTestingEnabled
+                  && cardGrab.hitTest(NSPoint(x: cardGrab.bounds.midX, y: cardGrab.bounds.midY)) == nil
+                  && testLine.isDragScrolling && testLine.scroll >= offscreenDragX - 0.5,
+                  "Starting card GrabView stays mounted with isHitTestingEnabled == false and keeps receiving drag updates off-screen (scroll=\(testLine.scroll), width=\(delegate.panel.frame.width), isHitTestingEnabled=\(cardGrab.isHitTestingEnabled))")
+
+        let cardDragFurther = NSEvent.mouseEvent(with: .leftMouseDragged,
+                                                 location: NSPoint(x: cardWinStart.x + offscreenDragX + 40, y: cardWinStart.y),
+                                                 modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: delegate.panel.windowNumber,
+                                                 context: nil, eventNumber: 13, clickCount: 1, pressure: 1)!
+        cardGrab.mouseDragged(with: cardDragFurther)
+        try check(testLine.scroll >= offscreenDragX + 39.5 && testLine.isDragScrolling,
+                  "Off-screen GrabView with isHitTestingEnabled == false still delivers subsequent mouseDragged updates")
+
+        // Dragging across edge/empty space while drag-scrolling must not flicker pass-through or card hover
+        let prevHover = cardGrab.onHoverChange
+        var cardHoverLog: [Bool] = []
+        cardGrab.onHoverChange = { state in
+            cardHoverLog.append(state)
+            prevHover(state)
+        }
+        let hoverEventDuringScroll = NSEvent.enterExitEvent(
+            with: .mouseEntered,
+            location: NSPoint(x: cardGrab.bounds.midX, y: cardGrab.bounds.midY),
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: delegate.panel.windowNumber,
+            context: nil, eventNumber: 14, trackingNumber: 0, userData: nil
+        )!
+        cardGrab.mouseEntered(with: hoverEventDuringScroll)
+        delegate.handleRevealedMouseMove(at: screenPoint(flippedX: gapX, flippedY: union.maxY + 20))
+        try check(!delegate.panel.ignoresMouseEvents && cardHoverLog.isEmpty,
+                  "Active drag-scroll suppresses hover re-entry and panel pass-through jitter")
+
+        let cardUp = NSEvent.mouseEvent(with: .leftMouseUp,
+                                        location: NSPoint(x: cardWinStart.x + offscreenDragX + 40, y: cardWinStart.y),
+                                        modifierFlags: [],
+                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: delegate.panel.windowNumber,
+                                        context: nil, eventNumber: 15, clickCount: 1, pressure: 1)!
+        cardGrab.mouseUp(with: cardUp)
+        cardGrab.onHoverChange = prevHover
+        try check(!testLine.isDragScrolling && pasteboard.changeCount == beforeCardPB && testLine.copiedIDs.isEmpty,
+                  "Releasing card drag-scroll ends panning cleanly without triggering click copy")
+
+        // Hover state is cleared on drag-scroll start (no stale hover zoom/close badge)
+        testLine.scroll = 0
+        pump(0.35)
+        let cardCenterWin = cardGrab.convert(NSPoint(x: cardGrab.bounds.midX, y: cardGrab.bounds.midY), to: nil)
+        let cardCenterScreen = delegate.panel.convertPoint(toScreen: cardCenterWin)
+        let prevVisibleHover = cardGrab.onHoverChange
+        var visibleHoverLog: [Bool] = []
+        cardGrab.onHoverChange = { state in
+            visibleHoverLog.append(state)
+            prevVisibleHover(state)
+        }
+        delegate.updateMousePassThrough(cardCenterScreen)
+        cardGrab.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: cardCenterWin, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: delegate.panel.windowNumber,
+                                                    context: nil, eventNumber: 16, clickCount: 1, pressure: 1)!)
+        cardGrab.mouseDragged(with: NSEvent.mouseEvent(with: .leftMouseDragged,
+                                                       location: NSPoint(x: cardCenterWin.x + 20, y: cardCenterWin.y),
+                                                       modifierFlags: [],
+                                                       timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: delegate.panel.windowNumber,
+                                                       context: nil, eventNumber: 17, clickCount: 1, pressure: 1)!)
+        try check(visibleHoverLog == [true, false] && testLine.isDragScrolling,
+                  "Starting drag-scroll clears any prior card hover state immediately (hoverLog=\(visibleHoverLog))")
+        cardGrab.mouseUp(with: NSEvent.mouseEvent(with: .leftMouseUp,
+                                                  location: NSPoint(x: cardCenterWin.x + 20, y: cardCenterWin.y),
+                                                  modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: delegate.panel.windowNumber,
+                                                  context: nil, eventNumber: 18, clickCount: 1, pressure: 1)!)
+        cardGrab.onHoverChange = prevVisibleHover
+        testLine.scroll = 0
+        pump(0.1)
+        let downStart = cardGrab.convert(NSPoint(x: cardGrab.bounds.midX, y: cardGrab.bounds.midY), to: nil)
+        let downMouse = NSEvent.mouseEvent(with: .leftMouseDown, location: downStart, modifierFlags: [],
+                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: delegate.panel.windowNumber,
+                                           context: nil, eventNumber: 20, clickCount: 1, pressure: 1)!
+        cardGrab.mouseDown(with: downMouse)
+        let downPull = NSEvent.mouseEvent(with: .leftMouseDragged,
+                                          location: NSPoint(x: downStart.x + 2, y: downStart.y - 30),
+                                          modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: delegate.panel.windowNumber,
+                                          context: nil, eventNumber: 21, clickCount: 1, pressure: 1)!
+        cardGrab.mouseDragged(with: downPull)
+        try check(externalStarts == 1 && !testLine.isDragScrolling && GrabView.isDragging && testLine.draggingID == ids.last,
+                  "Downward pull on scrollable card launches external drag session instead of panning")
+        GrabView.isDragging = false
+        testLine.draggingID = nil
+        cardGrab.mouseUp(with: NSEvent.mouseEvent(with: .leftMouseUp,
+                                                  location: NSPoint(x: downStart.x + 2, y: downStart.y - 30),
+                                                  modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: delegate.panel.windowNumber,
+                                                  context: nil, eventNumber: 22, clickCount: 1, pressure: 1)!)
+
+        // Multi-selection horizontal drag starts external group drag instead of panning
+        testLine.toggleSelection(ids[ids.count - 1])
+        testLine.toggleSelection(ids[ids.count - 2])
+        let multiStart = cardGrab.convert(NSPoint(x: cardGrab.bounds.midX, y: cardGrab.bounds.midY), to: nil)
+        cardGrab.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: multiStart, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: delegate.panel.windowNumber,
+                                                    context: nil, eventNumber: 30, clickCount: 1, pressure: 1)!)
+        cardGrab.mouseDragged(with: NSEvent.mouseEvent(with: .leftMouseDragged,
+                                                       location: NSPoint(x: multiStart.x + 30, y: multiStart.y),
+                                                       modifierFlags: [],
+                                                       timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: delegate.panel.windowNumber,
+                                                       context: nil, eventNumber: 31, clickCount: 1, pressure: 1)!)
+        try check(externalStarts == 2 && !testLine.isDragScrolling && testLine.scroll == 0,
+                  "Horizontal drag on multi-selected cards starts external drag instead of panning")
+        GrabView.isDragging = false
+        testLine.draggingID = nil
+        testLine.clearSelection()
+        cardGrab.mouseUp(with: NSEvent.mouseEvent(with: .leftMouseUp,
+                                                  location: NSPoint(x: multiStart.x + 30, y: multiStart.y),
+                                                  modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: delegate.panel.windowNumber,
+                                                  context: nil, eventNumber: 32, clickCount: 1, pressure: 1)!)
+
+        // Non-scrollable (!canScroll) horizontal drag starts external drag directly
+        Line.keepOnLine = nil
+        let nonScrollStart = cardGrab.convert(NSPoint(x: cardGrab.bounds.midX, y: cardGrab.bounds.midY), to: nil)
+        cardGrab.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: nonScrollStart, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: delegate.panel.windowNumber,
+                                                    context: nil, eventNumber: 40, clickCount: 1, pressure: 1)!)
+        cardGrab.mouseDragged(with: NSEvent.mouseEvent(with: .leftMouseDragged,
+                                                       location: NSPoint(x: nonScrollStart.x + 30, y: nonScrollStart.y),
+                                                       modifierFlags: [],
+                                                       timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: delegate.panel.windowNumber,
+                                                       context: nil, eventNumber: 41, clickCount: 1, pressure: 1)!)
+        try check(!testLine.canScroll && externalStarts == 3 && !testLine.isDragScrolling,
+                  "Horizontal drag when not scrollable (!canScroll) launches external drag directly")
+        GrabView.isDragging = false
+        testLine.draggingID = nil
+        cardGrab.mouseUp(with: NSEvent.mouseEvent(with: .leftMouseUp,
+                                                  location: NSPoint(x: nonScrollStart.x + 30, y: nonScrollStart.y),
+                                                  modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: delegate.panel.windowNumber,
+                                                  context: nil, eventNumber: 42, clickCount: 1, pressure: 1)!)
+    }
+
     func checkMicroJitterClickVsDrag() throws {
         let img = try png("Jitter.png")
         let view = GrabView(frame: NSRect(x: 0, y: 0, width: 120, height: 90))
         view.url = img
         var clicks = 0
-        var reorders = 0
+        var dragScrollBegins = 0
+        var dragScrollUpdates: [CGFloat] = []
+        var dragScrollEnds = 0
         var externalDrags = 0
         view.onClick = { clicks += 1 }
-        view.canReorder = { true }
-        view.onReorderBegin = { _, _, _ in
-            reorders += 1
+        view.canDragScroll = { true }
+        view.isDragScrollActive = { true }
+        view.onDragScrollBegin = {
+            dragScrollBegins += 1
             return true
         }
+        view.onDragScrollUpdate = { dragScrollUpdates.append($0) }
+        view.onDragScrollEnd = { dragScrollEnds += 1 }
         view.externalDragSessionHandler = { _, _ in
             externalDrags += 1
             return true
@@ -1179,10 +1522,10 @@ struct CheckFailed: Error { let message: String }
             default: break
             }
         }
-        try check(clicks == 1 && reorders == 0 && externalDrags == 0 && !GrabView.isDragging,
+        try check(clicks == 1 && dragScrollBegins == 0 && externalDrags == 0 && !GrabView.isDragging,
                   "Micro-jitter (<= 7pt) during single click still copies instead of starting drag")
 
-        let dragEnd = NSPoint(x: start.x + 8.5, y: start.y) // > 7pt
+        let dragEnd = NSPoint(x: start.x + 8.5, y: start.y) // > 7pt horizontal
         for (type, pt) in [(NSEvent.EventType.leftMouseDown, start),
                            (.leftMouseDragged, dragEnd),
                            (.leftMouseUp, dragEnd)] {
@@ -1196,9 +1539,8 @@ struct CheckFailed: Error { let message: String }
             default: break
             }
         }
-        GrabView.isDragging = false
-        try check(clicks == 1 && reorders == 1,
-                  "Intentional drag (> 7pt) enters reorder without triggering click copy")
+        try check(clicks == 1 && dragScrollBegins == 1 && dragScrollUpdates == [8.5] && dragScrollEnds == 1 && externalDrags == 0,
+                  "Intentional horizontal drag (> 7pt) enters drag-scroll without triggering click copy")
     }
 
     func checkActiveSwayAndTiltHitTestingAndInteractions() throws {
@@ -1367,16 +1709,26 @@ struct CheckFailed: Error { let message: String }
         try check(testLine.copiedIDs.isEmpty && testLine.selectedIDs.isEmpty,
                   "Double-click during active 3D tilt and sway opens card and clears copied badge and selection (copied=\(testLine.copiedIDs), selected=\(testLine.selectedIDs), hit=\(String(describing: delegate.panel.contentView?.hitTest(p1CenterWin))))")
 
-        // 4. Drag reorder (> 7pt) during active 3D tilt + breeze.
+        // 4. Drag (> 7pt) during active 3D tilt + breeze launches external drag without changing card order when !canScroll.
         let (r3BeforeDrag, _) = try driveMotion(targetID: p3ID, sweepLeftToRight: false)
+        let grab3ForDrag = try grabView(in: dropView, for: p3)
+        var p3ExternalDrags = 0
+        grab3ForDrag.externalDragSessionHandler = { _, _ in
+            p3ExternalDrags += 1
+            return true
+        }
         let targetSlotX = (testLine.hitRects[p1ID]?.minX ?? 40)
         sendPanelMouse(.leftMouseDown, flippedX: r3BeforeDrag.midX, flippedY: r3BeforeDrag.midY)
         sendPanelMouse(.leftMouseDragged, flippedX: r3BeforeDrag.midX - 12, flippedY: r3BeforeDrag.midY)
         sendPanelMouse(.leftMouseDragged, flippedX: targetSlotX, flippedY: r3BeforeDrag.midY)
+        try check(!testLine.canScroll && p3ExternalDrags == 1 && GrabView.isDragging && testLine.draggingID == p3ID
+                  && testLine.items.map(\.id) == [p1ID, p2ID, p3ID],
+                  "Drag (> 7pt) during active 3D tilt and sway launches external drag without changing card order")
+        GrabView.isDragging = false
+        testLine.draggingID = nil
         sendPanelMouse(.leftMouseUp, flippedX: targetSlotX, flippedY: r3BeforeDrag.midY)
-        pump(0.55)
-        try check(testLine.items.first?.id == p3ID && !GrabView.isDragging,
-                  "Drag reorder (> 7pt) during active 3D tilt and sway moves card cleanly")
+        grab3ForDrag.externalDragSessionHandler = nil
+        pump(0.05)
 
         // 5. Corner cross click during active 3D tilt + breeze & falling hit-testing guard.
         let (r3Corner, _) = try driveMotion(targetID: p3ID)

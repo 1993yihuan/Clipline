@@ -166,13 +166,22 @@ final class Line: ObservableObject {
     @Published private(set) var copiedIDs: Set<UUID> = []
     @Published private(set) var selectedIDs: Set<UUID> = []
     private var copyGeneration = 0
+    struct DragScrollState: Equatable {
+        let sourceID: UUID?
+    }
+
     @Published var draggingID: UUID?
     @Published var pressedID: UUID?
-    @Published var reorder: ReorderState?
+    @Published var dragScroll: DragScrollState? {
+        didSet {
+            guard (dragScroll != nil) != (oldValue != nil) else { return }
+            onDragScrollChanged?(dragScroll != nil)
+        }
+    }
     @Published var dropZone: DropZone?
-    /// Incremented per item when an in-line reorder finishes so the card
-    /// settles with a gentle clothespin sway.
-    @Published var settleTokens: [UUID: UInt64] = [:]
+    var onDragScrollChanged: ((Bool) -> Void)?
+    var isDragScrolling: Bool { dragScroll != nil }
+    var dragScrollID: UUID? { dragScroll?.sourceID }
     /// Whether the line has slid down into view.
     @Published var revealed = false {
         didSet {
@@ -429,9 +438,6 @@ final class Line: ObservableObject {
         if !arrivedIDs.isEmpty {
             arrivedIDs = arrivedIDs.filter { idxMap[$0] != nil }
         }
-        if !settleTokens.isEmpty {
-            settleTokens = settleTokens.filter { idxMap[$0.key] != nil }
-        }
         if keptStates != lastKeptStates {
             lastKeptStates = keptStates
             keptVersion &+= 1
@@ -442,7 +448,7 @@ final class Line: ObservableObject {
     private func rebuildSearchCaches() {
         searchWords = SearchIndex.words(query)
         isSearching = !searchWords.isEmpty
-        if isSearching { cancelReorder() }
+        if isSearching { endDragScroll() }
         rebuildShown()
     }
 
@@ -779,9 +785,8 @@ final class Line: ObservableObject {
     var onHangBack: ((UUID) -> Void)?
 
     func drop(_ id: UUID, quietly: Bool = false) {
-        guard let i = items.firstIndex(where: { $0.id == id }), !items[i].falling else { return }
-        if reorder?.draggedID == id { cancelReorder() }
         guard let idx = items.firstIndex(where: { $0.id == id }), !items[idx].falling else { return }
+        if dragScroll?.sourceID == id { endDragScroll() }
         selectedIDs.remove(id)
         onFall?(items[idx])
         items[idx].falling = true
@@ -1306,9 +1311,45 @@ final class Line: ObservableObject {
         }
     }
 
+    /// Whether the line holds more photos than fit and can scroll horizontally.
+    var canScroll: Bool {
+        Line.keepOnLine != nil && !isSearching && shown.count > visibleCount
+    }
+
+    /// Whether a left-drag starting on `id` can pan the line horizontally.
+    func canDragScroll(_ id: UUID) -> Bool {
+        guard canScroll,
+              !(selectedIDs.contains(id) && selectedIDs.count > 1),
+              let idx = itemIndexByID[id] else { return false }
+        let item = items[idx]
+        return !item.falling && !item.held && !item.flying
+    }
+
+    @discardableResult
+    func beginDragScroll(sourceID: UUID? = nil) -> Bool {
+        if let sourceID {
+            guard canDragScroll(sourceID) else { return false }
+        } else {
+            guard canScroll else { return false }
+        }
+        dragScroll = DragScrollState(sourceID: sourceID)
+        return true
+    }
+
+    func updateDragScroll(by delta: CGFloat) {
+        guard isDragScrolling else { return }
+        scroll(by: delta)
+    }
+
+    func endDragScroll() {
+        guard dragScroll != nil else { return }
+        dragScroll = nil
+    }
+
     /// Moves along a line that holds more than fit, from a scroll gesture.
     func scroll(by delta: CGFloat) {
-        let most = CGFloat(max(0, items.count - visibleCount)) * Layout.spacing
+        guard canScroll else { return }
+        let most = CGFloat(max(0, shown.count - visibleCount)) * Layout.spacing
         let next = min(most, max(0, scroll + delta))
         if next != scroll { scroll = next }
     }
@@ -1646,8 +1687,6 @@ final class Line: ObservableObject {
         var copied: URL?
         var copyIdentity: DesktopSave?
         var pinChange = false
-        var itemID: UUID? = nil
-        var reorderChange = false
     }
 
     /// What was taken down, the latest last. A step holds everything one
@@ -1741,7 +1780,7 @@ final class Line: ObservableObject {
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.revealed else { return }
             self.gustWork = nil
-            if !self.items.isEmpty && self.draggingID == nil && self.reorder == nil { self.gust += 1 }
+            if !self.items.isEmpty && self.draggingID == nil && !self.isDragScrolling { self.gust += 1 }
             self.scheduleGust()
         }
         gustWork = work

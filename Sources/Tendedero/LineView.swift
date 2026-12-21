@@ -115,7 +115,6 @@ enum Layout {
         let minX = -spacing * 2
         let maxX = width + spacing * 2
         let draggingID = line.draggingID
-        let reorderingID = line.reorder?.draggedID
         let keyboardID = line.keyboardID
 
         var rects: [UUID: CGRect] = [:]
@@ -125,20 +124,17 @@ enum Layout {
             let baseX = x(index: index, count: count, width: width, visible: visible, scroll: scroll, pinned: pinned)
             let inWindow = (anchorsPinned && index < pinned)
                 || (baseX >= minX && baseX <= maxX)
-                || item.flying || item.id == draggingID || item.id == reorderingID || item.id == keyboardID
+                || item.flying || item.id == draggingID || item.id == keyboardID
             guard inWindow else { continue }
-            let isReordering = reorderingID == item.id
-            let visualX = isReordering ? line.reorderVisualX(fallback: baseX, width: width) : baseX
-            let itemBounds = (!isReordering && index >= pinned) ? bounds : nil
-            let cardLeft = visualX - cardWidth / 2
-            let cardRight = visualX + cardWidth / 2
-            let out = isReordering ? false : (itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true)
+            let itemBounds = (index >= pinned) ? bounds : nil
+            let cardLeft = baseX - cardWidth / 2
+            let cardRight = baseX + cardWidth / 2
+            let out = itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true
             guard !out else { continue }
-            let ropeY = ropeY(x: visualX, width: width)
-            let offsetY = isReordering ? line.reorderOffsetY(ropeY: ropeY) : 0
-            let cardTop = ropeY - pinAbove + PeggedView.cardOffsetBelowTop + offsetY
+            let ropeY = ropeY(x: baseX, width: width)
+            let cardTop = ropeY - pinAbove + PeggedView.cardOffsetBelowTop
             let size = PeggedView.cardSize(for: item)
-            rects[item.id] = CGRect(x: visualX - size.width / 2, y: cardTop, width: size.width, height: size.height)
+            rects[item.id] = CGRect(x: baseX - size.width / 2, y: cardTop, width: size.width, height: size.height)
         }
         return rects
     }
@@ -216,34 +212,29 @@ struct LineView: View {
                     let index = entry.index
                     let item = entry.item
                     let x = entry.x
-                    let isReordering = line.reorder?.draggedID == item.id
-                    let visualX = isReordering ? line.reorderVisualX(fallback: x, width: width) : x
-                    let ropeY = Layout.ropeY(x: visualX, width: width)
-                    let offsetY = isReordering ? line.reorderOffsetY(ropeY: ropeY) : 0
+                    let ropeY = Layout.ropeY(x: x, width: width)
                     // On a line that scrolls, a photo reaching the edge of the
                     // screen, or the knot it slips behind, dims and stops taking
                     // clicks as soon as it starts to.
-                    let itemBounds = (!isReordering && index >= currentPinned) ? bounds : nil
-                    let cardLeft = visualX - Layout.cardWidth / 2, cardRight = visualX + Layout.cardWidth / 2
-                    let out = isReordering ? false : (itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true)
+                    let itemBounds = (index >= currentPinned) ? bounds : nil
+                    let cardLeft = x - Layout.cardWidth / 2, cardRight = x + Layout.cardWidth / 2
+                    let out = itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true
                     // On the left it fades gradually: whole in the first place,
                     // gone once halfway behind the limit.
-                    let fadeIn = isReordering ? 1 : (itemBounds.map { itemBounds -> CGFloat in
+                    let fadeIn = itemBounds.map { itemBounds -> CGFloat in
                         let gone = itemBounds.lowerBound - Layout.cardWidth / 2
                         let rest = firstLoose - Layout.cardWidth / 2
                         return min(1, max(0, (cardLeft - gone) / max(1, rest - gone)))
-                    } ?? 1)
+                    } ?? 1
                     PeggedCardSlot(
                         item: item,
                         copied: line.copiedIDs.contains(item.id),
                         selected: line.selectedIDs.contains(item.id),
                         dragging: line.draggingID == item.id,
-                        reordering: isReordering,
                         highlighted: line.keyboardID == item.id && !item.held,
                         pressed: line.pressedID == item.id,
                         commandNumber: line.showsNumbers ? line.number(of: item.id) : nil,
                         gust: line.gust,
-                        settleToken: line.settleToken(for: item.id),
                         initiallyArrived: line.hasArrived(item.id),
                         onArrived: { line.markArrived(item.id) },
                         line: line,
@@ -252,22 +243,18 @@ struct LineView: View {
                         hitTestingEnabled: !out && !item.falling && !item.flying
                     )
                         // Photos scrolled towards an edge fade out before they reach it.
-                        .opacity(isReordering ? 1 : (min(1, max(0, min(x, width - x) / 90)) * fadeIn
-                                 * (itemBounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1)))
+                        .opacity(min(1, max(0, min(x, width - x) / 90)) * fadeIn
+                                 * (itemBounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1))
                         .animation(.easeOut(duration: 0.2), value: out)
                         .allowsHitTesting(!out)
                         .transformPreference(HitRectsKey.self) { rects in
                             if out { rects[item.id] = nil }
                         }
-                        .zIndex(isReordering ? 10 : (index < currentPinned ? 1 : 0))
+                        .zIndex(index < currentPinned ? 1 : 0)
                         // Left out of a search, a photo rises out of sight
                         // instead of falling: it is still on the line.
                         .transition(.opacity.combined(with: .offset(y: -40)))
-                        .position(x: visualX, y: ropeY - Layout.pinAbove + (Layout.panelHeight - ropeY) / 2 + offsetY)
-                        .animation(isReordering ? nil : .spring(response: 0.36, dampingFraction: 0.78), value: isReordering)
-                        .transaction { t in
-                            if isReordering { t.animation = nil }
-                        }
+                        .position(x: x, y: ropeY - Layout.pinAbove + (Layout.panelHeight - ropeY) / 2)
                 }
             }
             .animation(.spring(response: 0.55, dampingFraction: 0.78), value: line.shownVersion)
@@ -295,7 +282,7 @@ struct LineView: View {
         let minX = -Layout.spacing * 2
         let maxX = width + Layout.spacing * 2
         let draggingID = line.draggingID
-        let reorderingID = line.reorder?.draggedID
+        let dragScrollID = line.dragScrollID
         let keyboardID = line.keyboardID
 
         var result: [WindowEntry] = []
@@ -306,7 +293,7 @@ struct LineView: View {
             if width <= 0
                 || (anchorsPinned && index < pinned)
                 || (x >= minX && x <= maxX)
-                || item.falling || item.flying || item.id == draggingID || item.id == reorderingID || item.id == keyboardID {
+                || item.falling || item.flying || item.id == draggingID || item.id == dragScrollID || item.id == keyboardID {
                 result.append(WindowEntry(index: index, item: item, x: x))
             }
         }
@@ -478,12 +465,10 @@ private struct PeggedCardSlot: View {
     let copied: Bool
     let selected: Bool
     let dragging: Bool
-    let reordering: Bool
     let highlighted: Bool
     let pressed: Bool
     let commandNumber: Int?
     let gust: Int
-    let settleToken: UInt64
     let initiallyArrived: Bool
     let onArrived: () -> Void
     let line: Line
@@ -499,13 +484,11 @@ private struct PeggedCardSlot: View {
             copied: copied,
             selected: selected,
             dragging: dragging,
-            reordering: reordering,
             highlighted: highlighted,
             pressed: pressed,
             hovering: hovering,
             commandNumber: commandNumber,
             gust: gust,
-            settleToken: settleToken,
             initiallyArrived: initiallyArrived,
             onArrived: onArrived,
             line: line

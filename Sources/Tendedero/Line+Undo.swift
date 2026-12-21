@@ -18,19 +18,6 @@ extension Line {
         var back: Set<UUID> = []
         // The last one taken down goes back first, so each finds its place.
         for photo in step.photos.reversed() {
-            if photo.reorderChange {
-                let index = photo.itemID.flatMap { id in items.firstIndex(where: { $0.id == id && !$0.falling }) }
-                    ?? items.firstIndex(where: { $0.url == photo.url && !$0.falling })
-                guard let index else { continue }
-                let item = items.remove(at: index)
-                let live = items.filter { !$0.falling }
-                let keptEnd = live.filter(\.kept).count
-                let bounds = item.kept ? 0...keptEnd : keptEnd...live.count
-                let targetIndex = min(bounds.upperBound, max(bounds.lowerBound, photo.index))
-                insert(item, atLiveIndex: targetIndex)
-                back.insert(item.id)
-                continue
-            }
             if photo.pinChange {
                 guard let index = items.firstIndex(where: { $0.url == photo.url && !$0.falling }) else { continue }
                 var item = items.remove(at: index)
@@ -97,7 +84,7 @@ extension Line {
             letGo(oldest.id)
         }
         keepKeptFirst()
-        if back.contains(where: { !isSecret($0) }) || !step.photos.allSatisfy(\.reorderChange) {
+        if back.contains(where: { !isSecret($0) }) {
             save()
         }
         play("Tink", volume: 0.35)

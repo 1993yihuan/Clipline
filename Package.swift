@@ -46,11 +46,6 @@ let package = Package(
             path: "Tests/Update"
         ),
         .executableTarget(
-            name: "ReorderChecks",
-            dependencies: ["TendederoCore"],
-            path: "Tests/Reorder"
-        ),
-        .executableTarget(
             name: "MotionChecks",
             dependencies: ["TendederoCore"],
             path: "Tests/Motion"
