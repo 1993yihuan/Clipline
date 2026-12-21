@@ -2378,8 +2378,94 @@ struct CheckFailed: Error { let message: String }
         try check(!panelGrab.isHovered && panelGrab.hoveredCorner == nil
                   && GrabView.activeHoveredViewCount == 0
                   && !GrabView.isPointingHandCursorActive
+                  && GrabView.pendingCursorReinforcementCountForTesting == 0
                   && NSCursor.current == NSCursor.arrow,
                   "Hiding LinePanel clears all GrabView hover/corner states and restores arrow cursor")
+
+        // 6. Background cursor permission, non-active re-application, and reinforcement cancellation.
+        try check(!NSApp.isActive, "SelectionChecks runs in non-activating accessory mode")
+        GrabView.resetHoverCursorStateForTesting()
+
+        let bgCard = GrabView(frame: NSRect(x: 0, y: 0, width: 120, height: 90))
+        bgCard.mouseEntered(with: enterEvent(at: NSPoint(x: 60, y: 45)))
+        try check(BackgroundCursor.hasAttempted
+                  && BackgroundCursor.isEnabled
+                  && BackgroundCursor.lastStatus == .success
+                  && BackgroundCursor.enable(),
+                  "Hovering a card enables SetsCursorInBackground with CGError.success (status=\(String(describing: BackgroundCursor.lastStatus)))")
+        let initialApplyCount = GrabView.pointingHandApplyCountForTesting
+        try check(initialApplyCount == 1 && GrabView.pendingCursorReinforcementCountForTesting == 2,
+                  "Initial background hover applies pointingHand once and schedules 2 reinforcement items")
+
+        bgCard.mouseMoved(with: moveEvent(at: NSPoint(x: 62, y: 45)))
+        GrabView.syncCursor()
+        try check(GrabView.pointingHandApplyCountForTesting == initialApplyCount + 2
+                  && GrabView.pendingCursorReinforcementCountForTesting == 2,
+                  "Repeated background hover updates re-apply pointingHand without short-circuiting or accumulating pending timers")
+
+        NSCursor.arrow.set()
+        try check(NSCursor.current == NSCursor.arrow, "Simulated foreground app overwrites cursor to arrow")
+        let beforeReinforceCount = GrabView.pointingHandApplyCountForTesting
+        pumpUntil(timeout: 0.8) {
+            NSCursor.current == NSCursor.pointingHand
+                && GrabView.pointingHandApplyCountForTesting >= beforeReinforceCount + 2
+                && GrabView.pendingCursorReinforcementCountForTesting == 0
+        }
+        try check(NSCursor.current == NSCursor.pointingHand
+                  && GrabView.pointingHandApplyCountForTesting >= beforeReinforceCount + 2
+                  && GrabView.pendingCursorReinforcementCountForTesting == 0,
+                  "Delayed reinforcements restore pointingHand after foreground overwrite and drain cleanly")
+
+        bgCard.mouseMoved(with: moveEvent(at: NSPoint(x: 65, y: 45)))
+        try check(GrabView.pendingCursorReinforcementCountForTesting == 2,
+                  "Moving while hovered schedules fresh reinforcement items")
+        bgCard.mouseExited(with: exitEvent(at: NSPoint(x: 160, y: 45)))
+        let afterExitApplyCount = GrabView.pointingHandApplyCountForTesting
+        try check(GrabView.pendingCursorReinforcementCountForTesting == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Exiting card cancels pending reinforcement items immediately and restores arrow")
+        pump(0.28)
+        try check(NSCursor.current == NSCursor.arrow
+                  && !GrabView.isPointingHandCursorActive
+                  && GrabView.pointingHandApplyCountForTesting == afterExitApplyCount,
+                  "No cancelled reinforcement fires after exiting card")
+
+        bgCard.mouseEntered(with: enterEvent(at: NSPoint(x: 60, y: 45)))
+        try check(GrabView.pendingCursorReinforcementCountForTesting == 2 && GrabView.isPointingHandCursorActive,
+                  "Re-entering card schedules reinforcement items")
+        GrabView.isDragging = true
+        GrabView.syncCursor()
+        let afterDragApplyCount = GrabView.pointingHandApplyCountForTesting
+        try check(GrabView.pendingCursorReinforcementCountForTesting == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Starting drag cancels pending reinforcement items and restores arrow")
+        pump(0.28)
+        try check(NSCursor.current == NSCursor.arrow
+                  && !GrabView.isPointingHandCursorActive
+                  && GrabView.pointingHandApplyCountForTesting == afterDragApplyCount,
+                  "No cancelled reinforcement fires after starting drag")
+        GrabView.isDragging = false
+        bgCard.mouseExited(with: exitEvent(at: NSPoint(x: 160, y: 45)))
+
+        bgCard.mouseEntered(with: enterEvent(at: NSPoint(x: 60, y: 45)))
+        try check(GrabView.pendingCursorReinforcementCountForTesting == 2 && GrabView.isPointingHandCursorActive,
+                  "Entering card before context menu schedules reinforcement items")
+        GrabView.isShowingMenu = true
+        GrabView.syncCursor()
+        let afterMenuApplyCount = GrabView.pointingHandApplyCountForTesting
+        try check(GrabView.pendingCursorReinforcementCountForTesting == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Showing context menu cancels pending reinforcement items and restores arrow")
+        pump(0.28)
+        try check(NSCursor.current == NSCursor.arrow
+                  && !GrabView.isPointingHandCursorActive
+                  && GrabView.pointingHandApplyCountForTesting == afterMenuApplyCount,
+                  "No cancelled reinforcement fires while context menu is open")
+        GrabView.isShowingMenu = false
+        bgCard.mouseExited(with: exitEvent(at: NSPoint(x: 160, y: 45)))
     }
 
     func checkPinCornerButtonAndDecoupling() throws {

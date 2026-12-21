@@ -1,14 +1,6 @@
 import AppKit
 import SwiftUI
 
-// Private but long stable, like the calls in FullScreen.swift.
-@_silgen_name("CGSMainConnectionID")
-private func CGSMainConnectionID() -> Int32
-
-@_silgen_name("CGSSetConnectionProperty")
-private func CGSSetConnectionProperty(_ connection: Int32, _ target: Int32,
-                                      _ key: CFString, _ value: CFTypeRef) -> Int32
-
 /// A photo taken off the line to keep in front of you while you work: a
 /// design to copy, numbers to type in, steps to follow. It is the photo
 /// itself, not a copy: its clip waits empty on the line, and Hang back, or
@@ -44,7 +36,7 @@ final class Held: NSObject {
     static func show(_ id: UUID, url: URL, line: Line, onHangBack: @escaping (UUID, CGRect) -> Void) {
         guard open[id] == nil,
               let screen = LinePanel.screenUnderPointer() else { return }
-        _ = cursorInBackground
+        BackgroundCursor.enable()
         // No sharper than the screen can show, so a huge image stays light.
         let longest = max(screen.frame.width, screen.frame.height) * screen.backingScaleFactor
         guard let image = makeThumbnail(url, maxPixels: Int(longest), full: true), image.size.width > 0 else { return }
@@ -52,15 +44,6 @@ final class Held: NSObject {
     }
 
     static func hangBack(_ id: UUID) { open[id]?.hangBack() }
-
-    /// A held photo shows the resize cursor itself, from an app that is not
-    /// in front. Some apps in front, Finder among them, put their own cursor
-    /// back at once unless the window server lets this one set it from the
-    /// background. Asked once, the first time a photo is held.
-    private static let cursorInBackground: Void = {
-        let connection = CGSMainConnectionID()
-        _ = CGSSetConnectionProperty(connection, connection, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
-    }()
 
     /// A held note whose file was edited shows the new words, and a held
     /// photo the new picture.

@@ -466,6 +466,14 @@ final class GrabView: NSView, NSDraggingSource {
 
     private static let activeHoverViews = NSHashTable<GrabView>.weakObjects()
     private static var hasAppliedPointingHandCursor = false
+    private static var cursorReinforcementGeneration: UInt64 = 0
+    private static var cursorReinforcementWorkItems: [UUID: DispatchWorkItem] = [:]
+    private static let cursorReinforcementDelays: [TimeInterval] = [0.05, 0.2]
+    private(set) static var pointingHandApplyCountForTesting = 0
+
+    static var pendingCursorReinforcementCountForTesting: Int {
+        cursorReinforcementWorkItems.count
+    }
 
     private var isEligibleForActiveHover: Bool {
         guard isHovered, isHitTestingEnabled, !isAnyDragScrolling() else { return false }
@@ -493,10 +501,12 @@ final class GrabView: NSView, NSDraggingSource {
         activeHoverViews.removeAllObjects()
         isDragging = false
         isShowingMenu = false
+        cancelCursorReinforcement()
         if hasAppliedPointingHandCursor || NSCursor.current == NSCursor.pointingHand {
             NSCursor.arrow.set()
         }
         hasAppliedPointingHandCursor = false
+        pointingHandApplyCountForTesting = 0
     }
 
     private var downPoint: NSPoint?
@@ -540,21 +550,65 @@ final class GrabView: NSView, NSDraggingSource {
         }
     }
 
-    static func syncCursor() {
+    private static func pruneInactiveHoverViews() {
         for view in activeHoverViews.allObjects where !view.isEligibleForActiveHover {
             activeHoverViews.remove(view)
         }
+    }
+
+    private static func applyPointingHandCursor() {
+        NSCursor.pointingHand.set()
+        hasAppliedPointingHandCursor = true
+        pointingHandApplyCountForTesting &+= 1
+    }
+
+    private static func cancelCursorReinforcement() {
+        cursorReinforcementGeneration &+= 1
+        for item in cursorReinforcementWorkItems.values {
+            item.cancel()
+        }
+        cursorReinforcementWorkItems.removeAll()
+    }
+
+    private static func scheduleCursorReinforcement() {
+        cancelCursorReinforcement()
+        let generation = cursorReinforcementGeneration
+        for delay in cursorReinforcementDelays {
+            let token = UUID()
+            let workItem = DispatchWorkItem {
+                MainActor.assumeIsolated {
+                    cursorReinforcementWorkItems.removeValue(forKey: token)
+                    guard cursorReinforcementGeneration == generation else { return }
+                    pruneInactiveHoverViews()
+                    let hasHover = activeHoverViews.allObjects.contains(where: \.isEligibleForActiveHover)
+                    guard hasHover, !isDragging, !isShowingMenu, !NSApp.isActive else { return }
+                    applyPointingHandCursor()
+                }
+            }
+            cursorReinforcementWorkItems[token] = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+        }
+    }
+
+    static func syncCursor() {
+        pruneInactiveHoverViews()
         let hasHover = activeHoverViews.allObjects.contains(where: \.isEligibleForActiveHover)
-        if isDragging {
-            hasAppliedPointingHandCursor = false
+        if hasHover && !isDragging && !isShowingMenu {
+            BackgroundCursor.enable()
+            // While inactive, the foreground app can overwrite the WindowServer
+            // cursor without updating NSCursor.current in our process.
+            if !hasAppliedPointingHandCursor || NSCursor.current != NSCursor.pointingHand || !NSApp.isActive {
+                applyPointingHandCursor()
+            }
+            if !NSApp.isActive {
+                scheduleCursorReinforcement()
+            } else {
+                cancelCursorReinforcement()
+            }
             return
         }
-        if hasHover && !isShowingMenu {
-            if !hasAppliedPointingHandCursor || NSCursor.current != NSCursor.pointingHand {
-                NSCursor.pointingHand.set()
-                hasAppliedPointingHandCursor = true
-            }
-        } else if hasAppliedPointingHandCursor || NSCursor.current == NSCursor.pointingHand {
+        cancelCursorReinforcement()
+        if hasAppliedPointingHandCursor || NSCursor.current == NSCursor.pointingHand {
             NSCursor.arrow.set()
             hasAppliedPointingHandCursor = false
         }
@@ -571,7 +625,7 @@ final class GrabView: NSView, NSDraggingSource {
         }
     }
 
-    private func setHoverState(hovered: Bool, hoveredCorner: CornerButton?, deferStateUpdate: Bool = false) {
+    private func setHoverState(hovered: Bool, hoveredCorner: CornerButton?, deferStateUpdate: Bool = false, syncCursor: Bool = true) {
         let effectiveHovered = hovered && isHitTestingEnabled
         let effectiveCorner: CornerButton?
         if effectiveHovered, let hoveredCorner, cornerRect(for: hoveredCorner) != nil {
@@ -584,7 +638,9 @@ final class GrabView: NSView, NSDraggingSource {
         self.hoveredCorner = effectiveCorner
 
         updateActiveHoverRegistry()
-        Self.syncCursor()
+        if syncCursor && (changed || isEligibleForActiveHover) {
+            Self.syncCursor()
+        }
 
         guard changed else { return }
         if deferStateUpdate {
@@ -621,18 +677,18 @@ final class GrabView: NSView, NSDraggingSource {
         return bounds.contains(localPoint) ? localPoint : nil
     }
 
-    func syncHover(atScreenPoint screenPoint: NSPoint) {
+    func syncHover(atScreenPoint screenPoint: NSPoint, syncCursor: Bool = true) {
         guard isHitTestingEnabled,
               !isAnyDragScrolling(),
               let window,
               window.isVisible,
               !window.ignoresMouseEvents else {
-            setHoverState(hovered: false, hoveredCorner: nil)
+            setHoverState(hovered: false, hoveredCorner: nil, syncCursor: syncCursor)
             return
         }
         let localPoint = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
         let inside = bounds.contains(localPoint)
-        setHoverState(hovered: inside, hoveredCorner: inside ? cornerButton(at: localPoint) : nil)
+        setHoverState(hovered: inside, hoveredCorner: inside ? cornerButton(at: localPoint) : nil, syncCursor: syncCursor)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {

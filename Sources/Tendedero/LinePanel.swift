@@ -74,7 +74,7 @@ final class LinePanel: NSPanel {
         guard let contentView else { return }
         func walk(_ view: NSView) {
             if let grab = view as? GrabView {
-                grab.syncHover(atScreenPoint: screenPoint)
+                grab.syncHover(atScreenPoint: screenPoint, syncCursor: false)
             } else {
                 for subview in view.subviews {
                     walk(subview)
@@ -82,6 +82,7 @@ final class LinePanel: NSPanel {
             }
         }
         walk(contentView)
+        GrabView.syncCursor()
     }
 
     func resetGapDrag() {
