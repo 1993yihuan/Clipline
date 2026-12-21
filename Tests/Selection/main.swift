@@ -527,6 +527,7 @@ struct CheckFailed: Error { let message: String }
         try checkActiveSwayAndTiltHitTestingAndInteractions()
         try checkDeleteFallAnimations()
         try checkImmediateReflowOnDelete()
+        try checkImmediateReflowOnDelete(panelWidth: 1024)
         try checkCardHoverCursorAndCornerBorder()
         try checkPinCornerButtonAndDecoupling()
         try checkDesktopCopies()
@@ -2057,7 +2058,7 @@ struct CheckFailed: Error { let message: String }
         }
     }
 
-    func checkImmediateReflowOnDelete() throws {
+    func checkImmediateReflowOnDelete(panelWidth: CGFloat? = nil) throws {
         let savedKeep = Line.keepOnLine
         let savedKeepMinutes = Line.keepMinutes
         let savedZoom = Zoom.isEnabled
@@ -2069,6 +2070,18 @@ struct CheckFailed: Error { let message: String }
         }
         GrabView.resetHoverCursorStateForTesting()
 
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        let widthTag = panelWidth.map { "\(Int($0))-" } ?? ""
+        func placePanel(_ panel: LinePanel) {
+            panel.placeOnScreen(screen)
+            if let panelWidth {
+                panel.setFrame(NSRect(x: screen.visibleFrame.minX,
+                                      y: screen.visibleFrame.maxY - Layout.panelHeight,
+                                      width: panelWidth,
+                                      height: Layout.panelHeight),
+                               display: true)
+            }
+        }
         func allGrabs(_ view: NSView) -> [GrabView] {
             (view as? GrabView).map { [$0] } ?? view.subviews.flatMap(allGrabs)
         }
@@ -2077,9 +2090,9 @@ struct CheckFailed: Error { let message: String }
         // and reflows remaining cards while the pointer stays inside the line.
         Line.keepOnLine = nil
         let line1 = self.line()
-        let aURL = try png("Reflow-A.png", red: 0.2)
-        let bURL = try png("Reflow-B.png", red: 0.5)
-        let cURL = try png("Reflow-C.png", red: 0.8)
+        let aURL = try png("Reflow-\(widthTag)A.png", red: 0.2)
+        let bURL = try png("Reflow-\(widthTag)B.png", red: 0.5)
+        let cURL = try png("Reflow-\(widthTag)C.png", red: 0.8)
         let aID = line1.hang(aURL, quietly: true)!
         let bID = line1.hang(bURL, quietly: true)!
         let cID = line1.hang(cURL, quietly: true)!
@@ -2101,8 +2114,7 @@ struct CheckFailed: Error { let message: String }
             delegate.fall(item)
         }
 
-        let screen = NSScreen.main ?? NSScreen.screens[0]
-        delegate.panel.placeOnScreen(screen)
+        placePanel(delegate.panel)
         delegate.updateCapacity()
         delegate.isPresent = true
         delegate.wanted = true
@@ -2140,10 +2152,13 @@ struct CheckFailed: Error { let message: String }
                   && abs((fallRecords[0].frame?.midX ?? 0) - preScreenMidXB) < 1.0,
                   "onFall captures card B's exact pre-removal screen frame and image before removal")
 
-        pump(0.1)
         let width = delegate.panel.frame.width
         let expectedAX = Layout.x(index: 0, count: 2, width: width, visible: line1.visibleCount, scroll: 0)
         let expectedCX = Layout.x(index: 1, count: 2, width: width, visible: line1.visibleCount, scroll: 0)
+        pumpUntil(timeout: 0.8) {
+            guard let postRectA = line1.hitRects[aID], let postRectC = line1.hitRects[cID] else { return false }
+            return abs(postRectA.midX - expectedAX) < 1.0 && abs(postRectC.midX - expectedCX) < 1.0
+        }
         let postRectA = line1.hitRects[aID]
         let postRectC = line1.hitRects[cID]
         try check(postRectA != nil && postRectC != nil
@@ -2158,41 +2173,46 @@ struct CheckFailed: Error { let message: String }
         section1Cleanup()
 
         // 2. Batch delete, takeDown(toTheLeft:), clear(), overflow, and expire() reflow immediately.
-        let dURL = try png("Reflow-D.png", red: 0.9)
-        let eURL = try png("Reflow-E.png", red: 0.1)
-        let dID = line1.hang(dURL, quietly: true)!
-        let eID = line1.hang(eURL, quietly: true)!
-        let currentBID = line1.items.first { $0.url == bURL }!.id
-        line1.pin(aID, quietly: true)
-        line1.discard([currentBID, dID])
-        try check(line1.items.map(\.id) == [aID, cID, eID] && line1.liveCount == 3,
+        // Use a dedicated Line instead of reusing line1, whose maxItems was clamped by Section 1's updateCapacity()
+        // to the current screen width (which is 4 on 1024px CI displays).
+        let batchLine = self.line()
+        let dURL = try png("Reflow-\(widthTag)D.png", red: 0.9)
+        let eURL = try png("Reflow-\(widthTag)E.png", red: 0.1)
+        let batchAID = batchLine.hang(aURL, quietly: true)!
+        let batchBID = batchLine.hang(bURL, quietly: true)!
+        let batchCID = batchLine.hang(cURL, quietly: true)!
+        let dID = batchLine.hang(dURL, quietly: true)!
+        let eID = batchLine.hang(eURL, quietly: true)!
+        batchLine.pin(batchAID, quietly: true)
+        batchLine.discard([batchBID, dID])
+        try check(batchLine.items.map(\.id) == [batchAID, batchCID, eID] && batchLine.liveCount == 3,
                   "Batch discard immediately removes all selected items and reflows")
-        line1.putBack()
-        try check(line1.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL] && line1.keptCount == 1,
+        batchLine.putBack()
+        try check(batchLine.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL] && batchLine.keptCount == 1,
                   "putBack restores batch-deleted items in exact original relative order with pin state")
 
-        let curDID = line1.items.first { $0.url == dURL }!.id
-        line1.takeDown(curDID, toTheLeft: true)
-        pumpUntil(timeout: 1.5) { line1.items.map(\.url) == [aURL, dURL, eURL] }
-        try check(line1.items.map(\.url) == [aURL, dURL, eURL],
+        let curDID = batchLine.items.first { $0.url == dURL }!.id
+        batchLine.takeDown(curDID, toTheLeft: true)
+        pumpUntil(timeout: 1.5) { batchLine.items.map(\.url) == [aURL, dURL, eURL] }
+        try check(batchLine.items.map(\.url) == [aURL, dURL, eURL],
                   "takeDown(toTheLeft:) removes left loose items immediately while keeping pinned and right items")
-        line1.putBack()
-        try check(line1.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL],
+        batchLine.putBack()
+        try check(batchLine.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL],
                   "putBack restores staggered takeDown items in original order")
 
-        line1.clear()
-        pumpUntil(timeout: 1.5) { line1.items.map(\.url) == [aURL] }
-        try check(line1.items.map(\.url) == [aURL],
+        batchLine.clear()
+        pumpUntil(timeout: 1.5) { batchLine.items.map(\.url) == [aURL] }
+        try check(batchLine.items.map(\.url) == [aURL],
                   "clear() immediately removes all unpinned items leaving only pinned item")
-        line1.putBack()
-        try check(line1.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL],
+        batchLine.putBack()
+        try check(batchLine.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL],
                   "putBack restores cleared items in original order")
 
         // Mixed pinned (byHand) + inbox + external delete & undo
         let mixLine = self.line()
-        let mixHand = try png("Reflow-MixHand.png")
-        let mixInbox = try png("Reflow-MixInbox.png", in: Inbox.folder)
-        let mixExt = try png("Reflow-MixExt.png")
+        let mixHand = try png("Reflow-\(widthTag)MixHand.png")
+        let mixInbox = try png("Reflow-\(widthTag)MixInbox.png", in: Inbox.folder)
+        let mixExt = try png("Reflow-\(widthTag)MixExt.png")
         _ = mixLine.hangKept(mixHand)
         let mixHandID = mixLine.items[0].id
         let mixInboxID = mixLine.hang(mixInbox, quietly: true)!
@@ -2213,8 +2233,8 @@ struct CheckFailed: Error { let message: String }
         let expLine = self.line()
         expLine.maxItems = 2
         Line.keepMinutes = 1
-        let expOld = try png("Reflow-ExpOld.png")
-        let expNew = try png("Reflow-ExpNew.png")
+        let expOld = try png("Reflow-\(widthTag)ExpOld.png")
+        let expNew = try png("Reflow-\(widthTag)ExpNew.png")
         let expOldID = expLine.hang(expOld, quietly: true)!
         _ = expLine.hang(expNew, quietly: true)!
         expLine.items[0].hungAt = Date().addingTimeInterval(-120)
@@ -2226,12 +2246,12 @@ struct CheckFailed: Error { let message: String }
         let scrollLine = self.line()
         Line.keepOnLine = 100
         scrollLine.visibleCount = 4
-        let handPin = try png("Reflow-ScrollPin.png")
+        let handPin = try png("Reflow-\(widthTag)ScrollPin.png")
         _ = scrollLine.hangKept(handPin)
         let scrollPinID = scrollLine.items[0].id
         var scrollIDs: [UUID] = []
         for i in 0..<5 {
-            scrollIDs.append(scrollLine.hang(try png("Reflow-Scroll-\(i).png"), quietly: true)!)
+            scrollIDs.append(scrollLine.hang(try png("Reflow-\(widthTag)Scroll-\(i).png"), quietly: true)!)
         }
         // Total 6 items, visible 4 => maxScroll = 2 * spacing
         scrollLine.scroll(by: 10_000)
@@ -2259,16 +2279,16 @@ struct CheckFailed: Error { let message: String }
         let searchLine = self.line()
         Line.keepOnLine = 100
         searchLine.visibleCount = 4
-        let m1URL = root.appendingPathComponent("ReflowMatch-1.dat")
-        let m2URL = root.appendingPathComponent("ReflowMatch-2.dat")
+        let m1URL = root.appendingPathComponent("ReflowMatch-\(widthTag)1.dat")
+        let m2URL = root.appendingPathComponent("ReflowMatch-\(widthTag)2.dat")
         try Data("match1".utf8).write(to: m1URL)
         try Data("match2".utf8).write(to: m2URL)
-        let h1URL = try png("ReflowOther-1.png", red: 0.9)
+        let h1URL = try png("ReflowOther-\(widthTag)1.png", red: 0.9)
         let m1ID = searchLine.hang(m1URL, quietly: true)!
         let m2ID = searchLine.hang(m2URL, quietly: true)!
         let h1ID = searchLine.hang(h1URL, quietly: true)!
         for i in 0..<3 {
-            _ = searchLine.hang(try png("ReflowOtherExtra-\(i).png"), quietly: true)
+            _ = searchLine.hang(try png("ReflowOtherExtra-\(widthTag)\(i).png"), quietly: true)
         }
         searchLine.scroll(by: 2 * Layout.spacing) // scroll = 2 * spacing before search
         let searchDelegate = AppDelegate(line: searchLine)
@@ -2279,7 +2299,7 @@ struct CheckFailed: Error { let message: String }
         searchDelegate.panel = LinePanel(content: searchDropView)
         searchDelegate.configurePanel(searchDelegate.panel)
         searchDelegate.wireLineCallbacks()
-        searchDelegate.panel.placeOnScreen(screen)
+        placePanel(searchDelegate.panel)
         searchDelegate.isPresent = true
         searchDelegate.wanted = true
         searchDelegate.setRevealed(true)
@@ -2311,9 +2331,11 @@ struct CheckFailed: Error { let message: String }
         try check(m1Grab.hitTest(NSPoint(x: m1Grab.bounds.midX, y: m1Grab.bounds.midY)) == nil
                   && !m1Grab.isHovered,
                   "Deleted card's GrabView immediately refuses hitTest and hover even during removal transition")
-        pump(0.15)
         let m2CenteredX = Layout.x(index: 0, count: 1, width: searchDelegate.panel.frame.width,
                                    visible: searchLine.visibleCount, scroll: 0)
+        pumpUntil(timeout: 0.8) {
+            abs((searchLine.hitRects[m2ID]?.midX ?? 0) - m2CenteredX) < 1.0
+        }
         try check(abs((searchLine.hitRects[m2ID]?.midX ?? 0) - m2CenteredX) < 1.0,
                   "Remaining search result reflows immediately after deleting sibling in search mode")
         searchLine.query = ""
@@ -2330,7 +2352,7 @@ struct CheckFailed: Error { let message: String }
         var hoverURLs: [URL] = []
         var hoverIDs: [UUID] = []
         for i in 0..<5 {
-            let u = try png("ReflowHover-\(i).png", red: CGFloat(i) * 0.2)
+            let u = try png("ReflowHover-\(widthTag)\(i).png", red: CGFloat(i) * 0.2)
             hoverURLs.append(u)
             hoverIDs.append(hoverLine.hang(u, quietly: true)!)
         }
@@ -2343,7 +2365,7 @@ struct CheckFailed: Error { let message: String }
         hoverDelegate.panel = LinePanel(content: hoverDropView)
         hoverDelegate.configurePanel(hoverDelegate.panel)
         hoverDelegate.wireLineCallbacks()
-        hoverDelegate.panel.placeOnScreen(screen)
+        placePanel(hoverDelegate.panel)
         hoverDelegate.isPresent = true
         hoverDelegate.wanted = true
         hoverDelegate.setRevealed(true)
@@ -2444,8 +2466,8 @@ struct CheckFailed: Error { let message: String }
         GrabView.resetHoverCursorStateForTesting()
         let crossLine = self.line()
         Line.keepOnLine = nil
-        let crossA = try png("ReflowCross-A.png", red: 0.25)
-        let crossB = try png("ReflowCross-B.png", red: 0.75)
+        let crossA = try png("ReflowCross-\(widthTag)A.png", red: 0.25)
+        let crossB = try png("ReflowCross-\(widthTag)B.png", red: 0.75)
         let crossAID = crossLine.hang(crossA, quietly: true)!
         let crossBID = crossLine.hang(crossB, quietly: true)!
         let crossDelegate = AppDelegate(line: crossLine)
@@ -2456,7 +2478,7 @@ struct CheckFailed: Error { let message: String }
         crossDelegate.panel = LinePanel(content: crossDropView)
         crossDelegate.configurePanel(crossDelegate.panel)
         crossDelegate.wireLineCallbacks()
-        crossDelegate.panel.placeOnScreen(screen)
+        placePanel(crossDelegate.panel)
         crossDelegate.isPresent = true
         crossDelegate.wanted = true
         crossDelegate.setRevealed(true)
