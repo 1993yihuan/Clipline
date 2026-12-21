@@ -1229,6 +1229,7 @@ final class Line: ObservableObject {
         guard !isSecret(id) else { return false }
         guard let item = items.first(where: { $0.id == id }) else { return false }
         let index = liveIndex(of: id)
+        prepareThumbForRemoval(id)
         do {
             var trashed: NSURL?
             try FileManager.default.trashItem(at: item.url, resultingItemURL: &trashed)
@@ -1430,6 +1431,9 @@ final class Line: ObservableObject {
               let item = items.first(where: { $0.id == id && !$0.falling }),
               let index = liveIndex(of: id) else { return }
         let copying = !isInInbox(id)
+        if !copying {
+            prepareThumbForRemoval(id)
+        }
         let target = uniqueURL(in: desktop, for: item.url.lastPathComponent)
         do {
             if copying {
@@ -1558,6 +1562,60 @@ final class Line: ObservableObject {
         }
     }
 
+    /// Resolves and caches the underlying bitmap/icon thumbnail before a file
+    /// is moved or trashed so `onFall` can still render its falling card.
+    private func prepareThumbForRemoval(_ id: UUID) {
+        guard onFall != nil,
+              let idx = itemIndexByID[id], idx < items.count,
+              !items[idx].falling, !items[idx].flying else { return }
+        let maxPixels = Int(320 * Layout.size.scale)
+        let resolved = cacheUnderlyingThumb(at: idx, maxPixels: maxPixels)
+        if items[idx].isGenericFile && !resolved.hasContent {
+            _ = FileThumbnail.metadataSubtitle(for: items[idx].url)
+        }
+    }
+
+    private func resolveUnderlyingThumb(for item: Pegged, maxPixels: Int) -> (thumb: NSImage, hasContent: Bool) {
+        if item.isGenericFile {
+            guard item.thumb.representations.isEmpty else {
+                return (item.thumb, item.hasContentThumbnail)
+            }
+            if item.hasContentThumbnail, let cached = ThumbnailCache.load(for: item.url, maxPixels: maxPixels) {
+                return (cached, true)
+            }
+            return (FileThumbnail.fallbackIcon(for: item.url, maxPixels: maxPixels), false)
+        }
+        if !item.thumb.representations.isEmpty {
+            return (item.thumb, item.hasContentThumbnail)
+        }
+        if item.isText, let rendered = noteCard(item.url, maxPixels: maxPixels) {
+            return (rendered, false)
+        }
+        if item.isSecret, let rendered = secretCard() {
+            return (rendered, false)
+        }
+        if !item.isSecret,
+           let decoded = ThumbnailCache.load(for: item.url, maxPixels: maxPixels)
+            ?? makeThumbnail(item.url, maxPixels: maxPixels, syncCacheWrite: true) {
+            return (decoded, true)
+        }
+        return (item.thumb, item.hasContentThumbnail)
+    }
+
+    @discardableResult
+    private func cacheUnderlyingThumb(at idx: Int, maxPixels: Int) -> (thumb: NSImage, hasContent: Bool) {
+        let current = items[idx]
+        let resolved = resolveUnderlyingThumb(for: current, maxPixels: maxPixels)
+        if current.thumb !== resolved.thumb || current.hasContentThumbnail != resolved.hasContent {
+            items[idx].thumb = resolved.thumb
+            items[idx].hasContentThumbnail = resolved.hasContent
+            if !resolved.thumb.representations.isEmpty && (!current.isGenericFile || resolved.hasContent) {
+                items[idx].needsAsyncThumb = false
+            }
+        }
+        return resolved
+    }
+
     /// Lazily resolves a real rasterized NSImage for notes or pending async items
     /// when needed for drag previews, falling cards, or fallback zoom.
     func resolvedThumb(for id: UUID) -> NSImage? {
@@ -1566,35 +1624,28 @@ final class Line: ObservableObject {
     }
 
     func resolvedThumb(for item: Pegged) -> NSImage {
+        let maxPixels = Int(320 * Layout.size.scale)
+        let underlying: (thumb: NSImage, hasContent: Bool)
+        if let idx = itemIndexByID[item.id], idx < items.count {
+            underlying = cacheUnderlyingThumb(at: idx, maxPixels: maxPixels)
+        } else {
+            underlying = resolveUnderlyingThumb(for: item, maxPixels: maxPixels)
+        }
         if item.isGenericFile {
-            let targetSize = PeggedView.photoSize(for: item)
+            let targetSize = underlying.hasContent
+                ? PeggedView.photoSize(for: underlying.thumb.size)
+                : FileCardView.fallbackInnerSize
             if let rendered = fileCardImage(
                 url: item.url,
-                thumb: item.thumb,
-                hasContentThumbnail: item.hasContentThumbnail,
+                thumb: underlying.thumb,
+                hasContentThumbnail: underlying.hasContent,
                 size: targetSize,
                 scale: Layout.size.scale * 2
             ) {
                 return rendered
             }
-            return item.thumb
         }
-        if !item.thumb.representations.isEmpty { return item.thumb }
-        let maxPixels = Int(320 * Layout.size.scale)
-        if item.isText, let rendered = noteCard(item.url, maxPixels: maxPixels) {
-            if let idx = itemIndexByID[item.id] {
-                items[idx].thumb = rendered
-            }
-            return rendered
-        }
-        if !item.isSecret, let decoded = makeThumbnail(item.url, maxPixels: maxPixels) {
-            if let idx = itemIndexByID[item.id] {
-                items[idx].thumb = decoded
-                items[idx].needsAsyncThumb = false
-            }
-            return decoded
-        }
-        return item.thumb
+        return underlying.thumb
     }
 
     /// After a change of size, every photo is redrawn sharp at the new one.

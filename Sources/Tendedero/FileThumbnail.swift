@@ -68,7 +68,14 @@ enum FileThumbnail {
     }
 
     nonisolated static func fallbackIcon(for url: URL, maxPixels: Int = Int(320 * Layout.size.scale)) -> NSImage {
-        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        let icon: NSImage
+        if access(url.path, F_OK) == 0 {
+            icon = NSWorkspace.shared.icon(forFile: url.path)
+        } else if !url.pathExtension.isEmpty, let type = UTType(filenameExtension: url.pathExtension) {
+            icon = NSWorkspace.shared.icon(for: type)
+        } else {
+            icon = NSWorkspace.shared.icon(forFile: url.path)
+        }
         let copy = (icon.copy() as? NSImage) ?? icon
         let side = CGFloat(max(64, maxPixels))
         copy.size = NSSize(width: side, height: side)
@@ -163,7 +170,7 @@ enum FileThumbnail {
         let path = url.path
         var st = stat()
         guard stat(path, &st) == 0 else {
-            return cachedTypeDescription(for: url) ?? ""
+            return cachedMetadataSubtitleIfReady(for: url) ?? cachedTypeDescription(for: url) ?? ""
         }
         let sec = Int(st.st_mtimespec.tv_sec)
         let nsec = Int(st.st_mtimespec.tv_nsec)

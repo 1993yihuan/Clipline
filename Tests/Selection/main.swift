@@ -525,6 +525,7 @@ struct CheckFailed: Error { let message: String }
         try checkScrollableGapAndDragScrollBehavior(panelWidth: 1024)
         try checkMicroJitterClickVsDrag()
         try checkActiveSwayAndTiltHitTestingAndInteractions()
+        try checkDeleteFallAnimations()
         try checkDesktopCopies()
         try checkEditedElsewhere()
     }
@@ -1790,6 +1791,272 @@ struct CheckFailed: Error { let message: String }
         hoverView.mouseExited(with: exitEvent)
         try check(hoverStates == [true, false, true, false],
                   "GrabView hover state tracks enter/exit and clears when hit testing disables")
+    }
+
+    func checkDeleteFallAnimations() throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: NoteFolder.url, withIntermediateDirectories: true)
+
+        func makeNote(_ name: String, text: String) throws -> URL {
+            let url = NoteFolder.url.appendingPathComponent("fall-check-\(UUID().uuidString)-\(name)")
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+
+        func makePDF(_ name: String, in folder: URL) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            var box = CGRect(x: 0, y: 0, width: 160, height: 220)
+            guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else {
+                throw CheckFailed(message: "Could not create PDF fixture")
+            }
+            ctx.beginPDFPage(nil)
+            ctx.setFillColor(CGColor(red: 0.9, green: 0.94, blue: 1.0, alpha: 1))
+            ctx.fill(box)
+            ctx.endPDFPage()
+            ctx.closePDF()
+            return url
+        }
+
+        // 1. Line-level verification across all 4 card types and removal paths.
+        let noteTrashURL = try makeNote("trash.txt", text: "Trash note title\nBody line for fall animation")
+        let noteDesktopURL = try makeNote("desktop.txt", text: "Desktop note title\nMove to desktop")
+        let notePruneURL = try makeNote("prune.txt", text: "Prune note title\nExternal deletion")
+        let noteTakeDownURL = try makeNote("takedown.txt", text: "TakeDown note\nStaggered removal")
+        let imgInboxURL = try png("Fall-Inbox.png", in: Inbox.folder, red: 0.8)
+        let imgExtURL = try png("Fall-External.png", red: 0.4)
+        let fileInboxURL = try makePDF("Fall-Doc.pdf", in: Inbox.folder)
+        let folderExtURL = root.appendingPathComponent("FallFolder-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: folderExtURL, withIntermediateDirectories: true)
+        try Data("inside".utf8).write(to: folderExtURL.appendingPathComponent("item.txt"))
+
+        defer {
+            for u in [noteTrashURL, noteDesktopURL, notePruneURL, noteTakeDownURL] {
+                try? fm.removeItem(at: u)
+            }
+        }
+
+        let testLine = self.line()
+        var fallen: [(id: UUID, kind: PeggedKind, isSecret: Bool, cg: CGImage?)] = []
+        testLine.onFall = { item in
+            let cg = testLine.resolvedThumb(for: item).cgImage(forProposedRect: nil, context: nil, hints: nil)
+            fallen.append((item.id, item.kind, item.isSecret, cg))
+        }
+
+        let noteTrashID = testLine.hang(noteTrashURL, quietly: true)!
+        let noteDesktopID = testLine.hang(noteDesktopURL, quietly: true)!
+        let notePruneID = testLine.hang(notePruneURL, quietly: true)!
+        let noteTakeDownID = testLine.hang(noteTakeDownURL, quietly: true)!
+        let imgInboxID = testLine.hang(imgInboxURL, quietly: true)!
+        let imgExtID = testLine.hang(imgExtURL, quietly: true)!
+        let fileInboxID = testLine.hang(fileInboxURL, quietly: true)!
+        let folderExtID = testLine.hang(folderExtURL, quietly: true)!
+        let secretDiscardID = testLine.hangSecret("s3cr3t-discard", for: 30)!
+
+        // Populate Note.peek as PeggedView does on render before external deletion.
+        _ = Note.cached(notePruneURL)
+        try check(testLine.items.first { $0.id == noteTrashID }?.thumb.representations.isEmpty == true,
+                  "Text note starts with unrasterized placeholder thumb before deletion")
+
+        // 1a. Text note trash (pressCorner -> discard -> trash)
+        testLine.pressCorner(noteTrashID)
+        try check(!fm.fileExists(atPath: noteTrashURL.path)
+                  && fallen.contains(where: { $0.id == noteTrashID && $0.cg != nil }),
+                  "Trashing text note via pressCorner triggers onFall with non-nil CGImage")
+        testLine.putBack()
+        try fm.removeItem(at: noteTrashURL)
+        testLine.sweepFallen()
+
+        // 1b. Text note saveToDesktop (moves note out of NoteFolder before drop)
+        testLine.saveToDesktop(noteDesktopID)
+        let movedDesktopNote = testLine.items.first { $0.id == noteDesktopID }
+        let desktopNoteTarget = root.appendingPathComponent("desktop", isDirectory: true)
+            .appendingPathComponent(noteDesktopURL.lastPathComponent)
+        try check(movedDesktopNote?.falling == true
+                  && fm.fileExists(atPath: desktopNoteTarget.path)
+                  && fallen.contains(where: { $0.id == noteDesktopID && $0.cg != nil }),
+                  "Moving inbox text note to Desktop triggers onFall with non-nil CGImage")
+        testLine.putBack()
+        try fm.removeItem(at: noteDesktopURL)
+        testLine.sweepFallen()
+
+        // 1c. Text note prune (external deletion while Note.peek is cached)
+        try fm.removeItem(at: notePruneURL)
+        testLine.prune()
+        pumpUntil(timeout: 2.0) {
+            testLine.items.first { $0.id == notePruneID }?.falling == true
+        }
+        try check(fallen.contains(where: { $0.id == notePruneID && $0.cg != nil }),
+                  "Pruning externally deleted text note renders cached Note via onFall with non-nil CGImage")
+        testLine.sweepFallen()
+
+        // 1d. Generic file trash & external folder discard
+        let expectedFolderSub = FileThumbnail.metadataSubtitle(for: folderExtURL)
+        testLine.discard(fileInboxID)
+        try check(!fm.fileExists(atPath: fileInboxURL.path)
+                  && fallen.contains(where: { $0.id == fileInboxID && $0.cg != nil }),
+                  "Trashing generic file triggers onFall with non-nil CGImage")
+        testLine.putBack()
+        testLine.sweepFallen()
+
+        testLine.discard(folderExtID)
+        try check(fm.fileExists(atPath: folderExtURL.path)
+                  && FileThumbnail.metadataSubtitle(for: folderExtURL) == expectedFolderSub
+                  && fallen.contains(where: { $0.id == folderExtID && $0.cg != nil }),
+                  "Discarding generic folder triggers onFall with non-nil CGImage and preserves subtitle")
+        _ = testLine.steps.popLast()
+        testLine.sweepFallen()
+
+        // 1e. Image trash/discard & secret discard
+        testLine.discard(imgInboxID)
+        try check(!fm.fileExists(atPath: imgInboxURL.path)
+                  && fallen.contains(where: { $0.id == imgInboxID && $0.cg != nil }),
+                  "Trashing inbox image triggers onFall with non-nil CGImage")
+        testLine.putBack()
+        testLine.sweepFallen()
+
+        testLine.discard(imgExtID)
+        testLine.discard(secretDiscardID)
+        try check(fallen.contains(where: { $0.id == imgExtID && $0.cg != nil })
+                  && fallen.contains(where: { $0.id == secretDiscardID && $0.isSecret && $0.cg != nil }),
+                  "Discarding external image and secret card both trigger onFall with non-nil CGImage")
+        testLine.sweepFallen()
+
+        // 1f. Secret timeout auto-fall
+        let secretTimeoutID = testLine.hangSecret("s3cr3t-timeout", for: 0.08)!
+        pumpUntil(timeout: 2.0) {
+            fallen.contains(where: { $0.id == secretTimeoutID })
+        }
+        try check(fallen.contains(where: { $0.id == secretTimeoutID && $0.isSecret && $0.cg != nil }),
+                  "Secret card expiration timeout triggers onFall with non-nil CGImage")
+        testLine.sweepFallen()
+
+        // 1g. Staggered takeDown / clear
+        testLine.clear()
+        pumpUntil(timeout: 2.0) {
+            fallen.contains(where: { $0.id == noteTakeDownID })
+                && fallen.contains(where: { $0.id == imgInboxID })
+                && fallen.contains(where: { $0.id == fileInboxID })
+        }
+        try check(fallen.contains(where: { $0.id == noteTakeDownID && $0.cg != nil })
+                  && fallen.contains(where: { $0.id == imgInboxID && $0.cg != nil })
+                  && fallen.contains(where: { $0.id == fileInboxID && $0.cg != nil }),
+                  "takeDown/clear triggers onFall with non-nil CGImage for all inbox items")
+        testLine.putBack()
+        try check(fm.fileExists(atPath: noteTakeDownURL.path)
+                  && fm.fileExists(atPath: imgInboxURL.path)
+                  && fm.fileExists(atPath: fileInboxURL.path),
+                  "putBack restores all items trashed by takeDown/clear")
+
+        // 2. Restored deferred-decode items (needsAsyncThumb == true, empty thumb) deleted before async decode completes.
+        let asyncImgURL = try png("Fall-Deferred.png", in: Inbox.folder, red: 0.9)
+        let asyncFileURL = try makePDF("Fall-Deferred.pdf", in: Inbox.folder)
+        let asyncNoteURL = try makeNote("deferred.txt", text: "Deferred note\nLine 2")
+        defer { try? fm.removeItem(at: asyncNoteURL) }
+
+        let prepLine = self.line()
+        _ = prepLine.hang(asyncImgURL, quietly: true)!
+        _ = prepLine.hang(asyncFileURL, quietly: true)!
+        _ = prepLine.hang(asyncNoteURL, quietly: true)!
+        prepLine.save()
+
+        let restoredLine = Line(pasteboard: pasteboard, desktop: root.appendingPathComponent("desktop", isDirectory: true))
+        restoredLine.maxItems = 100
+        restoredLine.visibleCount = 8
+        restoredLine.revealed = true
+        // Cancel background async decoding immediately to simulate deletion while needsAsyncThumb == true.
+        restoredLine.thumbnailTask?.cancel()
+        restoredLine.thumbnailTask = nil
+
+        var restoredFallen: [(id: UUID, kind: PeggedKind, cg: CGImage?)] = []
+        restoredLine.onFall = { item in
+            let cg = restoredLine.resolvedThumb(for: item).cgImage(forProposedRect: nil, context: nil, hints: nil)
+            restoredFallen.append((item.id, item.kind, cg))
+        }
+        let rImg = restoredLine.items.first { $0.url.standardizedFileURL == asyncImgURL.standardizedFileURL }!
+        let rFile = restoredLine.items.first { $0.url.standardizedFileURL == asyncFileURL.standardizedFileURL }!
+        let rNote = restoredLine.items.first { $0.url.standardizedFileURL == asyncNoteURL.standardizedFileURL }!
+        try check(rImg.thumb.representations.isEmpty && rImg.needsAsyncThumb
+                  && rFile.thumb.representations.isEmpty && rFile.needsAsyncThumb
+                  && rNote.thumb.representations.isEmpty,
+                  "Restored items start with unrasterized placeholder thumbs before async pipeline finishes")
+
+        restoredLine.trash(rImg.id, quietly: true)
+        restoredLine.trash(rFile.id, quietly: true)
+        restoredLine.trash(rNote.id, quietly: true)
+        try check(restoredFallen.count == 3
+                  && restoredFallen.allSatisfy { $0.cg != nil },
+                  "Trashing deferred-decode image, deferred generic file, and text note before async decode yields valid CGImages")
+        restoredLine.putBack()
+        restoredLine.putBack()
+        restoredLine.putBack()
+        try check(restoredLine.steps.isEmpty
+                  && fm.fileExists(atPath: asyncImgURL.path)
+                  && fm.fileExists(atPath: asyncFileURL.path)
+                  && fm.fileExists(atPath: asyncNoteURL.path),
+                  "putBack restores all deferred-decode trashed items from Trash")
+        try? fm.removeItem(at: asyncNoteURL)
+
+        // 3. End-to-end AppDelegate.fall -> CaptureFlight.fall integration + search-state cardFrame.
+        let e2eNoteURL = try makeNote("e2e.txt", text: "E2E Fall Note\nVisible on line")
+        let e2eImgURL = try png("E2E-Fall.png", in: Inbox.folder, red: 0.6)
+        let e2eFileURL = try makePDF("E2E-Fall.pdf", in: Inbox.folder)
+        defer { try? fm.removeItem(at: e2eNoteURL) }
+
+        let e2eLine = self.line()
+        let e2eNoteID = e2eLine.hang(e2eNoteURL, quietly: true)!
+        let e2eImgID = e2eLine.hang(e2eImgURL, quietly: true)!
+        let e2eFileID = e2eLine.hang(e2eFileURL, quietly: true)!
+        let e2eSecretID = e2eLine.hangSecret("e2e-secret", for: 30)!
+
+        let delegate = AppDelegate(line: e2eLine)
+        let host = NSHostingView(rootView: LineView(line: e2eLine, motion: delegate.motionState))
+        host.sizingOptions = []
+        let dropView = LineDropView(line: e2eLine, content: host)
+        delegate.dropView = dropView
+        delegate.panel = LinePanel(content: dropView)
+        delegate.configurePanel(delegate.panel)
+        delegate.wireLineCallbacks()
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        delegate.panel.placeOnScreen(screen)
+        delegate.updateCapacity()
+        delegate.isPresent = true
+        delegate.wanted = true
+        delegate.setRevealed(true)
+        defer {
+            delegate.setRevealed(false)
+            delegate.panel.orderOut(nil)
+        }
+        pump(0.15)
+
+        // Search filtering cardFrame alignment: matching item uses shown layout; filtered-out item returns nil.
+        e2eLine.query = "E2E Fall Note"
+        try check(e2eLine.isSearching && e2eLine.shown.map(\.id) == [e2eNoteID]
+                  && delegate.cardFrame(for: e2eNoteID) != nil
+                  && delegate.cardFrame(for: e2eImgID) == nil,
+                  "cardFrame respects active search filtering (shown item has frame, filtered-out item returns nil)")
+        e2eLine.query = ""
+
+        if !AppDelegate.reducesMotion {
+            let baselineFalls = CaptureFlight.fallsInProgress
+            e2eLine.trash(e2eNoteID, quietly: true)
+            e2eLine.trash(e2eImgID, quietly: true)
+            e2eLine.trash(e2eFileID, quietly: true)
+            e2eLine.discard(e2eSecretID, quietly: true)
+            try check(CaptureFlight.fallsInProgress >= baselineFalls + 4,
+                      "AppDelegate.fall launches CaptureFlight.fall for all 4 card types (fallsInProgress=\(CaptureFlight.fallsInProgress))")
+            pump(0.75)
+            try check(CaptureFlight.fallsInProgress == baselineFalls,
+                      "CaptureFlight.fall animations complete and recycle cleanly")
+            while !e2eLine.steps.isEmpty {
+                e2eLine.putBack()
+            }
+            try check(fm.fileExists(atPath: e2eNoteURL.path)
+                      && fm.fileExists(atPath: e2eImgURL.path)
+                      && fm.fileExists(atPath: e2eFileURL.path),
+                      "putBack restores all e2e trashed items from Trash")
+            try? fm.removeItem(at: e2eNoteURL)
+        }
     }
 
     func cleanUp() {

@@ -103,13 +103,16 @@ extension AppDelegate {
     /// Where a card will hang, in screen coordinates, using the same layout
     /// as the line view.
     func cardFrame(for id: UUID) -> CGRect? {
-        guard let index = line.items.firstIndex(where: { $0.id == id }) else { return nil }
+        let activeItems = line.isSearching ? line.shown : line.items
+        guard let index = activeItems.firstIndex(where: { $0.id == id }) else { return nil }
         let width = panel.frame.width
-        let x = Layout.x(index: index, count: line.items.count, width: width,
-                         visible: line.visibleCount, scroll: line.scroll, pinned: line.pinnedLead)
+        let pinned = line.isSearching ? 0 : line.pinnedLead
+        let scroll = line.isSearching ? 0 : line.scroll
+        let x = Layout.x(index: index, count: activeItems.count, width: width,
+                         visible: line.visibleCount, scroll: scroll, pinned: pinned)
         let viewTop = Layout.ropeY(x: x, width: width) - Layout.pinAbove
         let cardTop = viewTop + PeggedView.cardOffsetBelowTop
-        let size = PeggedView.cardSize(for: line.items[index])
+        let size = PeggedView.cardSize(for: activeItems[index])
         return CGRect(x: panel.frame.minX + x - size.width / 2,
                       y: panel.frame.maxY - cardTop - size.height,
                       width: size.width, height: size.height)

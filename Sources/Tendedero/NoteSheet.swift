@@ -417,15 +417,20 @@ private let noteMeasuringHost: NSHostingView<AnyView> = {
 /// is a bigger sheet with the whole text.
 @MainActor func noteCard(_ url: URL, maxPixels: Int, full: Bool = false) -> NSImage? {
     let note: Note?
-    if !full, let cached = Note.peek(url), cached.modified == Note.modificationDate(url) {
-        note = cached
+    if !full, let cached = Note.peek(url) {
+        let diskModified = Note.modificationDate(url)
+        if diskModified == cached.modified || diskModified == nil {
+            note = cached
+        } else {
+            note = Note.reload(url)
+        }
     } else {
         note = Note.reload(url)
     }
     guard let note else { return nil }
     let width: CGFloat = full ? 260 : Layout.cardWidth - 14
     let cap: CGFloat = full ? 700 : Layout.photoMaxHeight
-    let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    let dark = (NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     let scheme: ColorScheme = dark ? .dark : .light
     noteMeasuringHost.rootView = AnyView(NoteSheet(note: note, width: width).environment(\.colorScheme, scheme))
     noteMeasuringHost.frame = NSRect(x: 0, y: 0, width: width, height: 1000)
@@ -477,7 +482,7 @@ struct SecretFace: View {
 
 /// The same face as a picture, for what needs one: the fall, a drag image.
 @MainActor func secretCard() -> NSImage? {
-    let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    let dark = (NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     let face = SecretFace()
         .background(dark ? Color(white: 0.22) : Color(white: 0.95))
         .environment(\.colorScheme, dark ? .dark : .light)

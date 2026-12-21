@@ -75,6 +75,7 @@ final class CaptureFlight {
     /// Captures flying to the line right now. Each one holds a large image,
     /// so in a burst of captures only a couple fly and the rest drop in.
     static var flightsInProgress: Int { current.filter { !$0.falling }.count }
+    static var fallsInProgress: Int { current.filter(\.falling).count }
 
     private static func obtain(image: CGImage, from: CGRect, to: CGRect, tilt: CGFloat, screen: NSScreen) -> CaptureFlight {
         if let reused = pool.popLast() {
