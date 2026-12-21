@@ -81,6 +81,9 @@ struct GrabArea: NSViewRepresentable {
             view.clearHoverForRelayout()
         }
         coordinator.lastKept = item.kept
+        if !view.isItemActive() {
+            view.clearHoverForRelayout()
+        }
         if view.isHitTestingEnabled != isHitTestingEnabled {
             view.isHitTestingEnabled = isHitTestingEnabled
         }
@@ -140,6 +143,15 @@ struct GrabArea: NSViewRepresentable {
         }
         view.isAnyDragScrolling = { [weak coordinator] in
             coordinator?.line.isDragScrolling ?? false
+        }
+        view.isItemActive = { [weak coordinator] in
+            guard let coordinator else { return false }
+            let line = coordinator.line
+            let id = coordinator.item.id
+            if line.isSearching {
+                return line.shown.contains(where: { $0.id == id })
+            }
+            return line.itemIndexByID[id] != nil
         }
         view.onDragScrollBegin = { [weak coordinator] in
             guard let coordinator else { return false }
@@ -432,6 +444,7 @@ final class GrabView: NSView, NSDraggingSource {
     var canDragScroll: () -> Bool = { false }
     var isDragScrollActive: () -> Bool = { false }
     var isAnyDragScrolling: () -> Bool = { false }
+    var isItemActive: () -> Bool = { true }
     var onDragScrollBegin: () -> Bool = { false }
     var onDragScrollUpdate: (CGFloat) -> Void = { _ in }
     var onDragScrollEnd: () -> Void = {}
@@ -475,8 +488,12 @@ final class GrabView: NSView, NSDraggingSource {
         cursorReinforcementWorkItems.count
     }
 
+    private var effectiveHitTestingEnabled: Bool {
+        isHitTestingEnabled && isItemActive()
+    }
+
     private var isEligibleForActiveHover: Bool {
-        guard isHovered, isHitTestingEnabled, !isAnyDragScrolling() else { return false }
+        guard isHovered, effectiveHitTestingEnabled, !isAnyDragScrolling() else { return false }
         if let window {
             return window.isVisible && !window.ignoresMouseEvents
         }
@@ -581,7 +598,11 @@ final class GrabView: NSView, NSDraggingSource {
                     guard cursorReinforcementGeneration == generation else { return }
                     pruneInactiveHoverViews()
                     let hasHover = activeHoverViews.allObjects.contains(where: \.isEligibleForActiveHover)
-                    guard hasHover, !isDragging, !isShowingMenu, !NSApp.isActive else { return }
+                    if !hasHover || isDragging || isShowingMenu {
+                        syncCursor()
+                        return
+                    }
+                    guard !NSApp.isActive else { return }
                     applyPointingHandCursor()
                 }
             }
@@ -626,7 +647,7 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     private func setHoverState(hovered: Bool, hoveredCorner: CornerButton?, deferStateUpdate: Bool = false, syncCursor: Bool = true) {
-        let effectiveHovered = hovered && isHitTestingEnabled
+        let effectiveHovered = hovered && effectiveHitTestingEnabled
         let effectiveCorner: CornerButton?
         if effectiveHovered, let hoveredCorner, cornerRect(for: hoveredCorner) != nil {
             effectiveCorner = hoveredCorner
@@ -666,7 +687,7 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     private func pointerLocationInBounds() -> NSPoint? {
-        guard isHitTestingEnabled,
+        guard effectiveHitTestingEnabled,
               !isAnyDragScrolling(),
               let window,
               window.isVisible,
@@ -678,7 +699,7 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     func syncHover(atScreenPoint screenPoint: NSPoint, syncCursor: Bool = true) {
-        guard isHitTestingEnabled,
+        guard effectiveHitTestingEnabled,
               !isAnyDragScrolling(),
               let window,
               window.isVisible,
@@ -692,12 +713,12 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        isHitTestingEnabled ? super.hitTest(point) : nil
+        effectiveHitTestingEnabled ? super.hitTest(point) : nil
     }
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        if isHitTestingEnabled && !isAnyDragScrolling() {
+        if effectiveHitTestingEnabled && !isAnyDragScrolling() {
             addCursorRect(bounds, cursor: .pointingHand)
         }
     }
@@ -712,7 +733,7 @@ final class GrabView: NSView, NSDraggingSource {
             removeTrackingArea(hoverTrackingArea)
             self.hoverTrackingArea = nil
         }
-        guard isHitTestingEnabled, window != nil else {
+        guard effectiveHitTestingEnabled, window != nil else {
             setHoverState(hovered: false, hoveredCorner: nil, deferStateUpdate: true)
             return
         }
@@ -736,14 +757,14 @@ final class GrabView: NSView, NSDraggingSource {
 
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
-        guard isHitTestingEnabled, !isAnyDragScrolling() else { return }
+        guard effectiveHitTestingEnabled, !isAnyDragScrolling() else { return }
         let localPoint = convert(event.locationInWindow, from: nil)
         setHoverState(hovered: true, hoveredCorner: cornerButton(at: localPoint))
     }
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        guard isHitTestingEnabled, !isAnyDragScrolling() else {
+        guard effectiveHitTestingEnabled, !isAnyDragScrolling() else {
             if isHovered || hoveredCorner != nil {
                 setHoverState(hovered: false, hoveredCorner: nil)
             }
@@ -813,6 +834,11 @@ final class GrabView: NSView, NSDraggingSource {
     override func mouseDown(with event: NSEvent) {
         endDragScrollIfNeeded()
         pressedCorner = nil
+        guard effectiveHitTestingEnabled else {
+            downPoint = nil
+            endPress()
+            return
+        }
         if event.modifierFlags.contains(.shift) {
             downPoint = nil
             endPress()
@@ -1007,15 +1033,20 @@ final class GrabView: NSView, NSDraggingSource {
             pressedCorner = nil
             downPoint = nil
             let localPoint = convert(event.locationInWindow, from: nil)
-            if cornerButton(at: localPoint) == corner {
+            if effectiveHitTestingEnabled, cornerButton(at: localPoint) == corner {
                 switch corner {
-                case .leading: onDiscard()
-                case .trailing: onPinCorner()
+                case .leading:
+                    onDiscard()
+                    if !effectiveHitTestingEnabled {
+                        setHoverState(hovered: false, hoveredCorner: nil)
+                    }
+                case .trailing:
+                    onPinCorner()
                 }
             }
             return
         }
-        if downPoint != nil && !startedDrag && !didLongPress && event.clickCount == 1 {
+        if effectiveHitTestingEnabled, downPoint != nil && !startedDrag && !didLongPress && event.clickCount == 1 {
             onPlainClick()
             onClick()
         }
@@ -1026,7 +1057,7 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        guard !isHeld else { return }
+        guard effectiveHitTestingEnabled, !isHeld else { return }
         if isDragScrolling {
             endDragScrollIfNeeded()
             return

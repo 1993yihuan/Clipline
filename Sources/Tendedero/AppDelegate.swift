@@ -62,6 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lastMotionGate: MotionGate?
     var lastTickMouse: NSPoint?
     var lastTickHitVersion: UInt64 = .max
+    var lastTickShownVersion: UInt64 = .max
+    var hoverSyncUntil = Date.distantPast
     var lastTickPanelFrame: NSRect = .zero
     var lastTickInside = false
     var lastTickSearching = false
@@ -329,7 +331,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         line.onHangBack = { id in Held.hangBack(id) }
         line.onUndoableAction = { [weak self] in self?.keepUndoAtPointer() }
         line.onHitRectsChanged = { [weak self] in
-            guard let self, self.isRevealed else { return }
+            guard let self else { return }
+            if let shown = self.zoom.shownID, self.line.itemIndexByID[shown] == nil {
+                self.zoom.hide()
+            }
+            guard self.isRevealed else { return }
             self.updateMousePassThrough(NSEvent.mouseLocation)
         }
         line.onDragScrollChanged = { [weak self] isDragScrolling in
@@ -621,7 +627,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// An empty line goes away, unless it was opened on purpose.
     func itemsChanged() {
         updateStatusIcon()
-        Held.forget(except: Set(line.items.filter { !$0.falling && $0.held }.map(\.id)))
+        Held.forget(except: Set(line.items.filter(\.held).map(\.id)))
         syncMouseTracking()
         guard line.liveCount == 0, !keepOpen, undoAnchor == nil, !isExternalDropActive else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
@@ -642,7 +648,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Already hanging: a photo put back with ⌘Z comes out of the Trash
         // into the folder, and the watcher sees it arrive. It must not pull
         // the line over to the screen it was first taken on.
-        guard !line.items.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.falling })
+        guard !line.items.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL })
         else { return }
         let from = captureRect(of: url)
         let screen = from.flatMap { from in
@@ -673,7 +679,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// under Passwords, as a copied image would hang.
     private func hangSecret(_ text: String) {
         let seconds = ClipboardWatcher.passwordSeconds
-        guard seconds > 0, !line.items.contains(where: { $0.secret == text && !$0.falling }) else { return }
+        guard seconds > 0, !line.items.contains(where: { $0.secret == text }) else { return }
         comeDown(on: nil)
         if line.hangSecret(text, for: TimeInterval(seconds)) == nil { itemsChanged() }
     }
@@ -697,7 +703,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let id = line.highlighted {
             line.copy(id)
         } else {
-            guard line.isSearching, let item = line.shown.last(where: { !$0.falling }) else { return }
+            guard line.isSearching, let item = line.shown.last else { return }
             line.copy(item.id)
         }
         tuckAfterCopy()
@@ -717,7 +723,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Takes a photo off the line to hold in front of you. The line goes
     /// up, so it is out of the way of the photo you are looking at.
     private func hold(_ id: UUID) {
-        guard let item = line.items.first(where: { $0.id == id && !$0.falling && !$0.held }) else { return }
+        guard let item = line.items.first(where: { $0.id == id && !$0.held }) else { return }
         line.setHeld(id, true)
         Held.show(id, url: item.url, line: line) { [weak self] id, frame in self?.hangBack(id, from: frame) }
     }

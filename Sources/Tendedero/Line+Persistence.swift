@@ -122,7 +122,7 @@ extension Line {
         paths.reserveCapacity(items.count)
         hungAtMap.reserveCapacity(items.count)
 
-        for item in items where !item.falling && !item.isSecret {
+        for item in items where !item.isSecret {
             let path = item.url.path
             searchItems.append((item.url, item.kind, item.modified?.timeIntervalSince1970))
             liveItems.append(item)
@@ -234,9 +234,9 @@ extension Line {
             arrivedIDs.insert(item.id)
             restored.append(item)
         }
-        let keptItems = restored.filter { $0.kept && !$0.falling }
+        let keptItems = restored.filter(\.kept)
         if restored.prefix(keptItems.count).map(\.id) != keptItems.map(\.id) {
-            restored = keptItems + restored.filter { !($0.kept && !$0.falling) }
+            restored = keptItems + restored.filter { !$0.kept }
         }
         items = restored
         startThumbnailPipeline(maxPixels: maxPixels)
@@ -249,7 +249,7 @@ extension Line {
         var fileWork: [(UUID, URL)] = []
         let count = items.count
         let tailStart = max(0, count - visibleCount)
-        for (idx, item) in items.enumerated() where item.needsAsyncThumb && !item.falling && !item.isSecret {
+        for (idx, item) in items.enumerated() where item.needsAsyncThumb && !item.isSecret {
             if item.isGenericFile && !item.hasContentThumbnail {
                 fileWork.append((item.id, item.url))
             } else if item.kept || idx >= tailStart {

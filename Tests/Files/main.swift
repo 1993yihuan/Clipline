@@ -155,9 +155,9 @@ final class FileChecks {
 
         // Undo (putBack)
         line.discard(zipID, quietly: true)
-        try check(line.items.first { $0.id == zipID }?.falling == true, "Discard marks generic file as falling")
+        try check(!line.items.contains { $0.id == zipID }, "Discard removes generic file immediately")
         line.putBack()
-        try check(line.items.contains { $0.url.standardizedFileURL == zip.standardizedFileURL && !$0.falling },
+        try check(line.items.contains { $0.url.standardizedFileURL == zip.standardizedFileURL },
                   "putBack restores discarded generic file card")
 
         // Clipboard putOnClipboard for .file

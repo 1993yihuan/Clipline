@@ -192,6 +192,8 @@ extension AppDelegate {
         line.revealed = on
         lastTickMouse = nil
         lastTickHitVersion = .max
+        lastTickShownVersion = .max
+        hoverSyncUntil = .distantPast
         lastTickInRevealTransition = on
         lastTickCanScroll = line.canScroll
         // It always comes down showing the newest.
@@ -289,7 +291,7 @@ extension AppDelegate {
             } else {
                 stopKeepDownTimer()
             }
-            if hotZoneSince != nil || line.hasFallingItems {
+            if hotZoneSince != nil {
                 ensureMouseTimer()
             } else {
                 stopMouseTimerOnly()
@@ -395,6 +397,8 @@ extension AppDelegate {
         lastMotionGate = nil
         lastTickMouse = nil
         lastTickHitVersion = .max
+        lastTickShownVersion = .max
+        hoverSyncUntil = .distantPast
         panel?.ignoresMouseEvents = true
         panel?.syncGrabViewHovers(atScreenPoint: NSEvent.mouseLocation)
         holdPutBackKey(false)
@@ -511,8 +515,7 @@ extension AppDelegate {
     /// How long the cursor is away before the line tucks back up.
     private static let retractDelay: TimeInterval = 0.5
 
-    private func tick() {
-        let mouse = NSEvent.mouseLocation
+    func tick(at mouse: NSPoint = NSEvent.mouseLocation) {
         let now = Date()
 
         guard isRevealed else {
@@ -526,7 +529,6 @@ extension AppDelegate {
             holdPutBackKey(false)
             holdPhotoKeys(over: nil)
             holdSelectionKeys(false)
-            if line.hasFallingItems { line.closeGaps() }
             // Resting in the middle of the menu bar brings the line down on
             // that screen. Pushing against the top edge is part of it, and it
             // also works when another display sits above and the pointer
@@ -562,9 +564,7 @@ extension AppDelegate {
             } else {
                 hotZoneSince = nil
                 comeBackIfKeptDown(now: now)
-                if !line.hasFallingItems {
-                    stopMouseTimerOnly()
-                }
+                stopMouseTimerOnly()
             }
             return
         }
@@ -585,6 +585,7 @@ extension AppDelegate {
         let canScroll = line.canScroll
         let stationary = lastTickMouse == mouse
             && lastTickHitVersion == line.hitRectsVersion
+            && lastTickShownVersion == line.shownVersion
             && lastTickPanelFrame == panel.frame
             && lastTickSearching == searching
             && lastTickInRevealTransition == inRevealTransition
@@ -600,9 +601,17 @@ extension AppDelegate {
             if zoom.needsTick {
                 updateZoom(mouse)
             }
+            if inside && now < hoverSyncUntil
+                && !GrabView.isDragging && !line.isDragScrolling && !GrabView.isShowingMenu {
+                panel.syncGrabViewHovers(atScreenPoint: mouse)
+            }
         } else {
+            if lastTickHitVersion != line.hitRectsVersion || lastTickShownVersion != line.shownVersion {
+                hoverSyncUntil = now.addingTimeInterval(0.85)
+            }
             lastTickMouse = mouse
             lastTickHitVersion = line.hitRectsVersion
+            lastTickShownVersion = line.shownVersion
             lastTickPanelFrame = panel.frame
             lastTickSearching = searching
             lastTickInRevealTransition = inRevealTransition
@@ -631,8 +640,6 @@ extension AppDelegate {
         holdPutBackKey((inside || atUndoAnchor) && !searching && !GrabView.isShowingMenu && !Share.shared.isOpen)
         holdSelectionKeys(inside && !searching && !GrabView.isShowingMenu && !Share.shared.isOpen)
         watchKeyboard(now: now)
-        // Gaps left by discarded photos close once the pointer moves away.
-        if !inside && line.hasFallingItems { line.closeGaps() }
 
         // A search keeps the line down until Escape or a click elsewhere, and
         // Keep the line down while something hangs on it.
@@ -687,11 +694,14 @@ extension AppDelegate {
     /// The card under the pointer opens larger below the line. Not while
     /// dragging, in a card's menu, or while one of our windows is in front,
     /// like Quick Look.
-    private func updateZoom(_ mouse: NSPoint) {
+    func updateZoom(_ mouse: NSPoint) {
         guard Zoom.isEnabled, !GrabView.isDragging, !line.isDragScrolling, !GrabView.isShowingMenu, NSApp.keyWindow == nil,
               let screen = panel.screen else {
             zoom.hide()
             return
+        }
+        if let shown = zoom.shownID, line.itemIndexByID[shown] == nil {
+            zoom.hide()
         }
         let local = panel.convertPoint(fromScreen: mouse)
         let flipped = CGPoint(x: local.x, y: panel.frame.height - local.y)
@@ -702,7 +712,7 @@ extension AppDelegate {
         let item: Pegged? = hit.flatMap { hit in
             guard let idx = line.itemIndexByID[hit.key], idx < line.items.count else { return nil }
             let candidate = line.items[idx]
-            return (!candidate.falling && !candidate.flying && !candidate.isSecret) ? candidate : nil
+            return (!candidate.flying && !candidate.isSecret) ? candidate : nil
         }
         let card = hit.map {
             CGRect(x: panel.frame.minX + $0.value.minX, y: panel.frame.maxY - $0.value.maxY,
@@ -748,7 +758,7 @@ extension AppDelegate {
         for (id, rect) in hitRects {
             guard let idx = line.itemIndexByID[id], idx < line.items.count else { continue }
             let item = line.items[idx]
-            let suppressed = menuOpen || isDragging || isDragScrolling || item.held || item.falling || item.flying
+            let suppressed = menuOpen || isDragging || isDragScrolling || item.held || item.flying
                 || id == draggingID || id == pressedID
             motionInputsScratch.append(CardMotionInput(id: id, rect: rect, isSuppressed: suppressed))
         }
@@ -817,7 +827,7 @@ extension AppDelegate {
     func revealFallbackTarget(at flipped: CGPoint) -> LinePanel.RevealFallbackTarget? {
         guard isInRevealTransition(), !GrabView.isDragging, !line.isDragScrolling, !GrabView.isShowingMenu else { return nil }
         let rects = effectiveHitRects()
-        for item in line.shown where !item.falling {
+        for item in line.shown {
             guard let rect = rects[item.id] else { continue }
             if Self.hitTestRect(rect, extendToTop: true).contains(flipped) {
                 return LinePanel.RevealFallbackTarget(

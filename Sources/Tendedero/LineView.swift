@@ -120,7 +120,6 @@ enum Layout {
         var rects: [UUID: CGRect] = [:]
         rects.reserveCapacity(min(count, visible + pinned + 6))
         for (index, item) in shown.enumerated() {
-            guard !item.falling else { continue }
             let baseX = x(index: index, count: count, width: width, visible: visible, scroll: scroll, pinned: pinned)
             let inWindow = (anchorsPinned && index < pinned)
                 || (baseX >= minX && baseX <= maxX)
@@ -240,7 +239,7 @@ struct LineView: View {
                         line: line,
                         motion: motion?.card(for: item.id),
                         ropeY: ropeY,
-                        hitTestingEnabled: !out && !item.falling && !item.flying
+                        hitTestingEnabled: !out && !item.flying
                     )
                         // Photos scrolled towards an edge fade out before they reach it.
                         .opacity(min(1, max(0, min(x, width - x) / 90)) * fadeIn
@@ -251,9 +250,18 @@ struct LineView: View {
                             if out { rects[item.id] = nil }
                         }
                         .zIndex(index < currentPinned ? 1 : 0)
-                        // Left out of a search, a photo rises out of sight
-                        // instead of falling: it is still on the line.
-                        .transition(.opacity.combined(with: .offset(y: -40)))
+                        // Left out of a search while still on the line, a photo rises out
+                        // of sight; when deleted from the line, it disappears immediately
+                        // while CaptureFlight draws its downward fall.
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity.combined(with: .offset(y: -40)),
+                                removal: .modifier(
+                                    active: CardRemovalModifier(removed: true, id: item.id, line: line),
+                                    identity: CardRemovalModifier(removed: false, id: item.id, line: line)
+                                )
+                            )
+                        )
                         .position(x: x, y: ropeY - Layout.pinAbove + (Layout.panelHeight - ropeY) / 2)
                 }
             }
@@ -273,7 +281,7 @@ struct LineView: View {
     }
 
     /// Viewport windowing: keep anchored pinned cards, cards within a 2-spacing
-    /// buffer on each side of the visible width, and any active flying/falling/dragged/highlighted card.
+    /// buffer on each side of the visible width, and any active flying/dragged/highlighted card.
     private func windowEntries(shown: [Pegged], width: CGFloat, pinned: Int, scroll: CGFloat) -> [WindowEntry] {
         let count = shown.count
         guard count > 0 else { return [] }
@@ -293,7 +301,7 @@ struct LineView: View {
             if width <= 0
                 || (anchorsPinned && index < pinned)
                 || (x >= minX && x <= maxX)
-                || item.falling || item.flying || item.id == draggingID || item.id == dragScrollID || item.id == keyboardID {
+                || item.flying || item.id == draggingID || item.id == dragScrollID || item.id == keyboardID {
                 result.append(WindowEntry(index: index, item: item, x: x))
             }
         }
@@ -513,7 +521,7 @@ private struct PeggedCardSlot: View {
                 .background(
                     GeometryReader { g in
                         Color.clear.preference(key: HitRectsKey.self,
-                                               value: item.falling ? [:] : [item.id: g.frame(in: .global)])
+                                               value: [item.id: g.frame(in: .global)])
                     }
                 )
                 .padding(.top, PeggedView.cardOffsetBelowTop)
@@ -531,5 +539,25 @@ private struct PeggedCardSlot: View {
             .padding(.top, PeggedView.cardOffsetBelowTop)
             .allowsHitTesting(hitTestingEnabled)
         }
+    }
+}
+
+/// Distinguishes deletion from search-filter hiding during SwiftUI removal:
+/// deleted cards vanish immediately without animating upward, while cards
+/// filtered out by search rise out of sight.
+struct CardRemovalModifier: ViewModifier {
+    let removed: Bool
+    let id: UUID
+    let line: Line
+
+    func body(content: Content) -> some View {
+        let deleted = removed && line.itemIndexByID[id] == nil
+        content
+            .opacity(removed ? 0 : 1)
+            .offset(y: (removed && !deleted) ? -40 : 0)
+            .allowsHitTesting(!removed)
+            .transaction { t in
+                if deleted { t.animation = nil }
+            }
     }
 }

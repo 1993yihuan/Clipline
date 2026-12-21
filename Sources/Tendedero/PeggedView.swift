@@ -123,9 +123,8 @@ struct PeggedView: View, Equatable {
         .rotationEffect(.degrees(swing + item.tilt), anchor: .top)
         .offset(y: arrived ? 0 : -46)
         // The fall itself is drawn over the whole screen by CaptureFlight, so
-        // the card here just steps aside at once.
-        .opacity(item.falling || item.flying ? 0 : (arrived ? 1 : 0))
-        .transaction { t in if item.falling { t.animation = nil } }
+        // the card here steps aside immediately on removal.
+        .opacity(item.flying ? 0 : (arrived ? 1 : 0))
         .animation(.easeOut(duration: 0.16), value: item.flying)
         .onAppear(perform: arrive)
         .onChange(of: item.flying) { was, now in if was && !now { land() } }

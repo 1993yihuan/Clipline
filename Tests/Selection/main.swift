@@ -266,7 +266,7 @@ struct CheckFailed: Error { let message: String }
         line.toggleSelection(cID)
         line.toggleSelection(aID)
         try fire("Pin", in: try grab(a).menuProvider())
-        try check(line.items.filter { !$0.falling }.map(\.id) == [aID, cID, bID], "Batch pin keeps the selected photos' relative order")
+        try check(line.items.map(\.id) == [aID, cID, bID], "Batch pin keeps the selected photos' relative order")
         try check(!line.canDiscard([aID, cID]), "Pinned screenshots are protected from batch discard")
         let pinnedMenu = try grab(a).menuProvider()
         try check(pinnedMenu.items.first { $0.title == "Take down" }?.isEnabled == false, "Pinned selection disables Take down")
@@ -276,11 +276,11 @@ struct CheckFailed: Error { let message: String }
         let savedMenu = try grab(a).menuProvider()
         let dID = line.hang(d, quietly: true)!
         try fire("Take down", in: savedMenu)
-        try check(line.items.filter { !$0.falling }.map(\.id) == [bID, dID], "Batch removal does not include new arrivals")
+        try check(line.items.map(\.id) == [bID, dID], "Batch removal does not include new arrivals")
         try check(FileManager.default.fileExists(atPath: a.path) && FileManager.default.fileExists(atPath: c.path), "Taking down external photos preserves both originals")
         try check(line.selectedIDs.isEmpty, "Removed photos leave the selection immediately")
         line.putBack()
-        try check(line.items.filter { !$0.falling }.map(\.url) == [a, c, b, d], "One undo restores the whole batch in its original order")
+        try check(line.items.map(\.url) == [a, c, b, d], "One undo restores the whole batch in its original order")
         try check(line.canPutBack, "Undoing removal leaves the earlier pin actions available")
 
         let restored = Line(pasteboard: pasteboard)
@@ -288,7 +288,7 @@ struct CheckFailed: Error { let message: String }
         line.putBack()
         try check(line.items.filter(\.kept).map(\.url) == [a, c], "One undo restores the whole batch's pinned state")
         line.putBack()
-        try check(line.keptCount == 0 && line.items.filter { !$0.falling }.map(\.url) == [a, b, c, d],
+        try check(line.keptCount == 0 && line.items.map(\.url) == [a, b, c, d],
                   "Undoing batch pin restores positions after a later discard and undo")
         try check(!line.canPutBack, "Each batch uses one undo step")
         line.clearSelection()
@@ -319,7 +319,7 @@ struct CheckFailed: Error { let message: String }
                   "Moving copied photos to Trash keeps every clipboard file URL valid")
         trashLine.putBack()
         try check(try Data(contentsOf: i1) == originalData[0] && Data(contentsOf: i2) == originalData[1], "Undo restores both trashed files byte for byte")
-        try check(copiedURLs == [i1, i2, a] && trashLine.items.filter { !$0.falling }.map(\.url) == [i1, i2, a], "Undo restores batch clipboard URLs and order")
+        try check(copiedURLs == [i1, i2, a] && trashLine.items.map(\.url) == [i1, i2, a], "Undo restores batch clipboard URLs and order")
 
         let saveLine = self.line()
         let s1 = try png("Save 1.png", in: Inbox.folder), s2 = try png("Save 2.png", in: Inbox.folder)
@@ -343,14 +343,14 @@ struct CheckFailed: Error { let message: String }
         saveLine.putBack()
         try check(try Data(contentsOf: s1) == savedBytes[0] && Data(contentsOf: s2) == savedBytes[1],
                   "One undo moves both saved files back byte for byte")
-        try check(saveLine.items.filter { !$0.falling }.map(\.url) == [s1, s2, a] && saveLine.keptCount == 1,
+        try check(saveLine.items.map(\.url) == [s1, s2, a] && saveLine.keptCount == 1,
                   "Undoing save restores pin state and order without a duplicate Desktop card")
         try check(copiedURLs == [s1, s2] && !FileManager.default.fileExists(atPath: renamed1.path)
                   && !FileManager.default.fileExists(atPath: saved2.path), "Undoing save removes only the moved copies and repairs clipboard URLs")
         saveLine.putBack()
         try check(!saveLine.canPutBack && saveLine.keptCount == 0, "Undo history continues to the pin action before saving")
 
-        let singleID = saveLine.items.first { $0.url == s2 && !$0.falling }!.id
+        let singleID = saveLine.items.first { $0.url == s2 }!.id
         saveLine.pin(singleID)
         saveLine.saveToDesktop(singleID)
         let replacement = try png("Save 2.png", in: Inbox.folder, red: 0.1)
@@ -387,7 +387,7 @@ struct CheckFailed: Error { let message: String }
         let moved1 = desktop.appendingPathComponent(m1.lastPathComponent)
         let moved2 = desktop.appendingPathComponent(m2.lastPathComponent)
         let desktopCopy = desktop.appendingPathComponent("Already on Desktop 2.png")
-        try check(mixed.items.filter { !$0.falling }.map(\.url) == [b]
+        try check(mixed.items.map(\.url) == [b]
                   && copiedURLs == [moved1, alreadySaved, moved2, b],
                   "Mixed save moves inbox files, copies Desktop files, and keeps clipboard URLs on the Desktop originals")
         try check(try Data(contentsOf: alreadySaved) == mixedBytes[1] && Data(contentsOf: b) == mixedBytes[3]
@@ -395,12 +395,12 @@ struct CheckFailed: Error { let message: String }
                   "Mixed save creates a numbered Desktop copy without changing either external original")
         mixed.putBack()
         try check(try mixedURLs.map { try Data(contentsOf: $0) } == mixedBytes
-                  && mixed.items.filter { !$0.falling }.map(\.url) == mixedURLs && !mixed.canPutBack
+                  && mixed.items.map(\.url) == mixedURLs && !mixed.canPutBack
                   && !FileManager.default.fileExists(atPath: desktopCopy.path),
                   "One undo restores the moved files and order, removes the new copy, and preserves the Desktop original")
         mixed.clearSelection()
         show(mixed)
-        let savedID = mixed.items.first { $0.url == alreadySaved && !$0.falling }!.id
+        let savedID = mixed.items.first { $0.url == alreadySaved }!.id
         mixed.toggleSelection(savedID)
         mixed.toggleSelection(mixedIDs[3])
         let savedOnlyMenu = try grab(alreadySaved).menuProvider()
@@ -418,11 +418,11 @@ struct CheckFailed: Error { let message: String }
                   "A photo outside the inbox and Desktop keeps its original location rule")
         try check(try grab(m1).menuProvider().items.first { $0.title == "Save to Desktop" }?.isEnabled == true,
                   "A single inbox photo still offers Save to Desktop")
-        mixed.toggleSelection(mixed.items.first { $0.url == alreadySaved && !$0.falling }!.id)
+        mixed.toggleSelection(mixed.items.first { $0.url == alreadySaved }!.id)
         try check(try grab(alreadySaved).menuProvider().items.first { $0.title == "Save to Desktop" }?.isEnabled == true,
                   "Single-photo and selection menus both allow another Desktop copy")
         mixed.clearSelection()
-        let heldInboxID = mixed.items.first { $0.url == m1 && !$0.falling }!.id
+        let heldInboxID = mixed.items.first { $0.url == m1 }!.id
         mixed.setHeld(heldInboxID, true)
         show(mixed)
         try fire("Save to Desktop", in: try grab(m1).menuProvider())
@@ -469,7 +469,7 @@ struct CheckFailed: Error { let message: String }
         let firstID = overflow.hang(first, quietly: true)!
         _ = overflow.hang(try png("Overflow 2.png", in: Inbox.folder), quietly: true)
         _ = overflow.hang(try png("Overflow 3.png", in: Inbox.folder), quietly: true)
-        try check(!overflow.items.contains { $0.id == firstID && !$0.falling } && FileManager.default.fileExists(atPath: first.path),
+        try check(!overflow.items.contains { $0.id == firstID } && FileManager.default.fileExists(atPath: first.path),
                   "A full line keeps the file of the screenshot it lets go")
 
         // In the folder you chose for screenshots, your hand sends a new
@@ -488,7 +488,7 @@ struct CheckFailed: Error { let message: String }
         mine.putBack()
         try check(FileManager.default.fileExists(atPath: c2.path), "Put back returns it to the chosen folder")
         _ = mine.hang(c3, quietly: true)
-        try check(!mine.items.contains { $0.id == c1ID && !$0.falling } && FileManager.default.fileExists(atPath: c1.path),
+        try check(!mine.items.contains { $0.id == c1ID } && FileManager.default.fileExists(atPath: c1.path),
                   "A full line keeps the file of a screenshot in the chosen folder")
         let oldLine = self.line()
         let oldID = oldLine.hang(old, quietly: true, byHand: true)!
@@ -511,9 +511,9 @@ struct CheckFailed: Error { let message: String }
         let pinnedID = pinnedFull.hang(try png("Pinned 1.png"), quietly: true)!
         pinnedFull.pin(pinnedID, quietly: true)
         let newID = pinnedFull.hang(try png("New on a pinned line.png"), quietly: true)!
-        try check(pinnedFull.items.contains { $0.id == newID && !$0.falling },
+        try check(pinnedFull.items.contains { $0.id == newID },
                   "A photo that just came never falls off a line full of pinned ones")
-        try check(pinnedFull.hangKept(try png("Hung by hand.png")) && pinnedFull.items.filter { !$0.falling && $0.byHand }.count == 1,
+        try check(pinnedFull.hangKept(try png("Hung by hand.png")) && pinnedFull.items.filter(\.byHand).count == 1,
                   "Hang on Tendedero pins a photo even on a full line")
         try checkKeyboard()
         try checkViewportWindowingAndCaches()
@@ -526,6 +526,7 @@ struct CheckFailed: Error { let message: String }
         try checkMicroJitterClickVsDrag()
         try checkActiveSwayAndTiltHitTestingAndInteractions()
         try checkDeleteFallAnimations()
+        try checkImmediateReflowOnDelete()
         try checkCardHoverCursorAndCornerBorder()
         try checkPinCornerButtonAndDecoupling()
         try checkDesktopCopies()
@@ -637,14 +638,14 @@ struct CheckFailed: Error { let message: String }
         line.copy(copyID)
         line.putBack()
         try check(!fm.fileExists(atPath: copy.path) && line.liveCount == 1 && line.keptCount == 1
-                  && line.items.first(where: { !$0.falling })?.url == original,
+                  && line.items.first?.url == original,
                   "Undo removes only the new copy and its card, restoring the original photo and pin state")
         try check(try copiedURLs.count == 1 && copiedURLs[0] != original && Data(contentsOf: copiedURLs[0]) == bytes,
                   "An undone copy remains recoverable in Trash and its copied file URL stays valid")
         line.putBack()
         try check(!line.canPutBack && line.keptCount == 0, "Undo continues to an earlier pin after undoing a Desktop copy")
 
-        let firstID = line.items.first { !$0.falling }!.id
+        let firstID = line.items.first!.id
         line.saveToDesktop(firstID)
         let secondID = line.hang(original, quietly: true)!
         line.saveToDesktop(secondID)
@@ -657,7 +658,7 @@ struct CheckFailed: Error { let message: String }
         try check(!fm.fileExists(atPath: copy.path) && line.liveCount == 1 && !line.canPutBack,
                   "A second undo removes the earlier copy without duplicating an original already back on the line")
 
-        line.saveToDesktop(line.items.first { !$0.falling }!.id)
+        line.saveToDesktop(line.items.first!.id)
         let parked = root.appendingPathComponent("Moved Desktop copy.png")
         try fm.moveItem(at: copy, to: parked)
         let replacement = try png(copy.lastPathComponent, in: desktop, red: 0.1)
@@ -668,7 +669,7 @@ struct CheckFailed: Error { let message: String }
                   && Data(contentsOf: original) == bytes && line.liveCount == 2,
                   "Undo preserves a different file now using the copy's name and the copy moved elsewhere")
 
-        line.saveToDesktop(line.items.first { $0.url == original && !$0.falling }!.id)
+        line.saveToDesktop(line.items.first { $0.url == original }!.id)
         let changedOriginal = try png(original.lastPathComponent, in: desktop, red: 0.6)
         let changedBytes = try Data(contentsOf: changedOriginal)
         line.putBack()
@@ -722,17 +723,17 @@ struct CheckFailed: Error { let message: String }
         let newCapture = try png("New capture.png", in: desktop)
         let newDeadline = Date().addingTimeInterval(5)
         while line.liveCount == 0 && Date() < newDeadline { try await Task.sleep(nanoseconds: 100_000_000) }
-        try check(line.items.filter { !$0.falling }.map { canonical($0.url) } == [canonical(newCapture)],
+        try check(line.items.map { canonical($0.url) } == [canonical(newCapture)],
                   "A genuine new image is still picked up exactly once by overlapping watchers")
         line.putBack()
         try await Task.sleep(nanoseconds: 800_000_000)
         try check(try [first, second].map { try Data(contentsOf: $0) } == bytes,
                   "Undo after watcher callbacks restores the exported files byte for byte")
-        try check(line.items.filter { !$0.falling }.map { canonical($0.url) } == [first, second, newCapture].map(canonical)
+        try check(line.items.map { canonical($0.url) } == [first, second, newCapture].map(canonical)
                   && targets.allSatisfy { !line.isDesktopSave($0) },
                   "Undo clears export suppression and restores the original order beside new arrivals")
 
-        let firstID = line.items.first { canonical($0.url) == canonical(first) && !$0.falling }!.id
+        let firstID = line.items.first { canonical($0.url) == canonical(first) }!.id
         line.saveToDesktop(firstID)
         try await Task.sleep(nanoseconds: 800_000_000)
         let changeCount = changes
@@ -743,18 +744,18 @@ struct CheckFailed: Error { let message: String }
         try await Task.sleep(nanoseconds: 400_000_000)
         let replacement = try png(first.lastPathComponent, in: desktop, red: 0.9)
         let replacedDeadline = Date().addingTimeInterval(5)
-        while !line.items.contains(where: { canonical($0.url) == canonical(replacement) && !$0.falling }) && Date() < replacedDeadline { try await Task.sleep(nanoseconds: 100_000_000) }
-        try check(line.items.contains { canonical($0.url) == canonical(replacement) && !$0.falling } && !line.isDesktopSave(replacement),
+        while !line.items.contains(where: { canonical($0.url) == canonical(replacement) }) && Date() < replacedDeadline { try await Task.sleep(nanoseconds: 100_000_000) }
+        try check(line.items.contains { canonical($0.url) == canonical(replacement) } && !line.isDesktopSave(replacement),
                   "A different file reusing an exported filename is accepted as a new image")
         try check(try Data(contentsOf: parked) == bytes[0],
                   "A later namesake never changes the earlier exported file")
 
-        let secondID = line.items.first { canonical($0.url) == canonical(second) && !$0.falling }!.id
+        let secondID = line.items.first { canonical($0.url) == canonical(second) }!.id
         line.saveToDesktop(secondID)
-        let newID = line.items.first { canonical($0.url) == canonical(newCapture) && !$0.falling }!.id
+        let newID = line.items.first { canonical($0.url) == canonical(newCapture) }!.id
         for _ in 0..<11 { line.pin(newID); line.unpin(newID) }
         try await Task.sleep(nanoseconds: 800_000_000)
-        try check(line.isDesktopSave(targets[1]) && !line.items.contains { canonical($0.url) == canonical(targets[1]) && !$0.falling },
+        try check(line.isDesktopSave(targets[1]) && !line.items.contains { canonical($0.url) == canonical(targets[1]) },
                   "Saved files remain suppressed after their bounded undo history expires")
 
         let originalBytes = try Data(contentsOf: newCapture)
@@ -765,13 +766,13 @@ struct CheckFailed: Error { let message: String }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         try check(reports.filter { canonical($0) == canonical(desktopCopy) }.count >= 2
-                  && !line.items.contains { canonical($0.url) == canonical(desktopCopy) && !$0.falling }
+                  && !line.items.contains { canonical($0.url) == canonical(desktopCopy) }
                   && line.isDesktopSave(desktopCopy),
                   "Both watchers observe a numbered Desktop copy without hanging it again")
         line.putBack()
         try await Task.sleep(nanoseconds: 600_000_000)
         try check(try Data(contentsOf: newCapture) == originalBytes && !fm.fileExists(atPath: desktopCopy.path)
-                  && line.items.filter { canonical($0.url) == canonical(newCapture) && !$0.falling }.count == 1,
+                  && line.items.filter { canonical($0.url) == canonical(newCapture) }.count == 1,
                   "Undo after copy watcher callbacks preserves the original and restores exactly one card")
     }
 
@@ -1760,7 +1761,7 @@ struct CheckFailed: Error { let message: String }
         grab3ForDrag.externalDragSessionHandler = nil
         pump(0.05)
 
-        // 5. Corner cross click during active 3D tilt + breeze & falling hit-testing guard.
+        // 5. Corner cross click during active 3D tilt + breeze & deleted card hit-testing guard.
         let (r3Corner, _) = try driveMotion(targetID: p3ID)
         let grab3 = try grabView(in: dropView, for: p3)
         let beforeCornerPB = pasteboard.changeCount
@@ -1769,11 +1770,12 @@ struct CheckFailed: Error { let message: String }
         sendPanelMouse(.leftMouseDown, flippedX: cornerX, flippedY: cornerY)
         sendPanelMouse(.leftMouseUp, flippedX: cornerX, flippedY: cornerY)
         pump(0.05)
-        try check(testLine.items.first(where: { $0.id == p3ID })?.falling == true
+        try check(!testLine.items.contains(where: { $0.id == p3ID })
+                  && testLine.items.map(\.id) == [p1ID, p2ID]
                   && pasteboard.changeCount == beforeCornerPB,
-                  "Corner cross click during active 3D tilt and sway discards card without copying")
+                  "Corner cross click during active 3D tilt and sway removes card immediately without copying")
         try check(grab3.hitTest(windowPoint(flippedX: r3Corner.midX, flippedY: r3Corner.midY)) == nil,
-                  "Falling card disables GrabView hitTest without tearing down the view")
+                  "Removed card immediately disables GrabView hitTest even during SwiftUI transition")
 
         // 6. GrabView hover callback tracks enter/exit and clears when hit testing is disabled.
         let hoverView = GrabView(frame: NSRect(x: 0, y: 0, width: 120, height: 90))
@@ -1863,51 +1865,48 @@ struct CheckFailed: Error { let message: String }
         // 1a. Text note trash (pressCorner -> discard -> trash)
         testLine.pressCorner(noteTrashID)
         try check(!fm.fileExists(atPath: noteTrashURL.path)
+                  && !testLine.items.contains(where: { $0.id == noteTrashID })
                   && fallen.contains(where: { $0.id == noteTrashID && $0.cg != nil }),
-                  "Trashing text note via pressCorner triggers onFall with non-nil CGImage")
+                  "Trashing text note via pressCorner removes it immediately and triggers onFall with non-nil CGImage")
         testLine.putBack()
         try fm.removeItem(at: noteTrashURL)
-        testLine.sweepFallen()
 
         // 1b. Text note saveToDesktop (moves note out of NoteFolder before drop)
         testLine.saveToDesktop(noteDesktopID)
-        let movedDesktopNote = testLine.items.first { $0.id == noteDesktopID }
         let desktopNoteTarget = root.appendingPathComponent("desktop", isDirectory: true)
             .appendingPathComponent(noteDesktopURL.lastPathComponent)
-        try check(movedDesktopNote?.falling == true
+        try check(!testLine.items.contains(where: { $0.id == noteDesktopID })
                   && fm.fileExists(atPath: desktopNoteTarget.path)
                   && fallen.contains(where: { $0.id == noteDesktopID && $0.cg != nil }),
-                  "Moving inbox text note to Desktop triggers onFall with non-nil CGImage")
+                  "Moving inbox text note to Desktop removes it immediately and triggers onFall with non-nil CGImage")
         testLine.putBack()
         try fm.removeItem(at: noteDesktopURL)
-        testLine.sweepFallen()
 
         // 1c. Text note prune (external deletion while Note.peek is cached)
         try fm.removeItem(at: notePruneURL)
         testLine.prune()
         pumpUntil(timeout: 2.0) {
-            testLine.items.first { $0.id == notePruneID }?.falling == true
+            !testLine.items.contains(where: { $0.id == notePruneID })
         }
         try check(fallen.contains(where: { $0.id == notePruneID && $0.cg != nil }),
                   "Pruning externally deleted text note renders cached Note via onFall with non-nil CGImage")
-        testLine.sweepFallen()
 
         // 1d. Generic file trash & external folder discard
         let expectedFolderSub = FileThumbnail.metadataSubtitle(for: folderExtURL)
         testLine.discard(fileInboxID)
         try check(!fm.fileExists(atPath: fileInboxURL.path)
+                  && !testLine.items.contains(where: { $0.id == fileInboxID })
                   && fallen.contains(where: { $0.id == fileInboxID && $0.cg != nil }),
-                  "Trashing generic file triggers onFall with non-nil CGImage")
+                  "Trashing generic file removes it immediately and triggers onFall with non-nil CGImage")
         testLine.putBack()
-        testLine.sweepFallen()
 
         testLine.discard(folderExtID)
         try check(fm.fileExists(atPath: folderExtURL.path)
                   && FileThumbnail.metadataSubtitle(for: folderExtURL) == expectedFolderSub
+                  && !testLine.items.contains(where: { $0.id == folderExtID })
                   && fallen.contains(where: { $0.id == folderExtID && $0.cg != nil }),
-                  "Discarding generic folder triggers onFall with non-nil CGImage and preserves subtitle")
+                  "Discarding generic folder removes it immediately, triggers onFall with non-nil CGImage, and preserves subtitle")
         _ = testLine.steps.popLast()
-        testLine.sweepFallen()
 
         // 1e. Image trash/discard & secret discard
         testLine.discard(imgInboxID)
@@ -1915,14 +1914,12 @@ struct CheckFailed: Error { let message: String }
                   && fallen.contains(where: { $0.id == imgInboxID && $0.cg != nil }),
                   "Trashing inbox image triggers onFall with non-nil CGImage")
         testLine.putBack()
-        testLine.sweepFallen()
 
         testLine.discard(imgExtID)
         testLine.discard(secretDiscardID)
         try check(fallen.contains(where: { $0.id == imgExtID && $0.cg != nil })
                   && fallen.contains(where: { $0.id == secretDiscardID && $0.isSecret && $0.cg != nil }),
                   "Discarding external image and secret card both trigger onFall with non-nil CGImage")
-        testLine.sweepFallen()
 
         // 1f. Secret timeout auto-fall
         let secretTimeoutID = testLine.hangSecret("s3cr3t-timeout", for: 0.08)!
@@ -1931,7 +1928,6 @@ struct CheckFailed: Error { let message: String }
         }
         try check(fallen.contains(where: { $0.id == secretTimeoutID && $0.isSecret && $0.cg != nil }),
                   "Secret card expiration timeout triggers onFall with non-nil CGImage")
-        testLine.sweepFallen()
 
         // 1g. Staggered takeDown / clear
         testLine.clear()
@@ -2059,6 +2055,515 @@ struct CheckFailed: Error { let message: String }
                       "putBack restores all e2e trashed items from Trash")
             try? fm.removeItem(at: e2eNoteURL)
         }
+    }
+
+    func checkImmediateReflowOnDelete() throws {
+        let savedKeep = Line.keepOnLine
+        let savedKeepMinutes = Line.keepMinutes
+        let savedZoom = Zoom.isEnabled
+        defer {
+            Line.keepOnLine = savedKeep
+            Line.keepMinutes = savedKeepMinutes
+            UserDefaults.standard.set(savedZoom, forKey: "zoomOn")
+            GrabView.resetHoverCursorStateForTesting()
+        }
+        GrabView.resetHoverCursorStateForTesting()
+
+        func allGrabs(_ view: NSView) -> [GrabView] {
+            (view as? GrabView).map { [$0] } ?? view.subviews.flatMap(allGrabs)
+        }
+
+        // 1. Revealed single delete immediately removes card, fires onFall at pre-removal frame,
+        // and reflows remaining cards while the pointer stays inside the line.
+        Line.keepOnLine = nil
+        let line1 = self.line()
+        let aURL = try png("Reflow-A.png", red: 0.2)
+        let bURL = try png("Reflow-B.png", red: 0.5)
+        let cURL = try png("Reflow-C.png", red: 0.8)
+        let aID = line1.hang(aURL, quietly: true)!
+        let bID = line1.hang(bURL, quietly: true)!
+        let cID = line1.hang(cURL, quietly: true)!
+
+        let delegate = AppDelegate(line: line1)
+        let host = NSHostingView(rootView: LineView(line: line1, motion: delegate.motionState))
+        host.sizingOptions = []
+        let dropView = LineDropView(line: line1, content: host)
+        delegate.dropView = dropView
+        delegate.panel = LinePanel(content: dropView)
+        delegate.configurePanel(delegate.panel)
+        delegate.wireLineCallbacks()
+
+        var fallRecords: [(id: UUID, frame: CGRect?, cg: CGImage?)] = []
+        line1.onFall = { item in
+            let frame = delegate.cardFrame(for: item.id)
+            let cg = line1.resolvedThumb(for: item).cgImage(forProposedRect: nil, context: nil, hints: nil)
+            fallRecords.append((item.id, frame, cg))
+            delegate.fall(item)
+        }
+
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        delegate.panel.placeOnScreen(screen)
+        delegate.updateCapacity()
+        delegate.isPresent = true
+        delegate.wanted = true
+        delegate.setRevealed(true)
+        pump(0.25)
+        delegate.mouseTimer?.invalidate()
+        delegate.mouseTimer = nil
+        delegate.wanted = false
+        let section1Cleanup = {
+            delegate.setRevealed(false)
+            delegate.wanted = false
+            delegate.stopMouseTracking()
+            delegate.panel.orderOut(nil)
+        }
+        defer { section1Cleanup() }
+
+        let preRectB = line1.hitRects[bID]!
+        let preScreenMidXB = delegate.panel.frame.minX + preRectB.midX
+        let insidePt = NSPoint(x: delegate.panel.frame.minX + preRectB.midX,
+                               y: delegate.panel.frame.maxY - preRectB.midY)
+        delegate.tick(at: insidePt)
+        try check(delegate.photoKeysFor == bID, "Stationary pointer inside revealed line targets card B before delete")
+
+        let prevShownVersion = line1.shownVersion
+        line1.pressCorner(bID)
+        try check(line1.items.map(\.id) == [aID, cID]
+                  && line1.shown.map(\.id) == [aID, cID]
+                  && line1.liveCount == 2
+                  && line1.shownVersion > prevShownVersion
+                  && line1.hitRects[bID] == nil,
+                  "Deleting card B removes it immediately without waiting for mouse exit or 0.6s delay")
+        try check(fallRecords.count == 1
+                  && fallRecords[0].id == bID
+                  && fallRecords[0].cg != nil
+                  && abs((fallRecords[0].frame?.midX ?? 0) - preScreenMidXB) < 1.0,
+                  "onFall captures card B's exact pre-removal screen frame and image before removal")
+
+        pump(0.1)
+        let width = delegate.panel.frame.width
+        let expectedAX = Layout.x(index: 0, count: 2, width: width, visible: line1.visibleCount, scroll: 0)
+        let expectedCX = Layout.x(index: 1, count: 2, width: width, visible: line1.visibleCount, scroll: 0)
+        let postRectA = line1.hitRects[aID]
+        let postRectC = line1.hitRects[cID]
+        try check(postRectA != nil && postRectC != nil
+                  && abs(postRectA!.midX - expectedAX) < 1.0
+                  && abs(postRectC!.midX - expectedCX) < 1.0,
+                  "Remaining cards A and C immediately reflow to 2-card positions while revealed")
+
+        // Put back restores card B to its exact middle index.
+        line1.putBack()
+        try check(line1.items.map(\.url) == [aURL, bURL, cURL],
+                  "putBack after immediate delete restores card B to its original middle index")
+        section1Cleanup()
+
+        // 2. Batch delete, takeDown(toTheLeft:), clear(), overflow, and expire() reflow immediately.
+        let dURL = try png("Reflow-D.png", red: 0.9)
+        let eURL = try png("Reflow-E.png", red: 0.1)
+        let dID = line1.hang(dURL, quietly: true)!
+        let eID = line1.hang(eURL, quietly: true)!
+        let currentBID = line1.items.first { $0.url == bURL }!.id
+        line1.pin(aID, quietly: true)
+        line1.discard([currentBID, dID])
+        try check(line1.items.map(\.id) == [aID, cID, eID] && line1.liveCount == 3,
+                  "Batch discard immediately removes all selected items and reflows")
+        line1.putBack()
+        try check(line1.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL] && line1.keptCount == 1,
+                  "putBack restores batch-deleted items in exact original relative order with pin state")
+
+        let curDID = line1.items.first { $0.url == dURL }!.id
+        line1.takeDown(curDID, toTheLeft: true)
+        pumpUntil(timeout: 1.5) { line1.items.map(\.url) == [aURL, dURL, eURL] }
+        try check(line1.items.map(\.url) == [aURL, dURL, eURL],
+                  "takeDown(toTheLeft:) removes left loose items immediately while keeping pinned and right items")
+        line1.putBack()
+        try check(line1.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL],
+                  "putBack restores staggered takeDown items in original order")
+
+        line1.clear()
+        pumpUntil(timeout: 1.5) { line1.items.map(\.url) == [aURL] }
+        try check(line1.items.map(\.url) == [aURL],
+                  "clear() immediately removes all unpinned items leaving only pinned item")
+        line1.putBack()
+        try check(line1.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL],
+                  "putBack restores cleared items in original order")
+
+        // Mixed pinned (byHand) + inbox + external delete & undo
+        let mixLine = self.line()
+        let mixHand = try png("Reflow-MixHand.png")
+        let mixInbox = try png("Reflow-MixInbox.png", in: Inbox.folder)
+        let mixExt = try png("Reflow-MixExt.png")
+        _ = mixLine.hangKept(mixHand)
+        let mixHandID = mixLine.items[0].id
+        let mixInboxID = mixLine.hang(mixInbox, quietly: true)!
+        let mixExtID = mixLine.hang(mixExt, quietly: true)!
+        mixLine.discard([mixHandID, mixInboxID, mixExtID])
+        try check(mixLine.items.isEmpty && !FileManager.default.fileExists(atPath: mixInbox.path)
+                  && FileManager.default.fileExists(atPath: mixHand.path)
+                  && FileManager.default.fileExists(atPath: mixExt.path),
+                  "Mixed batch discard immediately clears all items with correct trash/preserve file semantics (items=\(mixLine.items.map(\.url.lastPathComponent)), inboxExists=\(FileManager.default.fileExists(atPath: mixInbox.path)), handExists=\(FileManager.default.fileExists(atPath: mixHand.path)), extExists=\(FileManager.default.fileExists(atPath: mixExt.path)))")
+        mixLine.putBack()
+        try check(mixLine.items.map(\.url) == [mixHand, mixInbox, mixExt]
+                  && mixLine.items[0].kept && mixLine.items[0].byHand
+                  && !mixLine.items[1].kept && !mixLine.items[2].kept
+                  && FileManager.default.fileExists(atPath: mixInbox.path),
+                  "putBack restores mixed pinned/inbox/external batch with exact order and flags")
+
+        // Expire() & overflow letGo() remove immediately
+        let expLine = self.line()
+        expLine.maxItems = 2
+        Line.keepMinutes = 1
+        let expOld = try png("Reflow-ExpOld.png")
+        let expNew = try png("Reflow-ExpNew.png")
+        let expOldID = expLine.hang(expOld, quietly: true)!
+        _ = expLine.hang(expNew, quietly: true)!
+        expLine.items[0].hungAt = Date().addingTimeInterval(-120)
+        expLine.expire(now: Date())
+        try check(expLine.items.map(\.url) == [expNew] && !expLine.items.contains { $0.id == expOldID },
+                  "expire() immediately removes expired cards")
+
+        // 3. Scrollable line scroll clamping & knotX sync on delete.
+        let scrollLine = self.line()
+        Line.keepOnLine = 100
+        scrollLine.visibleCount = 4
+        let handPin = try png("Reflow-ScrollPin.png")
+        _ = scrollLine.hangKept(handPin)
+        let scrollPinID = scrollLine.items[0].id
+        var scrollIDs: [UUID] = []
+        for i in 0..<5 {
+            scrollIDs.append(scrollLine.hang(try png("Reflow-Scroll-\(i).png"), quietly: true)!)
+        }
+        // Total 6 items, visible 4 => maxScroll = 2 * spacing
+        scrollLine.scroll(by: 10_000)
+        try check(abs(scrollLine.scroll - 2 * Layout.spacing) < 0.5 && scrollLine.canScroll,
+                  "Scrollable line reaches 2-spacing max scroll before delete")
+        scrollLine.discard(scrollIDs[4])
+        try check(scrollLine.items.count == 5
+                  && abs(scrollLine.scroll - Layout.spacing) < 0.5
+                  && scrollLine.canScroll,
+                  "Deleting a card on a max-scrolled line immediately clamps scroll to new maximum")
+        scrollLine.discard(scrollIDs[3])
+        try check(scrollLine.items.count == 4
+                  && !scrollLine.canScroll
+                  && scrollLine.scroll == 0,
+                  "Deleting down to visibleCount disables canScroll and clamps scroll to 0")
+        try check(Layout.knotX(for: scrollLine, width: width) != nil,
+                  "Knot stays visible while pinned card remains")
+        scrollLine.discard(scrollPinID)
+        try check(scrollLine.keptCount == 0
+                  && scrollLine.lastKeptIndex == nil
+                  && Layout.knotX(for: scrollLine, width: width) == nil,
+                  "Deleting the last pinned card immediately clears lastKeptIndex and knotX")
+
+        // 4. Search mode deletion: immediate removal, NO -40pt upward ghost, and GrabView guard.
+        let searchLine = self.line()
+        Line.keepOnLine = 100
+        searchLine.visibleCount = 4
+        let m1URL = root.appendingPathComponent("ReflowMatch-1.dat")
+        let m2URL = root.appendingPathComponent("ReflowMatch-2.dat")
+        try Data("match1".utf8).write(to: m1URL)
+        try Data("match2".utf8).write(to: m2URL)
+        let h1URL = try png("ReflowOther-1.png", red: 0.9)
+        let m1ID = searchLine.hang(m1URL, quietly: true)!
+        let m2ID = searchLine.hang(m2URL, quietly: true)!
+        let h1ID = searchLine.hang(h1URL, quietly: true)!
+        for i in 0..<3 {
+            _ = searchLine.hang(try png("ReflowOtherExtra-\(i).png"), quietly: true)
+        }
+        searchLine.scroll(by: 2 * Layout.spacing) // scroll = 2 * spacing before search
+        let searchDelegate = AppDelegate(line: searchLine)
+        let searchHost = NSHostingView(rootView: LineView(line: searchLine, motion: searchDelegate.motionState))
+        searchHost.sizingOptions = []
+        let searchDropView = LineDropView(line: searchLine, content: searchHost)
+        searchDelegate.dropView = searchDropView
+        searchDelegate.panel = LinePanel(content: searchDropView)
+        searchDelegate.configurePanel(searchDelegate.panel)
+        searchDelegate.wireLineCallbacks()
+        searchDelegate.panel.placeOnScreen(screen)
+        searchDelegate.isPresent = true
+        searchDelegate.wanted = true
+        searchDelegate.setRevealed(true)
+        searchLine.scroll(by: 2 * Layout.spacing)
+        searchLine.query = "ReflowMatch"
+        pump(0.2)
+        searchDelegate.mouseTimer?.invalidate()
+        searchDelegate.mouseTimer = nil
+        searchDelegate.wanted = false
+        let searchCleanup = {
+            searchDelegate.setRevealed(false)
+            searchDelegate.wanted = false
+            searchDelegate.stopMouseTracking()
+            searchDelegate.panel.orderOut(nil)
+        }
+        defer { searchCleanup() }
+
+        // Verify CardRemovalModifier distinguishes search-hidden item vs deleted item.
+        try check(searchLine.itemIndexByID[h1ID] != nil && !searchLine.shown.contains { $0.id == h1ID },
+                  "Search-hidden item stays in itemIndexByID so its removal keeps the search rise transition")
+        let m1Grab = allGrabs(searchDropView).first { $0.url == m1URL }!
+        let m1PreFrame = searchDelegate.cardFrame(for: m1ID)
+        searchLine.discard(m1ID)
+        try check(searchLine.itemIndexByID[m1ID] == nil
+                  && !searchLine.items.contains { $0.id == m1ID }
+                  && searchLine.shown.map(\.id) == [m2ID]
+                  && m1PreFrame != nil,
+                  "Deleting in search mode removes card immediately from items and shown (itemIndexByID == nil suppresses -40pt ghost)")
+        try check(m1Grab.hitTest(NSPoint(x: m1Grab.bounds.midX, y: m1Grab.bounds.midY)) == nil
+                  && !m1Grab.isHovered,
+                  "Deleted card's GrabView immediately refuses hitTest and hover even during removal transition")
+        pump(0.15)
+        let m2CenteredX = Layout.x(index: 0, count: 1, width: searchDelegate.panel.frame.width,
+                                   visible: searchLine.visibleCount, scroll: 0)
+        try check(abs((searchLine.hitRects[m2ID]?.midX ?? 0) - m2CenteredX) < 1.0,
+                  "Remaining search result reflows immediately after deleting sibling in search mode")
+        searchLine.query = ""
+        // 6 items initially - 1 deleted = 5 items, visibleCount = 4 => maxScroll = 1 * spacing
+        try check(abs(searchLine.scroll - Layout.spacing) < 0.5,
+                  "Clearing search after deleting in search mode clamps scroll to updated item count")
+        searchCleanup()
+
+        // 5. Stationary mouse under reflow: hover, cornerHovering, pointingHand, photoKeysFor, and Zoom refresh.
+        let hoverLine = self.line()
+        Line.keepOnLine = 100
+        UserDefaults.standard.set(true, forKey: "zoomOn")
+        hoverLine.visibleCount = 4
+        var hoverURLs: [URL] = []
+        var hoverIDs: [UUID] = []
+        for i in 0..<5 {
+            let u = try png("ReflowHover-\(i).png", red: CGFloat(i) * 0.2)
+            hoverURLs.append(u)
+            hoverIDs.append(hoverLine.hang(u, quietly: true)!)
+        }
+        // With visibleCount = 4, 5 items, scroll = 0: visible cards on screen are indices 1,2,3,4 at slots 0,1,2,3.
+        let hoverDelegate = AppDelegate(line: hoverLine)
+        let hoverHost = NSHostingView(rootView: LineView(line: hoverLine, motion: hoverDelegate.motionState))
+        hoverHost.sizingOptions = []
+        let hoverDropView = LineDropView(line: hoverLine, content: hoverHost)
+        hoverDelegate.dropView = hoverDropView
+        hoverDelegate.panel = LinePanel(content: hoverDropView)
+        hoverDelegate.configurePanel(hoverDelegate.panel)
+        hoverDelegate.wireLineCallbacks()
+        hoverDelegate.panel.placeOnScreen(screen)
+        hoverDelegate.isPresent = true
+        hoverDelegate.wanted = true
+        hoverDelegate.setRevealed(true)
+        pump(0.25)
+        hoverDelegate.mouseTimer?.invalidate()
+        hoverDelegate.mouseTimer = nil
+        hoverDelegate.wanted = false
+        defer {
+            hoverDelegate.zoom.hide()
+            hoverDelegate.setRevealed(false)
+            hoverDelegate.wanted = false
+            hoverDelegate.stopMouseTracking()
+            hoverDelegate.panel.orderOut(nil)
+        }
+
+        let card1ID = hoverIDs[1]
+        let card2ID = hoverIDs[2]
+        let rectCard2 = hoverLine.hitRects[card2ID]!
+        let stationaryCornerScreen = NSPoint(
+            x: hoverDelegate.panel.frame.minX + rectCard2.minX + 10,
+            y: hoverDelegate.panel.frame.maxY - (rectCard2.minY + 10)
+        )
+        let grabCard2 = allGrabs(hoverDropView).first { $0.url == hoverURLs[2] }!
+        hoverDelegate.tick(at: stationaryCornerScreen)
+        pump(0.4)
+        hoverDelegate.tick(at: stationaryCornerScreen)
+        try check(grabCard2.isHovered && grabCard2.hoveredCorner == .leading
+                  && GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.pointingHand
+                  && !hoverDelegate.panel.ignoresMouseEvents
+                  && hoverDelegate.photoKeysFor == card2ID
+                  && hoverDelegate.zoom.shownID == card2ID,
+                  "Stationary cursor on card 2 corner activates hover, corner border, pointingHand, Delete hotkey, and Zoom")
+
+        // Delete card 2 WITHOUT moving the mouse: card 2 clears immediately, and card 1 slides into slot 1 under stationaryCornerScreen.
+        hoverLine.pressCorner(card2ID)
+        hoverDelegate.tick(at: stationaryCornerScreen)
+        let grabCard1 = allGrabs(hoverDropView).first { $0.url == hoverURLs[1] }!
+        try check(!hoverLine.items.contains { $0.id == card2ID }
+                  && !grabCard2.isHovered && grabCard2.hoveredCorner == nil
+                  && hoverDelegate.zoom.shownID != card2ID,
+                  "Immediately after card 2 deletes, deleted card 2 clears hover, corner state, and old Zoom")
+
+        pumpUntil(timeout: 0.8, step: 0.02) {
+            hoverDelegate.tick(at: stationaryCornerScreen)
+            return grabCard1.isHovered
+                && GrabView.isPointingHandCursorActive
+                && hoverDelegate.photoKeysFor == card1ID
+        }
+        try check(!grabCard2.isHovered && grabCard2.hoveredCorner == nil
+                  && grabCard1.isHovered
+                  && GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.pointingHand
+                  && !hoverDelegate.panel.ignoresMouseEvents
+                  && hoverDelegate.photoKeysFor == card1ID,
+                  "Sliding card 1 takes over hover, pointingHand, and hotkey under stationary cursor")
+        // Once the spring finishes sliding card 1 into slot 1 and Zoom's 0.35s delay elapses,
+        // card 1 activates cornerHovering border and Zoom.
+        pumpUntil(timeout: 1.5, step: 0.03) {
+            hoverDelegate.tick(at: stationaryCornerScreen)
+            return grabCard1.isHovered && grabCard1.hoveredCorner == .leading && hoverDelegate.zoom.shownID == card1ID
+        }
+        hoverDelegate.tick(at: stationaryCornerScreen)
+        try check(grabCard1.isHovered && grabCard1.hoveredCorner == .leading
+                  && GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.pointingHand
+                  && hoverDelegate.zoom.shownID == card1ID,
+                  "Once reflow settles under stationary cursor, card 1 activates cornerHovering border and Zoom (card1=\(card1ID), zoomShown=\(String(describing: hoverDelegate.zoom.shownID)), zoomCand=\(String(describing: hoverDelegate.zoom.candidate)), corner=\(String(describing: grabCard1.hoveredCorner)), g1Origin=\(grabCard1.convert(NSPoint.zero, to: nil)), r1=\(String(describing: hoverLine.hitRects[card1ID])))")
+
+        // Now delete cards until stationaryCornerScreen sits over empty gap/space.
+        hoverLine.pressCorner(hoverIDs[1])
+        hoverLine.pressCorner(hoverIDs[0])
+        hoverLine.pressCorner(hoverIDs[3])
+        hoverLine.pressCorner(hoverIDs[4])
+        pumpUntil(timeout: 0.6, step: 0.02) {
+            hoverDelegate.tick(at: stationaryCornerScreen)
+            return hoverDelegate.panel.ignoresMouseEvents
+                && GrabView.activeHoveredViewCount == 0
+                && !GrabView.isPointingHandCursorActive
+                && NSCursor.current == NSCursor.arrow
+                && hoverDelegate.photoKeysFor == nil
+        }
+        try check(hoverDelegate.panel.ignoresMouseEvents
+                  && GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow
+                  && hoverDelegate.photoKeysFor == nil,
+                  "Deleting remaining cards clears hover/cursor, restores arrow cursor and panel pass-through, and releases photo hotkeys")
+        pumpUntil(timeout: 0.6, step: 0.02) {
+            hoverDelegate.tick(at: stationaryCornerScreen)
+            return hoverDelegate.zoom.shownID == nil
+        }
+        try check(hoverDelegate.zoom.shownID == nil,
+                  "Zoom closes cleanly after card under stationary cursor is deleted leaving empty space")
+
+        // 6. Cross-feature: trailing pin corner + background cursor reinforcement + immediate reflow & deletion cleanup.
+        try check(!NSApp.isActive, "Background reinforcement cross-feature check runs while inactive")
+        GrabView.resetHoverCursorStateForTesting()
+        let crossLine = self.line()
+        Line.keepOnLine = nil
+        let crossA = try png("ReflowCross-A.png", red: 0.25)
+        let crossB = try png("ReflowCross-B.png", red: 0.75)
+        let crossAID = crossLine.hang(crossA, quietly: true)!
+        let crossBID = crossLine.hang(crossB, quietly: true)!
+        let crossDelegate = AppDelegate(line: crossLine)
+        let crossHost = NSHostingView(rootView: LineView(line: crossLine, motion: crossDelegate.motionState))
+        crossHost.sizingOptions = []
+        let crossDropView = LineDropView(line: crossLine, content: crossHost)
+        crossDelegate.dropView = crossDropView
+        crossDelegate.panel = LinePanel(content: crossDropView)
+        crossDelegate.configurePanel(crossDelegate.panel)
+        crossDelegate.wireLineCallbacks()
+        crossDelegate.panel.placeOnScreen(screen)
+        crossDelegate.isPresent = true
+        crossDelegate.wanted = true
+        crossDelegate.setRevealed(true)
+        pump(0.25)
+        crossDelegate.mouseTimer?.invalidate()
+        crossDelegate.mouseTimer = nil
+        crossDelegate.wanted = false
+        defer {
+            crossDelegate.zoom.hide()
+            crossDelegate.setRevealed(false)
+            crossDelegate.wanted = false
+            crossDelegate.stopMouseTracking()
+            crossDelegate.panel.orderOut(nil)
+        }
+
+        let rectCrossB = crossLine.hitRects[crossBID]!
+        let stationaryTrailingScreen = NSPoint(
+            x: crossDelegate.panel.frame.minX + rectCrossB.maxX - 10,
+            y: crossDelegate.panel.frame.maxY - (rectCrossB.minY + 10)
+        )
+        let grabCrossB = allGrabs(crossDropView).first { $0.url == crossB }!
+        let grabCrossA = allGrabs(crossDropView).first { $0.url == crossA }!
+        crossDelegate.tick(at: stationaryTrailingScreen)
+        try check(grabCrossB.isHovered && grabCrossB.hoveredCorner == .trailing
+                  && BackgroundCursor.isEnabled
+                  && GrabView.isPointingHandCursorActive
+                  && GrabView.pendingCursorReinforcementCountForTesting == 2,
+                  "Hovering trailing pin corner while inactive activates trailing border and schedules background cursor reinforcement")
+
+        // Delete card B while stationary cursor sits on its trailing pin corner; card A slides into slot 0? Wait: with 2 cards -> 1 card, card A centers.
+        // Verify deleted card B immediately clears trailing hover and leaves no stale hover; then move to centered card A's trailing corner and click to pin.
+        crossLine.pressCorner(crossBID)
+        crossDelegate.tick(at: stationaryTrailingScreen)
+        try check(!crossLine.items.contains { $0.id == crossBID }
+                  && !grabCrossB.isHovered && grabCrossB.hoveredCorner == nil,
+                  "Deleting card while hovering trailing pin corner immediately clears deleted card hover and trailing border")
+
+        pumpUntil(timeout: 1.5, step: 0.03) {
+            crossDelegate.tick(at: stationaryTrailingScreen)
+            return abs((crossLine.hitRects[crossAID]?.midX ?? 0) - Layout.x(index: 0, count: 1, width: crossDelegate.panel.frame.width, visible: crossLine.visibleCount, scroll: 0)) < 1.0
+        }
+        let rectCrossACentered = crossLine.hitRects[crossAID]!
+        let centeredTrailingScreen = NSPoint(
+            x: crossDelegate.panel.frame.minX + rectCrossACentered.maxX - 10,
+            y: crossDelegate.panel.frame.maxY - (rectCrossACentered.minY + 10)
+        )
+        pumpUntil(timeout: 0.6, step: 0.03) {
+            crossDelegate.tick(at: centeredTrailingScreen)
+            return grabCrossA.isHovered && grabCrossA.hoveredCorner == .trailing
+                && GrabView.isPointingHandCursorActive
+        }
+        try check(grabCrossA.isHovered && grabCrossA.hoveredCorner == .trailing
+                  && GrabView.isPointingHandCursorActive,
+                  "Remaining card A activates trailing pin corner hover after immediate reflow")
+
+        // Click trailing pin corner on remaining card A to pin it, then unpin and delete via leading corner click.
+        let pinLocal = NSPoint(x: grabCrossA.bounds.width - 10, y: grabCrossA.bounds.height - 10)
+        let pinWin = grabCrossA.convert(pinLocal, to: nil)
+        let pinDown = NSEvent.mouseEvent(with: .leftMouseDown, location: pinWin, modifierFlags: [],
+                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: crossDelegate.panel.windowNumber,
+                                         context: nil, eventNumber: 301, clickCount: 1, pressure: 1)!
+        let pinUp = NSEvent.mouseEvent(with: .leftMouseUp, location: pinWin, modifierFlags: [],
+                                       timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: crossDelegate.panel.windowNumber,
+                                       context: nil, eventNumber: 302, clickCount: 1, pressure: 1)!
+        grabCrossA.mouseDown(with: pinDown)
+        grabCrossA.mouseUp(with: pinUp)
+        pump(0.1)
+        try check(crossLine.items.first { $0.id == crossAID }?.kept == true
+                  && crossLine.corner(of: crossAID) == nil
+                  && crossLine.pinAction(of: crossAID) == .unpin,
+                  "Reflowed card A still supports top-right pin corner interaction")
+
+        crossLine.unpin(crossAID)
+        pump(0.1)
+        let leadingLocal = NSPoint(x: 10, y: grabCrossA.bounds.height - 10)
+        let leadingWin = grabCrossA.convert(leadingLocal, to: nil)
+        grabCrossA.mouseMoved(with: NSEvent.mouseEvent(with: .mouseMoved, location: leadingWin, modifierFlags: [],
+                                                       timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: crossDelegate.panel.windowNumber,
+                                                       context: nil, eventNumber: 303, clickCount: 0, pressure: 0)!)
+        try check(grabCrossA.isHovered && grabCrossA.hoveredCorner == .leading
+                  && GrabView.pendingCursorReinforcementCountForTesting == 2,
+                  "Unpinned card A restores leading corner hover and schedules background reinforcement")
+
+        grabCrossA.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: leadingWin, modifierFlags: [],
+                                                      timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: crossDelegate.panel.windowNumber,
+                                                      context: nil, eventNumber: 304, clickCount: 1, pressure: 1)!)
+        grabCrossA.mouseUp(with: NSEvent.mouseEvent(with: .leftMouseUp, location: leadingWin, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: crossDelegate.panel.windowNumber,
+                                                    context: nil, eventNumber: 305, clickCount: 1, pressure: 1)!)
+        let applyCountAfterDelete = GrabView.pointingHandApplyCountForTesting
+        try check(crossLine.items.isEmpty
+                  && !grabCrossA.isHovered && grabCrossA.hoveredCorner == nil
+                  && GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && GrabView.pendingCursorReinforcementCountForTesting == 0
+                  && NSCursor.current == NSCursor.arrow,
+                  "Clicking leading corner to delete last card immediately clears hover, cancels background cursor reinforcement, and restores arrow cursor")
+        pump(0.28)
+        try check(!GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow
+                  && GrabView.pointingHandApplyCountForTesting == applyCountAfterDelete,
+                  "No cancelled background cursor reinforcement fires after deleting the last card")
     }
 
     func checkCardHoverCursorAndCornerBorder() throws {
@@ -2554,15 +3059,13 @@ struct CheckFailed: Error { let message: String }
         // 4. Ordinary pinned card protects leading corner from accidental deletion/unpin.
         let beforePinnedCornerPB = pasteboard.changeCount
         line.pressCorner(extID)
-        try check(line.items.first { $0.id == extID }?.kept == true
-                  && !(line.items.first { $0.id == extID }?.falling ?? true),
+        try check(line.items.first { $0.id == extID }?.kept == true,
                   "pressCorner (Delete shortcut) is a no-op on ordinary pinned card")
         moveLocal(extGrab, localPoint: extTopLeft)
         try check(extGrab.hoveredCorner == nil,
                   "Hovering hidden top-left corner of ordinary pinned card does not highlight leading border")
         clickLocal(extGrab, localPoint: extTopLeft)
         try check(line.items.first { $0.id == extID }?.kept == true
-                  && !(line.items.first { $0.id == extID }?.falling ?? true)
                   && pasteboard.changeCount == beforePinnedCornerPB + 1,
                   "Clicking hidden top-left corner of ordinary pinned card copies card without deleting or unpinning")
 
@@ -2599,7 +3102,7 @@ struct CheckFailed: Error { let message: String }
                   "pressPinCorner is a no-op for byHand card")
         let handTopLeft = NSPoint(x: 10, y: handGrab.bounds.height - 10)
         clickLocal(handGrab, localPoint: handTopLeft)
-        try check(line.items.first { $0.id == handID }?.falling == true
+        try check(!line.items.contains { $0.id == handID }
                   && fm.fileExists(atPath: handShot.path),
                   "Leading corner on byHand card still takes down without deleting file")
 
@@ -2613,7 +3116,7 @@ struct CheckFailed: Error { let message: String }
         try check(line.items.first { $0.id == secretID }?.kept == false,
                   "pressPinCorner is a no-op for secret card")
         clickLocal(secretGrab, localPoint: NSPoint(x: 10, y: secretGrab.bounds.height - 10))
-        try check(line.items.first { $0.id == secretID }?.falling == true,
+        try check(!line.items.contains { $0.id == secretID },
                   "Leading corner on secret card still takes it down")
 
         // 7. Selection state disables trailing corner hit box/border and prioritizes checkmark;
@@ -2637,7 +3140,7 @@ struct CheckFailed: Error { let message: String }
                   && pasteboard.changeCount == beforeSelectedRightClickPB + 1,
                   "Plain-clicking top-right on selected card copies and clears selection instead of pinning")
         clickLocal(inboxGrab, localPoint: NSPoint(x: 10, y: inboxGrab.bounds.height - 10))
-        try check(line.items.first { $0.id == inboxID }?.falling == true
+        try check(!line.items.contains { $0.id == inboxID }
                   && !fm.fileExists(atPath: inboxShot.path),
                   "Leading corner on unpinned inbox card trashes it as before")
     }

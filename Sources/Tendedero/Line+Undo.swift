@@ -19,7 +19,7 @@ extension Line {
         // The last one taken down goes back first, so each finds its place.
         for photo in step.photos.reversed() {
             if photo.pinChange {
-                guard let index = items.firstIndex(where: { $0.url == photo.url && !$0.falling }) else { continue }
+                guard let index = items.firstIndex(where: { $0.url == photo.url }) else { continue }
                 var item = items.remove(at: index)
                 item.kept = photo.kept
                 insert(item, atLiveIndex: photo.index)
@@ -30,11 +30,11 @@ extension Line {
             // A saved file may have been hung manually meanwhile. Remove
             // its card only if undo actually moved that file away.
             if let saved = photo.moved ?? photo.copied, !FileManager.default.fileExists(atPath: saved.path) {
-                for item in items where item.url.standardizedFileURL == saved.standardizedFileURL && !item.falling {
+                for item in items where item.url.standardizedFileURL == saved.standardizedFileURL {
                     drop(item.id, quietly: true)
                 }
             }
-            if let existing = items.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.falling }) {
+            if let existing = items.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) {
                 back.insert(existing.id)
                 continue
             }
@@ -63,12 +63,7 @@ extension Line {
             )
             item.kept = photo.kept
             item.byHand = photo.byHand
-            if let gap = items.firstIndex(where: { $0.falling && $0.url == photo.url }) {
-                // Its empty place is still on the line: it hangs back there.
-                items[gap] = item
-            } else {
-                insert(item, atLiveIndex: photo.index)
-            }
+            insert(item, atLiveIndex: photo.index)
             if kind == .file && !hasContentThumb {
                 scheduleFileThumbnail(for: item.id, url: url, maxPixels: maxPixels)
             }
@@ -80,7 +75,7 @@ extension Line {
         }
         // As when something new hangs, a full line lets its oldest photo go,
         // never one that just came back or one you are holding.
-        while liveCount > maxItems, let oldest = items.first(where: { !$0.falling && !$0.kept && !$0.held && !back.contains($0.id) }) {
+        while liveCount > maxItems, let oldest = items.first(where: { !$0.kept && !$0.held && !back.contains($0.id) }) {
             letGo(oldest.id)
         }
         keepKeptFirst()
@@ -91,9 +86,8 @@ extension Line {
     }
 
     private func insert(_ item: Pegged, atLiveIndex index: Int) {
-        let live = items.filter { !$0.falling }
-        if index < live.count, let i = items.firstIndex(where: { $0.id == live[index].id }) {
-            items.insert(item, at: i)
+        if index < items.count {
+            items.insert(item, at: index)
         } else {
             items.append(item)
         }
@@ -143,8 +137,8 @@ extension Line {
         }
     }
 
-    /// Where a photo hangs, counting only the photos still on the line.
+    /// Where a photo hangs on the line.
     func liveIndex(of id: UUID) -> Int? {
-        items.filter { !$0.falling }.firstIndex { $0.id == id }
+        items.firstIndex { $0.id == id }
     }
 }

@@ -10,7 +10,7 @@ extension AppDelegate {
     /// ⌘Z, they are borrowed as hot keys only then, so every other app keeps
     /// them.
     func holdPhotoKeys(over id: UUID?) {
-        let id = id.flatMap { id in line.items.first { $0.id == id && !$0.falling && !$0.held }?.id }
+        let id = id.flatMap { id in line.items.first { $0.id == id && !$0.held }?.id }
         guard id != photoKeysFor else { return }
         photoKeysFor = id
         photoKeys = []

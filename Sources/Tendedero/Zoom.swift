@@ -39,10 +39,10 @@ final class Zoom {
     }()
     private var decodeTask: Task<Void, Never>?
 
-    private var shownID: UUID?
+    private(set) var shownID: UUID?
     private var shownThumb: NSImage?
     private var shownFileKey: String?
-    private var candidate: UUID?
+    private(set) var candidate: UUID?
     private var candidateSince = Date.distantPast
     private var lostSince: Date?
     /// Changes each time it opens, so it grows in again then, and only then.

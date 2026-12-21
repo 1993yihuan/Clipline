@@ -54,7 +54,6 @@ struct Pegged: Identifiable, Equatable {
     var thumb: NSImage
     /// Every photo hangs a little crooked, like on a real line.
     let tilt = Double.random(in: -2.5...2.5)
-    var falling = false
     /// Still flying in from where it was captured; the card waits hidden.
     var flying = false
     /// Pinned, left of the knot: it stays until you take it down.
@@ -152,7 +151,7 @@ struct Pegged: Identifiable, Equatable {
     }
 
     static func == (a: Pegged, b: Pegged) -> Bool {
-        a.id == b.id && a.falling == b.falling && a.flying == b.flying && a.kept == b.kept
+        a.id == b.id && a.flying == b.flying && a.kept == b.kept
             && a.byHand == b.byHand && a.droppedManually == b.droppedManually
             && a.held == b.held && a.thumb === b.thumb
             && a.hasContentThumbnail == b.hasContentThumbnail && a.kind == b.kind
@@ -227,7 +226,11 @@ final class Line: ObservableObject {
     var maxItems = 8
     /// How many photos fit across the screen. With Keep on line set, the
     /// line can hold more, and the rest are reached by scrolling.
-    var visibleCount = 8
+    var visibleCount = 8 {
+        didSet {
+            if visibleCount != oldValue { clampScroll() }
+        }
+    }
     /// How far the line is scrolled towards older photos, in points; 0 shows
     /// the newest.
     @Published var scroll: CGFloat = 0
@@ -346,7 +349,6 @@ final class Line: ObservableObject {
     }
 
     private(set) var liveCount: Int = 0
-    private(set) var hasFallingItems: Bool = false
 
     // MARK: Searching
 
@@ -362,8 +364,7 @@ final class Line: ObservableObject {
     private var searchWords: [String] = []
     private(set) var isSearching: Bool = false
 
-    /// What hangs, narrowed by the search. A photo that is falling stays,
-    /// so its fall is not cut short.
+    /// What hangs, narrowed by the search.
     private(set) var shown: [Pegged] = []
     private(set) var shownCount: Int = 0
     private(set) var keptCount: Int = 0
@@ -409,33 +410,27 @@ final class Line: ObservableObject {
     private func rebuildItemCaches() {
         var idxMap: [UUID: Int] = [:]
         idxMap.reserveCapacity(items.count)
-        var live = 0
         var kept = 0
         var lead = 0
         var held = 0
         var lastKept: Int? = nil
-        var hasFalling = false
         var countingLead = true
         var keptStates: [Bool] = []
         keptStates.reserveCapacity(items.count)
         for (i, item) in items.enumerated() {
             idxMap[item.id] = i
-            if item.kept { lastKept = i }
-            if item.held { held += 1 }
-            if item.falling {
-                hasFalling = true
-            } else {
-                live += 1
-                if item.kept { kept += 1 }
+            if item.kept {
+                kept += 1
+                lastKept = i
             }
+            if item.held { held += 1 }
             if countingLead {
                 if item.kept { lead += 1 } else { countingLead = false }
             }
             keptStates.append(item.kept)
         }
         itemIndexByID = idxMap
-        liveCount = live
-        hasFallingItems = hasFalling
+        liveCount = items.count
         keptCount = kept
         pinnedLead = lead
         heldCount = held
@@ -463,27 +458,24 @@ final class Line: ObservableObject {
             filtered = items
         } else {
             let words = searchWords
-            filtered = items.filter { $0.falling || search.matches($0.url, kind: $0.kind, words) }
+            filtered = items.filter { search.matches($0.url, kind: $0.kind, words) }
         }
         shown = filtered
-        var count = 0
         var numbers: [UUID: Int] = [:]
-        for item in filtered where !item.falling {
-            count += 1
-        }
         var rank = 1
-        for item in filtered.reversed() where !item.falling && !item.held && !item.kept {
+        for item in filtered.reversed() where !item.held && !item.kept {
             numbers[item.id] = rank
             rank += 1
             if rank > 9 { break }
         }
-        shownCount = count
+        shownCount = filtered.count
         numberByID = numbers
         let ids = filtered.map(\.id)
         if ids != lastShownIDs {
             lastShownIDs = ids
             shownVersion &+= 1
         }
+        clampScroll()
     }
 
     /// Refreshes precomputed inbox/custom folder flags when folder preferences change.
@@ -494,7 +486,7 @@ final class Line: ObservableObject {
     }
 
     /// The oldest photo that can fall: the first one past the knot.
-    private var oldestLoose: Pegged? { items.first { !$0.falling && !$0.kept && !$0.held } }
+    private var oldestLoose: Pegged? { items.first { !$0.kept && !$0.held } }
 
     let storeKey = "pegged"
     private let pasteboard: NSPasteboard
@@ -515,7 +507,7 @@ final class Line: ObservableObject {
 
     private func indexForSearch() {
         let targets: [(url: URL, kind: PeggedKind, modified: Double?)] = items.compactMap { item in
-            guard !item.falling && !item.isSecret else { return nil }
+            guard !item.isSecret else { return nil }
             return (item.url, item.kind, item.modified?.timeIntervalSince1970)
         }
         search.update(targets)
@@ -600,7 +592,7 @@ final class Line: ObservableObject {
     func hang(_ url: URL, quietly: Bool = false, flying: Bool = false, byHand: Bool = false,
               droppedManually: Bool = false) -> UUID? {
         let stdPath = fastStandardizedPath(url)
-        guard !items.contains(where: { $0.standardizedPath == stdPath && !$0.falling }) else { return nil }
+        guard !items.contains(where: { $0.standardizedPath == stdPath }) else { return nil }
         let maxPixels = Int(320 * Layout.size.scale)
         guard let prepared = preparePegged(
             for: url,
@@ -612,15 +604,13 @@ final class Line: ObservableObject {
             deferMediaDecode: flying
         ) else { return nil }
         let item = prepared.item
-        // The line moves anyway for a new photo, so the gaps close with it.
-        if hasFallingItems { sweepFallen() }
         if byHand { items.insert(item, at: keptCount) } else { items.append(item) }
         scroll = 0
         // A full line lets the oldest photo fall off the far end. Only one: a
         // line hung on a wider screen keeps its length here instead of losing
         // several photos to a single capture. Never the one that just came:
         // with as many pinned or held as the line keeps, it simply grows.
-        if liveCount > maxItems, let oldest = items.first(where: { !$0.falling && !$0.kept && !$0.held && $0.id != item.id }) {
+        if liveCount > maxItems, let oldest = items.first(where: { !$0.kept && !$0.held && $0.id != item.id }) {
             letGo(oldest.id)
         }
         save()
@@ -641,7 +631,7 @@ final class Line: ObservableObject {
         let maxPixels = Int(320 * Layout.size.scale)
         var existingByPath: [String: UUID] = [:]
         existingByPath.reserveCapacity(items.count)
-        for item in items where !item.falling {
+        for item in items {
             existingByPath[item.standardizedPath] = item.id
         }
 
@@ -701,9 +691,6 @@ final class Line: ObservableObject {
 
         if !newPinned.isEmpty || !newLoose.isEmpty {
             var updated = items
-            if hasFallingItems {
-                updated.removeAll { $0.falling }
-            }
             let currentKept = updated.prefix(while: \.kept).count
             if !newPinned.isEmpty {
                 updated.insert(contentsOf: newPinned, at: currentKept)
@@ -712,9 +699,9 @@ final class Line: ObservableObject {
                 updated.append(contentsOf: newLoose)
             }
             let newIDs = Set(newPinned.map(\.id) + newLoose.map(\.id))
-            var liveTotal = updated.reduce(0) { $0 + ($1.falling ? 0 : 1) }
+            var liveTotal = updated.count
             if liveTotal > maxItems {
-                for item in updated where !item.falling && !item.kept && !item.held && !newIDs.contains(item.id) {
+                for item in updated where !item.kept && !item.held && !newIDs.contains(item.id) {
                     guard liveTotal > maxItems else { break }
                     // Overflow one item per newly dropped item beyond maxItems, preserving letGo semantics.
                     let copy = isCopy(item.url)
@@ -753,14 +740,13 @@ final class Line: ObservableObject {
     /// with its own time: copying it again does not keep it longer.
     @discardableResult
     func hangSecret(_ text: String, for seconds: TimeInterval) -> UUID? {
-        if let hanging = items.first(where: { $0.secret == text && !$0.falling }) { return hanging.id }
+        if let hanging = items.first(where: { $0.secret == text }) { return hanging.id }
         guard let thumb = secretCard() else { return nil }
         var item = Pegged(url: URL(fileURLWithPath: "/dev/null/password-\(UUID().uuidString)"), thumb: thumb)
         item.secret = text
-        sweepFallen()
         items.append(item)
         scroll = 0
-        if liveCount > maxItems, let oldest = items.first(where: { !$0.falling && !$0.kept && !$0.held && $0.id != item.id }) {
+        if liveCount > maxItems, let oldest = items.first(where: { !$0.kept && !$0.held && $0.id != item.id }) {
             letGo(oldest.id)
         }
         let id = item.id
@@ -790,46 +776,29 @@ final class Line: ObservableObject {
     var onHangBack: ((UUID) -> Void)?
 
     func drop(_ id: UUID, quietly: Bool = false) {
-        guard let idx = items.firstIndex(where: { $0.id == id }), !items[idx].falling else { return }
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
         if dragScroll?.sourceID == id { endDragScroll() }
+        if pressedID == id { pressedID = nil }
         selectedIDs.remove(id)
-        onFall?(items[idx])
-        items[idx].falling = true
-        hitRects[id] = nil
+        copiedIDs.remove(id)
+        let item = items[idx]
+        onFall?(item)
+        items.remove(at: idx)
+        hitRects.removeValue(forKey: id)
         save()
         if !quietly { play("Pop", volume: 0.25) }
-        lastFall = Date()
-    }
-
-    /// When the last photo started falling. A fallen photo keeps its empty
-    /// place while the pointer stays on the line, so the next cross stays
-    /// under it while discarding several in a row.
-    private var lastFall = Date.distantPast
-
-    /// The pointer left the line: the gaps close, once the last photo has
-    /// finished falling.
-    func closeGaps() {
-        guard items.contains(where: { $0.falling }),
-              Date().timeIntervalSince(lastFall) >= 0.6 else { return }
-        sweepFallen()
-    }
-
-    /// The fallen photos leave their places and the rest close up.
-    func sweepFallen() {
-        items.removeAll { $0.falling }
     }
 
     /// "Take everything down": every photo past the knot goes the way of its
     /// corner cross. What you hung by hand stays.
     func clear() {
-        takeDown(items.filter { !$0.falling && !$0.kept && !$0.held })
+        takeDown(items.filter { !$0.kept && !$0.held })
     }
 
     /// The photos hung before (left) or after (right) this one.
     func neighbours(of id: UUID, toTheLeft: Bool) -> [Pegged] {
-        let live = items.filter { !$0.falling }
-        guard let i = live.firstIndex(where: { $0.id == id }) else { return [] }
-        return (toTheLeft ? Array(live[..<i]) : Array(live[(i + 1)...])).filter { !$0.kept && !$0.held }
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return [] }
+        return (toTheLeft ? Array(items[..<i]) : Array(items[(i + 1)...])).filter { !$0.kept && !$0.held }
     }
 
     /// Takes down everything on one side of a photo. Each one goes the way
@@ -861,7 +830,7 @@ final class Line: ObservableObject {
             return
         }
         let candidates: [(UUID, String)] = items.compactMap { item in
-            guard !item.falling && !item.isSecret else { return nil }
+            guard !item.isSecret else { return nil }
             return (item.id, item.url.path)
         }
         guard !candidates.isEmpty else { return }
@@ -875,7 +844,7 @@ final class Line: ObservableObject {
                     guard let self else { return }
                     self.isPruning = false
                     for id in missing {
-                        if let idx = self.itemIndexByID[id], !self.items[idx].falling,
+                        if let idx = self.itemIndexByID[id],
                            access(self.items[idx].url.path, F_OK) != 0 {
                             self.drop(id, quietly: true)
                         }
@@ -900,7 +869,7 @@ final class Line: ObservableObject {
 
     /// What the arrows move through: everything on the line as it hangs,
     /// pinned photos included, left to right.
-    private var keyboardOrder: [Pegged] { shown.filter { !$0.falling && !$0.held } }
+    private var keyboardOrder: [Pegged] { shown.filter { !$0.held } }
 
     /// The highlighted photo, if it is still there to choose.
     var highlighted: UUID? {
@@ -964,7 +933,7 @@ final class Line: ObservableObject {
 
     private func actionItems(_ ids: [UUID]) -> [Pegged] {
         let ids = Set(ids)
-        return items.filter { ids.contains($0.id) && !$0.falling && !$0.held && !$0.isSecret }
+        return items.filter { ids.contains($0.id) && !$0.held && !$0.isSecret }
     }
 
     func toggleSelection(_ id: UUID) {
@@ -977,7 +946,7 @@ final class Line: ObservableObject {
     // MARK: Actions on photos
 
     func copy(_ id: UUID) {
-        guard let item = items.first(where: { $0.id == id && !$0.falling }) else { return }
+        guard let item = items.first(where: { $0.id == id }) else { return }
         copyPhotos([item])
     }
 
@@ -1331,7 +1300,7 @@ final class Line: ObservableObject {
             drop(id, quietly: quietly)
         } else if trashesWhenTakenDown(id), items.first(where: { $0.id == id })?.kept == false {
             trash(id, quietly: quietly, step: step)
-        } else if let item = items.first(where: { $0.id == id && !$0.falling }), let index = liveIndex(of: id) {
+        } else if let item = items.first(where: { $0.id == id }), let index = liveIndex(of: id) {
             drop(id, quietly: quietly)
             remember(TakenDown(url: item.url, index: index, trashed: nil,
                                kept: item.kept, byHand: item.byHand, droppedManually: item.droppedManually), in: step)
@@ -1349,7 +1318,7 @@ final class Line: ObservableObject {
               !(selectedIDs.contains(id) && selectedIDs.count > 1),
               let idx = itemIndexByID[id] else { return false }
         let item = items[idx]
-        return !item.falling && !item.held && !item.flying
+        return !item.held && !item.flying
     }
 
     @discardableResult
@@ -1371,6 +1340,17 @@ final class Line: ObservableObject {
     func endDragScroll() {
         guard dragScroll != nil else { return }
         dragScroll = nil
+    }
+
+    /// Clamps `scroll` to the valid range for the current item count and
+    /// `visibleCount` so deleting cards never leaves an overscrolled gap.
+    func clampScroll() {
+        let count = isSearching ? items.count : shown.count
+        let most: CGFloat = (Line.keepOnLine != nil && count > visibleCount)
+            ? CGFloat(count - visibleCount) * Layout.spacing
+            : 0
+        let next = min(most, max(0, scroll))
+        if next != scroll { scroll = next }
     }
 
     /// Moves along a line that holds more than fit, from a scroll gesture.
@@ -1395,7 +1375,7 @@ final class Line: ObservableObject {
     func expire(now: Date = Date()) {
         guard let minutes = Self.keepMinutes else { return }
         let limit = TimeInterval(minutes) * 60
-        let old = items.filter { !$0.falling && !$0.kept && !$0.held && now.timeIntervalSince($0.hungAt) >= limit }
+        let old = items.filter { !$0.kept && !$0.held && now.timeIntervalSince($0.hungAt) >= limit }
         guard !old.isEmpty else { return }
         old.forEach { letGo($0.id) }
         scroll = 0
@@ -1454,7 +1434,7 @@ final class Line: ObservableObject {
     func saveToDesktop(_ id: UUID, step: UUID = UUID()) {
         guard !isSecret(id) else { return }
         guard canSaveToDesktop(id),
-              let item = items.first(where: { $0.id == id && !$0.falling }),
+              let item = items.first(where: { $0.id == id }),
               let index = liveIndex(of: id) else { return }
         let copying = !isInInbox(id)
         if !copying {
@@ -1512,7 +1492,7 @@ final class Line: ObservableObject {
 
     /// After editing, the photo on the line shows the new version.
     func reloadThumbnail(for url: URL) {
-        guard let i = items.firstIndex(where: { $0.url == url && !$0.falling }) else { return }
+        guard let i = items.firstIndex(where: { $0.url == url }) else { return }
         FileThumbnail.invalidateMetadataCache(for: url)
         if items[i].isText {
             _ = Note.reload(url)
@@ -1539,7 +1519,7 @@ final class Line: ObservableObject {
 
     /// Quick Look on this photo, with the rest of the line a key press away.
     func quickLook(_ id: UUID) {
-        let live = items.filter { !$0.falling && !$0.isSecret }
+        let live = items.filter { !$0.isSecret }
         guard let index = live.firstIndex(where: { $0.id == id }) else { return }
         QuickLook.shared.show(live.map(\.url), at: index)
     }
@@ -1558,9 +1538,8 @@ final class Line: ObservableObject {
             return
         }
         // A note is compared with the words last read, a photo with its card.
-        let known: [(URL, Date?, Bool)] = items.compactMap { item in
-            guard !item.falling else { return nil }
-            return (item.url, item.isText ? Note.peek(item.url)?.modified : item.modified, item.isText)
+        let known: [(URL, Date?, Bool)] = items.map { item in
+            (item.url, item.isText ? Note.peek(item.url)?.modified : item.modified, item.isText)
         }
         guard !known.isEmpty else { return }
         isRefreshingEdited = true
@@ -1593,7 +1572,7 @@ final class Line: ObservableObject {
     private func prepareThumbForRemoval(_ id: UUID) {
         guard onFall != nil,
               let idx = itemIndexByID[id], idx < items.count,
-              !items[idx].falling, !items[idx].flying else { return }
+              !items[idx].flying else { return }
         let maxPixels = Int(320 * Layout.size.scale)
         let resolved = cacheUnderlyingThumb(at: idx, maxPixels: maxPixels)
         if items[idx].isGenericFile && !resolved.hasContent {
@@ -1678,7 +1657,7 @@ final class Line: ObservableObject {
     func reloadThumbnails() {
         let maxPixels = Int(320 * Layout.size.scale)
         var updated = items
-        for i in updated.indices where !updated[i].falling {
+        for i in updated.indices {
             if updated[i].isSecret {
                 if let thumb = secretCard() { updated[i].thumb = thumb }
             } else if updated[i].isText {
@@ -1714,8 +1693,7 @@ final class Line: ObservableObject {
                 makeThumbnail(url, maxPixels: maxPixels, syncCacheWrite: true)
             }.value
             guard let self, let image,
-                  let idx = self.itemIndexByID[id],
-                  !self.items[idx].falling else { return }
+                  let idx = self.itemIndexByID[id] else { return }
             self.items[idx].thumb = image
             self.items[idx].needsAsyncThumb = false
         }
@@ -1728,7 +1706,6 @@ final class Line: ObservableObject {
             await MainActor.run {
                 guard let self,
                       let idx = self.itemIndexByID[id],
-                      !self.items[idx].falling,
                       self.items[idx].standardizedPath == fastStandardizedPath(url) else { return }
                 self.items[idx].thumb = result.image
                 self.items[idx].hasContentThumbnail = true
@@ -1781,22 +1758,22 @@ final class Line: ObservableObject {
     /// Kept photos hang left of the knot, the rest after it, each side in
     /// its own order.
     func keepKeptFirst() {
-        let kept = items.filter { $0.kept && !$0.falling }
+        let kept = items.filter(\.kept)
         if items.prefix(kept.count).map(\.id) != kept.map(\.id) {
-            items = kept + items.filter { !($0.kept && !$0.falling) }
+            items = kept + items.filter { !$0.kept }
         }
     }
 
     /// Pin: the photo joins the kept ones at the left end of the line.
     func pin(_ id: UUID, quietly: Bool = false, step: UUID = UUID()) {
-        guard let i = items.firstIndex(where: { $0.id == id && !$0.falling && !$0.kept && !$0.isSecret }),
+        guard let i = items.firstIndex(where: { $0.id == id && !$0.kept && !$0.isSecret }),
               let index = liveIndex(of: id) else { return }
         var updated = items
         var item = updated.remove(at: i)
         let before = TakenDown(url: item.url, index: index, trashed: nil,
                                kept: item.kept, byHand: item.byHand, pinChange: true)
         item.kept = true
-        let insertAt = updated.reduce(0) { $0 + (!$1.falling && $1.kept ? 1 : 0) }
+        let insertAt = updated.reduce(0) { $0 + ($1.kept ? 1 : 0) }
         updated.insert(item, at: insertAt)
         items = updated
         save()
@@ -1807,14 +1784,14 @@ final class Line: ObservableObject {
     /// Unpin: it hangs loose again, first past the kept ones, so it is the
     /// next to fall from a full line.
     func unpin(_ id: UUID, step: UUID = UUID()) {
-        guard let i = items.firstIndex(where: { $0.id == id && !$0.falling && $0.kept && !$0.byHand }),
+        guard let i = items.firstIndex(where: { $0.id == id && $0.kept && !$0.byHand }),
               let index = liveIndex(of: id) else { return }
         var updated = items
         var item = updated.remove(at: i)
         let before = TakenDown(url: item.url, index: index, trashed: nil,
                                kept: item.kept, byHand: item.byHand, pinChange: true)
         item.kept = false
-        let insertAt = updated.reduce(0) { $0 + (!$1.falling && $1.kept ? 1 : 0) }
+        let insertAt = updated.reduce(0) { $0 + ($1.kept ? 1 : 0) }
         updated.insert(item, at: insertAt)
         items = updated
         save()
@@ -1828,7 +1805,7 @@ final class Line: ObservableObject {
     @discardableResult
     func hangKept(_ url: URL) -> Bool {
         // Already on the line: it is pinned where it is.
-        if let hanging = items.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL && !$0.falling }) {
+        if let hanging = items.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) {
             pin(hanging.id)
             return true
         }
@@ -1839,7 +1816,7 @@ final class Line: ObservableObject {
 
     /// Off the line and into your hand, or back onto its clip.
     func setHeld(_ id: UUID, _ held: Bool) {
-        guard let i = items.firstIndex(where: { $0.id == id && !$0.falling }) else { return }
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         if held { selectedIDs.remove(id) }
         items[i].held = held
         if !held { items[i].flying = true }

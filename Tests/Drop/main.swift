@@ -376,7 +376,6 @@ final class DropChecks {
 
         // Ensure line starts empty & hidden
         for item in delegate.line.items { delegate.line.drop(item.id, quietly: true) }
-        delegate.line.sweepFallen()
         try check(delegate.line.liveCount == 0 && !delegate.isRevealed, "Delegate line starts empty and tucked away")
 
         let screen = NSScreen.main ?? NSScreen.screens[0]
