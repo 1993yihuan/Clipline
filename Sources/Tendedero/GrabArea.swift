@@ -431,12 +431,36 @@ final class GrabView: NSView, NSDraggingSource {
     private static let activeHoverViews = NSHashTable<GrabView>.weakObjects()
     private static var hasAppliedPointingHandCursor = false
 
+    private var isEligibleForActiveHover: Bool {
+        guard isHovered, isHitTestingEnabled, !isAnyDragScrolling() else { return false }
+        if let window {
+            return window.isVisible && !window.ignoresMouseEvents
+        }
+        return true
+    }
+
     static var activeHoveredViewCount: Int {
-        activeHoverViews.allObjects.filter { $0.isHovered && $0.isHitTestingEnabled }.count
+        activeHoverViews.allObjects.filter(\.isEligibleForActiveHover).count
     }
 
     static var isPointingHandCursorActive: Bool {
         hasAppliedPointingHandCursor
+    }
+
+    static func resetHoverCursorStateForTesting() {
+        for view in activeHoverViews.allObjects {
+            view.isHovered = false
+            view.isCornerHovered = false
+            view.lastNotifiedHovered = false
+            view.lastNotifiedCornerHovered = false
+        }
+        activeHoverViews.removeAllObjects()
+        isDragging = false
+        isShowingMenu = false
+        if hasAppliedPointingHandCursor || NSCursor.current == NSCursor.pointingHand {
+            NSCursor.arrow.set()
+        }
+        hasAppliedPointingHandCursor = false
     }
 
     private var downPoint: NSPoint?
@@ -471,7 +495,7 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     private func updateActiveHoverRegistry() {
-        if isHovered && isHitTestingEnabled {
+        if isEligibleForActiveHover {
             if !Self.activeHoverViews.contains(self) {
                 Self.activeHoverViews.add(self)
             }
@@ -481,7 +505,10 @@ final class GrabView: NSView, NSDraggingSource {
     }
 
     static func syncCursor() {
-        let hasHover = activeHoverViews.allObjects.contains { $0.isHovered && $0.isHitTestingEnabled }
+        for view in activeHoverViews.allObjects where !view.isEligibleForActiveHover {
+            activeHoverViews.remove(view)
+        }
+        let hasHover = activeHoverViews.allObjects.contains(where: \.isEligibleForActiveHover)
         if isDragging {
             hasAppliedPointingHandCursor = false
             return
@@ -560,7 +587,7 @@ final class GrabView: NSView, NSDraggingSource {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        if isHitTestingEnabled {
+        if isHitTestingEnabled && !isAnyDragScrolling() {
             addCursorRect(bounds, cursor: .pointingHand)
         }
     }

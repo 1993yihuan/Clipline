@@ -2061,6 +2061,10 @@ struct CheckFailed: Error { let message: String }
     }
 
     func checkCardHoverCursorAndCornerBorder() throws {
+        window?.orderOut(nil)
+        GrabView.resetHoverCursorStateForTesting()
+        defer { GrabView.resetHoverCursorStateForTesting() }
+
         func enterEvent(at point: NSPoint, windowNumber: Int = 0) -> NSEvent {
             NSEvent.enterExitEvent(with: .mouseEntered, location: point, modifierFlags: [],
                                    timestamp: ProcessInfo.processInfo.systemUptime,
@@ -2161,8 +2165,8 @@ struct CheckFailed: Error { let message: String }
                   && NSCursor.current == NSCursor.arrow,
                   "Exiting the last hovered card restores arrow cursor")
 
-        // 3. Disabling hit testing and detaching from window clear hover, cornerHovering, and cursor.
-        let hostWindow = NSWindow(contentRect: NSRect(x: 120, y: 240, width: 220, height: 140),
+        // 3. Disabling hit testing, hiding/passing through window, and detaching from window clear hover, cornerHovering, and cursor.
+        let hostWindow = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 220, height: 140),
                                   styleMask: [.borderless], backing: .buffered, defer: false)
         hostWindow.isReleasedWhenClosed = false
         let hostContainer = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 140))
@@ -2179,27 +2183,62 @@ struct CheckFailed: Error { let message: String }
 
         let hostedCornerInWin = hostedCard.convert(NSPoint(x: 8, y: hostedCard.bounds.height - 8), to: nil)
         hostedCard.mouseEntered(with: enterEvent(at: hostedCornerInWin, windowNumber: hostWindow.windowNumber))
-        try check(hostedCard.isHovered && hostedCard.isCornerHovered && GrabView.isPointingHandCursorActive,
+        try check(hostedCard.isHovered && hostedCard.isCornerHovered
+                  && GrabView.activeHoveredViewCount == 1
+                  && GrabView.isPointingHandCursorActive,
                   "Hosted GrabView activates cornerHovering and pointingHand inside window")
 
+        hostWindow.ignoresMouseEvents = true
+        GrabView.syncCursor()
+        try check(GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Click-through host window is excluded from active hover count and restores arrow cursor")
+
+        hostWindow.ignoresMouseEvents = false
+        hostedCard.mouseEntered(with: enterEvent(at: hostedCornerInWin, windowNumber: hostWindow.windowNumber))
+        try check(GrabView.activeHoveredViewCount == 1 && GrabView.isPointingHandCursorActive,
+                  "Interactive host window restores active hover count and pointingHand cursor")
+
+        hostWindow.orderOut(nil)
+        GrabView.syncCursor()
+        try check(GrabView.activeHoveredViewCount == 0
+                  && !GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.arrow,
+                  "Ordered-out host window is excluded from active hover count and restores arrow cursor")
+
+        hostWindow.orderFront(nil)
+        hostedCard.mouseEntered(with: enterEvent(at: hostedCornerInWin, windowNumber: hostWindow.windowNumber))
+        try check(GrabView.activeHoveredViewCount == 1 && GrabView.isPointingHandCursorActive,
+                  "Ordered-front host window restores active hover count and pointingHand cursor")
+
         hostedCard.isHitTestingEnabled = false
-        pump(0.02)
+        pumpUntil(timeout: 0.5) {
+            !hostedHover && !hostedCorner && GrabView.activeHoveredViewCount == 0
+                && !GrabView.isPointingHandCursorActive && NSCursor.current == NSCursor.arrow
+        }
         try check(!hostedCard.isHovered && !hostedCard.isCornerHovered
                   && !hostedHover && !hostedCorner
                   && GrabView.activeHoveredViewCount == 0
                   && !GrabView.isPointingHandCursorActive
                   && NSCursor.current == NSCursor.arrow,
-                  "Disabling hit testing clears card/corner hover and restores arrow cursor")
+                  "Disabling hit testing clears card/corner hover and restores arrow cursor (isHovered=\(hostedCard.isHovered), corner=\(hostedCard.isCornerHovered), cbHover=\(hostedHover), cbCorner=\(hostedCorner), count=\(GrabView.activeHoveredViewCount), hand=\(GrabView.isPointingHandCursorActive), cursorIsArrow=\(NSCursor.current == NSCursor.arrow))")
 
         hostedCard.isHitTestingEnabled = true
         hostedCard.mouseEntered(with: enterEvent(at: hostedCornerInWin, windowNumber: hostWindow.windowNumber))
-        pump(0.02)
+        pumpUntil(timeout: 0.5) {
+            hostedHover && hostedCorner && GrabView.isPointingHandCursorActive
+        }
         try check(hostedCard.isHovered && hostedCard.isCornerHovered && hostedHover && hostedCorner
+                  && GrabView.activeHoveredViewCount == 1
                   && GrabView.isPointingHandCursorActive,
                   "Re-enabling hit testing and re-entering restores hover and corner border state")
 
         hostedCard.removeFromSuperview()
-        pump(0.02)
+        pumpUntil(timeout: 0.5) {
+            !hostedHover && !hostedCorner && GrabView.activeHoveredViewCount == 0
+                && !GrabView.isPointingHandCursorActive && NSCursor.current == NSCursor.arrow
+        }
         try check(!hostedCard.isHovered && !hostedCard.isCornerHovered
                   && !hostedHover && !hostedCorner
                   && GrabView.activeHoveredViewCount == 0
@@ -2265,11 +2304,17 @@ struct CheckFailed: Error { let message: String }
         delegate.setRevealed(true)
         defer {
             delegate.setRevealed(false)
+            delegate.wanted = false
+            delegate.stopMouseTracking()
             delegate.panel.orderOut(nil)
         }
         pump(0.5)
         delegate.mouseTimer?.invalidate()
         delegate.mouseTimer = nil
+        delegate.wanted = false
+        delegate.stopMouseTracking()
+        GrabView.resetHoverCursorStateForTesting()
+        delegate.panel.ignoresMouseEvents = false
 
         func findGrabViews(_ view: NSView) -> [GrabView] {
             (view as? GrabView).map { [$0] } ?? view.subviews.flatMap(findGrabViews)
@@ -2279,7 +2324,9 @@ struct CheckFailed: Error { let message: String }
         }
         let cornerInWindow = panelGrab.convert(NSPoint(x: 8, y: panelGrab.bounds.height - 8), to: nil)
         panelGrab.mouseEntered(with: enterEvent(at: cornerInWindow, windowNumber: delegate.panel.windowNumber))
-        try check(panelGrab.isHovered && panelGrab.isCornerHovered && GrabView.isPointingHandCursorActive,
+        try check(panelGrab.isHovered && panelGrab.isCornerHovered
+                  && GrabView.activeHoveredViewCount == 1
+                  && GrabView.isPointingHandCursorActive,
                   "Card inside revealed LinePanel enters corner hover and pointingHand cursor")
         delegate.setRevealed(false)
         pump(0.05)
