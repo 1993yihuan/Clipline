@@ -522,6 +522,7 @@ struct CheckFailed: Error { let message: String }
         try checkRTFNoteImmediateLazyCopy()
         try checkImmediateRevealPassThroughAndSlideCorridor()
         try checkScrollableGapAndDragScrollBehavior()
+        try checkScrollableGapAndDragScrollBehavior(panelWidth: 1024)
         try checkMicroJitterClickVsDrag()
         try checkActiveSwayAndTiltHitTestingAndInteractions()
         try checkDesktopCopies()
@@ -1147,7 +1148,7 @@ struct CheckFailed: Error { let message: String }
         try check(delegate.panel.ignoresMouseEvents, "Tucking away restores panel mouse pass-through immediately")
     }
 
-    func checkScrollableGapAndDragScrollBehavior() throws {
+    func checkScrollableGapAndDragScrollBehavior(panelWidth: CGFloat? = nil) throws {
         let savedKeep = Line.keepOnLine
         defer { Line.keepOnLine = savedKeep }
 
@@ -1155,11 +1156,13 @@ struct CheckFailed: Error { let message: String }
         Line.keepOnLine = 100
         testLine.visibleCount = 4
         let screen = NSScreen.main ?? NSScreen.screens[0]
-        let neededCards = max(10, Int(ceil(screen.visibleFrame.width / Layout.spacing)) + 4)
+        let effectiveWidth = panelWidth ?? screen.visibleFrame.width
+        let neededCards = max(10, Int(ceil(max(screen.visibleFrame.width, effectiveWidth) / Layout.spacing)) + 4)
+        let widthTag = panelWidth.map { "\(Int($0))" } ?? "screen"
         var ids: [UUID] = []
         var urls: [URL] = []
         for i in 0..<neededCards {
-            let url = try png("GapScroll-\(i).png", red: CGFloat(i % 10) * 0.1)
+            let url = try png("GapScroll-\(widthTag)-\(i).png", red: CGFloat(i % 10) * 0.1)
             urls.append(url)
             ids.append(testLine.hang(url, quietly: true)!)
         }
@@ -1173,6 +1176,13 @@ struct CheckFailed: Error { let message: String }
         delegate.configurePanel(delegate.panel)
         delegate.wireLineCallbacks()
         delegate.panel.placeOnScreen(screen)
+        if let panelWidth {
+            delegate.panel.setFrame(NSRect(x: screen.visibleFrame.minX,
+                                           y: screen.visibleFrame.maxY - Layout.panelHeight,
+                                           width: panelWidth,
+                                           height: Layout.panelHeight),
+                                    display: true)
+        }
         testLine.visibleCount = 4
         delegate.isPresent = true
         delegate.wanted = true
@@ -1223,16 +1233,31 @@ struct CheckFailed: Error { let message: String }
         try check(delegate.panel.ignoresMouseEvents,
                   "Area below visible card band stays mouse-transparent even when scrollable")
 
-        delegate.updateMousePassThrough(screenPoint(flippedX: max(1, union.minX - 20), flippedY: midY))
+        let edgeShift = max(0, 24 - union.minX)
+        if edgeShift > 0 {
+            testLine.scroll = edgeShift
+            pump(0.1)
+        }
+        let edgeRects = delegate.effectiveHitRects()
+        let edgeUnion = edgeRects.values.reduce(CGRect.null) { $0.union($1) }
+        try check(!edgeUnion.isNull && edgeUnion.minX - 12 > 0 && edgeUnion.maxX + 12 < delegate.panel.frame.width,
+                  "Scrollable line leaves deterministic left and right outer margins for pass-through checks (minX=\(edgeUnion.minX), maxX=\(edgeUnion.maxX), width=\(delegate.panel.frame.width))")
+
+        delegate.updateMousePassThrough(screenPoint(flippedX: edgeUnion.minX - 12, flippedY: midY))
         try check(delegate.panel.ignoresMouseEvents,
                   "Left edge outside visible card band stays mouse-transparent even when scrollable")
 
-        delegate.updateMousePassThrough(screenPoint(flippedX: min(delegate.panel.frame.width - 1, union.maxX + 20), flippedY: midY))
+        delegate.updateMousePassThrough(screenPoint(flippedX: edgeUnion.maxX + 12, flippedY: midY))
         try check(delegate.panel.ignoresMouseEvents,
                   "Right edge outside visible card band stays mouse-transparent even when scrollable")
 
+        if edgeShift > 0 {
+            testLine.scroll = 0
+            pump(0.1)
+        }
+
         // Search mode disables canScroll and restores gap pass-through
-        testLine.query = "GapScroll-\(neededCards - 1)"
+        testLine.query = "GapScroll-\(widthTag)-\(neededCards - 1)"
         delegate.updateMousePassThrough(screenPoint(flippedX: gapX, flippedY: midY))
         try check(!testLine.canScroll && delegate.panel.ignoresMouseEvents,
                   "Search mode disables canScroll and restores gap pass-through")
@@ -1379,6 +1404,8 @@ struct CheckFailed: Error { let message: String }
         // Hover state is cleared on drag-scroll start (no stale hover zoom/close badge)
         testLine.scroll = 0
         pump(0.35)
+        delegate.updateMousePassThrough(screenPoint(flippedX: gapX, flippedY: union.maxY + 20))
+        pump(0.02)
         let cardCenterWin = cardGrab.convert(NSPoint(x: cardGrab.bounds.midX, y: cardGrab.bounds.midY), to: nil)
         let cardCenterScreen = delegate.panel.convertPoint(toScreen: cardCenterWin)
         let prevVisibleHover = cardGrab.onHoverChange
