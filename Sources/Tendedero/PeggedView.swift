@@ -68,11 +68,13 @@ struct PeggedView: View, Equatable {
 
     private var lifted: Bool { hovering || highlighted || reordering }
 
-    private var cornerSymbol: String {
+    /// Visual weight varies by glyph complexity so the hide and unpin symbols
+    /// read at the same optical size as the cross inside the 20×20pt button.
+    private var cornerIcon: (symbol: String, size: CGFloat, weight: Font.Weight) {
         switch item.corner {
-        case .trash: "xmark"
-        case .hide: "eye.slash"
-        case .unpin: "pin.slash"
+        case .trash: ("xmark", 8, .bold)
+        case .hide: ("eye.slash", 10, .semibold)
+        case .unpin: ("pin.slash", 9.5, .semibold)
         }
     }
 
@@ -229,8 +231,9 @@ struct PeggedView: View, Equatable {
                 // or the one you chose; for a file anywhere else, or one hung
                 // by hand, it only hides it from the line. A pinned photo is
                 // unpinned instead.
-                Image(systemName: cornerSymbol)
-                    .font(.system(size: 8, weight: .bold))
+                let icon = cornerIcon
+                Image(systemName: icon.symbol)
+                    .font(.system(size: icon.size, weight: icon.weight))
                     .foregroundStyle(.primary)
                     .frame(width: 20, height: 20)
                     .glassFrame(circle: true)
