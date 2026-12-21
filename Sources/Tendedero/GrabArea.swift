@@ -15,25 +15,27 @@ import UniformTypeIdentifiers
 struct GrabArea: NSViewRepresentable {
     let item: Pegged
     let line: Line
+    var isSelected: Bool = false
     var isHitTestingEnabled: Bool = true
     var onHoverChange: (Bool) -> Void = { _ in }
-    var onCornerHoverChange: (Bool) -> Void = { _ in }
+    var onHoveredCornerChange: (GrabView.CornerButton?) -> Void = { _ in }
 
     final class Coordinator {
         var item: Pegged
         var line: Line
         var onHoverChange: (Bool) -> Void
-        var onCornerHoverChange: (Bool) -> Void
+        var onHoveredCornerChange: (GrabView.CornerButton?) -> Void
+        var lastKept: Bool?
         init(
             item: Pegged,
             line: Line,
             onHoverChange: @escaping (Bool) -> Void,
-            onCornerHoverChange: @escaping (Bool) -> Void
+            onHoveredCornerChange: @escaping (GrabView.CornerButton?) -> Void
         ) {
             self.item = item
             self.line = line
             self.onHoverChange = onHoverChange
-            self.onCornerHoverChange = onCornerHoverChange
+            self.onHoveredCornerChange = onHoveredCornerChange
         }
     }
 
@@ -42,7 +44,7 @@ struct GrabArea: NSViewRepresentable {
             item: item,
             line: line,
             onHoverChange: onHoverChange,
-            onCornerHoverChange: onCornerHoverChange
+            onHoveredCornerChange: onHoveredCornerChange
         )
     }
 
@@ -57,7 +59,7 @@ struct GrabArea: NSViewRepresentable {
         context.coordinator.item = item
         context.coordinator.line = line
         context.coordinator.onHoverChange = onHoverChange
-        context.coordinator.onCornerHoverChange = onCornerHoverChange
+        context.coordinator.onHoveredCornerChange = onHoveredCornerChange
         sync(view, coordinator: context.coordinator)
     }
 
@@ -67,6 +69,18 @@ struct GrabArea: NSViewRepresentable {
         if view.url != targetURL { view.url = targetURL }
         if view.dragImage !== item.thumb { view.dragImage = item.thumb }
         if view.isHeld != item.held { view.isHeld = item.held }
+        let leadingEnabled = item.corner != nil && !item.held
+        let trailingEnabled = item.pinAction != nil && !isSelected && !item.held
+        if view.hasLeadingCorner != leadingEnabled {
+            view.hasLeadingCorner = leadingEnabled
+        }
+        if view.hasTrailingCorner != trailingEnabled {
+            view.hasTrailingCorner = trailingEnabled
+        }
+        if let lastKept = coordinator.lastKept, lastKept != item.kept {
+            view.clearHoverForRelayout()
+        }
+        coordinator.lastKept = item.kept
         if view.isHitTestingEnabled != isHitTestingEnabled {
             view.isHitTestingEnabled = isHitTestingEnabled
         }
@@ -171,6 +185,10 @@ struct GrabArea: NSViewRepresentable {
             guard let coordinator else { return }
             coordinator.line.pressCorner(coordinator.item.id)
         }
+        view.onPinCorner = { [weak coordinator] in
+            guard let coordinator else { return }
+            coordinator.line.pressPinCorner(coordinator.item.id)
+        }
         view.onLongPress = { [weak coordinator] in
             guard let coordinator, !coordinator.item.isSecret else { return }
             coordinator.line.markup(coordinator.item.id)
@@ -186,8 +204,8 @@ struct GrabArea: NSViewRepresentable {
         view.onHoverChange = { [weak coordinator] hovering in
             coordinator?.onHoverChange(hovering)
         }
-        view.onCornerHoverChange = { [weak coordinator] cornerHovering in
-            coordinator?.onCornerHoverChange(cornerHovering)
+        view.onHoveredCornerChange = { [weak coordinator] hoveredCorner in
+            coordinator?.onHoveredCornerChange(hoveredCorner)
         }
         view.menuProvider = { [weak view, weak coordinator] in
             guard let coordinator else { return NSMenu() }
@@ -380,6 +398,11 @@ struct GrabArea: NSViewRepresentable {
 }
 
 final class GrabView: NSView, NSDraggingSource {
+    enum CornerButton: Equatable {
+        case leading
+        case trailing
+    }
+
     static var isDragging = false
     /// A photo's menu is open. It reaches past the line, so the line waits.
     static var isShowingMenu = false
@@ -414,11 +437,24 @@ final class GrabView: NSView, NSDraggingSource {
     var onDragScrollEnd: () -> Void = {}
     var onTrash: () -> Void = {}
     var onDiscard: () -> Void = {}
+    var onPinCorner: () -> Void = {}
     var onLongPress: () -> Void = {}
     var onForceClick: () -> Void = {}
     var onPressChange: (Bool) -> Void = { _ in }
     var onHoverChange: (Bool) -> Void = { _ in }
-    var onCornerHoverChange: (Bool) -> Void = { _ in }
+    var onHoveredCornerChange: (CornerButton?) -> Void = { _ in }
+    var hasLeadingCorner = true {
+        didSet {
+            guard hasLeadingCorner != oldValue else { return }
+            revalidateHoveredCorner()
+        }
+    }
+    var hasTrailingCorner = true {
+        didSet {
+            guard hasTrailingCorner != oldValue else { return }
+            revalidateHoveredCorner()
+        }
+    }
     var menuProvider: () -> NSMenu = { NSMenu() }
     var isHitTestingEnabled = true {
         didSet {
@@ -450,9 +486,9 @@ final class GrabView: NSView, NSDraggingSource {
     static func resetHoverCursorStateForTesting() {
         for view in activeHoverViews.allObjects {
             view.isHovered = false
-            view.isCornerHovered = false
+            view.hoveredCorner = nil
             view.lastNotifiedHovered = false
-            view.lastNotifiedCornerHovered = false
+            view.lastNotifiedHoveredCorner = nil
         }
         activeHoverViews.removeAllObjects()
         isDragging = false
@@ -469,12 +505,12 @@ final class GrabView: NSView, NSDraggingSource {
     private var isDragScrolling = false
     private var holdTimer: Timer?
     private var didLongPress = false
-    private var pressedCross = false
+    private var pressedCorner: CornerButton?
     private var hoverTrackingArea: NSTrackingArea?
     private(set) var isHovered = false
-    private(set) var isCornerHovered = false
+    private(set) var hoveredCorner: CornerButton?
     private var lastNotifiedHovered = false
-    private var lastNotifiedCornerHovered = false
+    private var lastNotifiedHoveredCorner: CornerButton?
 
     /// How long you hold before Markup opens. Long enough not to fire on a
     /// slow click, short enough to feel deliberate.
@@ -529,18 +565,23 @@ final class GrabView: NSView, NSDraggingSource {
             lastNotifiedHovered = isHovered
             onHoverChange(isHovered)
         }
-        if lastNotifiedCornerHovered != isCornerHovered {
-            lastNotifiedCornerHovered = isCornerHovered
-            onCornerHoverChange(isCornerHovered)
+        if lastNotifiedHoveredCorner != hoveredCorner {
+            lastNotifiedHoveredCorner = hoveredCorner
+            onHoveredCornerChange(hoveredCorner)
         }
     }
 
-    private func setHoverState(hovered: Bool, cornerHovered: Bool, deferStateUpdate: Bool = false) {
+    private func setHoverState(hovered: Bool, hoveredCorner: CornerButton?, deferStateUpdate: Bool = false) {
         let effectiveHovered = hovered && isHitTestingEnabled
-        let effectiveCorner = effectiveHovered && cornerHovered
-        let changed = isHovered != effectiveHovered || isCornerHovered != effectiveCorner
+        let effectiveCorner: CornerButton?
+        if effectiveHovered, let hoveredCorner, cornerRect(for: hoveredCorner) != nil {
+            effectiveCorner = hoveredCorner
+        } else {
+            effectiveCorner = nil
+        }
+        let changed = isHovered != effectiveHovered || self.hoveredCorner != effectiveCorner
         isHovered = effectiveHovered
-        isCornerHovered = effectiveCorner
+        self.hoveredCorner = effectiveCorner
 
         updateActiveHoverRegistry()
         Self.syncCursor()
@@ -553,6 +594,19 @@ final class GrabView: NSView, NSDraggingSource {
         } else {
             deliverHoverCallbacksIfNeeded()
         }
+    }
+
+    private func revalidateHoveredCorner() {
+        guard let current = hoveredCorner else { return }
+        let stillEnabled = (current == .leading && hasLeadingCorner) || (current == .trailing && hasTrailingCorner)
+        if !stillEnabled {
+            setHoverState(hovered: isHovered, hoveredCorner: nil, deferStateUpdate: window != nil)
+        }
+    }
+
+    func clearHoverForRelayout() {
+        pressedCorner = nil
+        setHoverState(hovered: false, hoveredCorner: nil, deferStateUpdate: window != nil)
     }
 
     private func pointerLocationInBounds() -> NSPoint? {
@@ -573,12 +627,12 @@ final class GrabView: NSView, NSDraggingSource {
               let window,
               window.isVisible,
               !window.ignoresMouseEvents else {
-            setHoverState(hovered: false, cornerHovered: false)
+            setHoverState(hovered: false, hoveredCorner: nil)
             return
         }
         let localPoint = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
         let inside = bounds.contains(localPoint)
-        setHoverState(hovered: inside, cornerHovered: inside && isInCross(point: localPoint))
+        setHoverState(hovered: inside, hoveredCorner: inside ? cornerButton(at: localPoint) : nil)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -603,7 +657,7 @@ final class GrabView: NSView, NSDraggingSource {
             self.hoverTrackingArea = nil
         }
         guard isHitTestingEnabled, window != nil else {
-            setHoverState(hovered: false, cornerHovered: false, deferStateUpdate: true)
+            setHoverState(hovered: false, hoveredCorner: nil, deferStateUpdate: true)
             return
         }
         var options: NSTrackingArea.Options = [
@@ -615,9 +669,9 @@ final class GrabView: NSView, NSDraggingSource {
         ]
         if let localPoint = pointerLocationInBounds() {
             options.insert(.assumeInside)
-            setHoverState(hovered: true, cornerHovered: isInCross(point: localPoint), deferStateUpdate: true)
+            setHoverState(hovered: true, hoveredCorner: cornerButton(at: localPoint), deferStateUpdate: true)
         } else {
-            setHoverState(hovered: false, cornerHovered: false, deferStateUpdate: true)
+            setHoverState(hovered: false, hoveredCorner: nil, deferStateUpdate: true)
         }
         let area = NSTrackingArea(rect: bounds, options: options, owner: self, userInfo: nil)
         addTrackingArea(area)
@@ -628,25 +682,25 @@ final class GrabView: NSView, NSDraggingSource {
         super.mouseEntered(with: event)
         guard isHitTestingEnabled, !isAnyDragScrolling() else { return }
         let localPoint = convert(event.locationInWindow, from: nil)
-        setHoverState(hovered: true, cornerHovered: isInCross(point: localPoint))
+        setHoverState(hovered: true, hoveredCorner: cornerButton(at: localPoint))
     }
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         guard isHitTestingEnabled, !isAnyDragScrolling() else {
-            if isHovered || isCornerHovered {
-                setHoverState(hovered: false, cornerHovered: false)
+            if isHovered || hoveredCorner != nil {
+                setHoverState(hovered: false, hoveredCorner: nil)
             }
             return
         }
         let localPoint = convert(event.locationInWindow, from: nil)
         let inside = bounds.contains(localPoint)
-        setHoverState(hovered: inside, cornerHovered: inside && isInCross(point: localPoint))
+        setHoverState(hovered: inside, hoveredCorner: inside ? cornerButton(at: localPoint) : nil)
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        setHoverState(hovered: false, cornerHovered: false)
+        setHoverState(hovered: false, hoveredCorner: nil)
     }
 
     override func viewDidMoveToWindow() {
@@ -654,7 +708,7 @@ final class GrabView: NSView, NSDraggingSource {
         if window == nil {
             endPress()
             endDragScrollIfNeeded()
-            setHoverState(hovered: false, cornerHovered: false, deferStateUpdate: true)
+            setHoverState(hovered: false, hoveredCorner: nil, deferStateUpdate: true)
         } else {
             updateTrackingAreas()
             window?.invalidateCursorRects(for: self)
@@ -663,23 +717,46 @@ final class GrabView: NSView, NSDraggingSource {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// The discard cross drawn in the top left corner of the card. It is
-    /// handled here because this view sits on top of the SwiftUI card.
+    /// Corner action hit size drawn at the top leading/trailing corners of the card.
+    /// Handled here because this view sits on top of the SwiftUI card.
     static let crossHitSize: CGFloat = 26
 
-    func isInCross(point: NSPoint) -> Bool {
-        let corner = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - Self.crossHitSize,
-                            width: Self.crossHitSize, height: Self.crossHitSize)
-        return corner.contains(point)
+    func cornerRect(for button: CornerButton) -> NSRect? {
+        let enabled: Bool
+        switch button {
+        case .leading: enabled = hasLeadingCorner
+        case .trailing: enabled = hasTrailingCorner
+        }
+        guard enabled, bounds.width > 0, bounds.height > 0 else { return nil }
+        let maxHitWidth = (hasLeadingCorner && hasTrailingCorner)
+            ? bounds.width / 2
+            : bounds.width
+        let width = min(Self.crossHitSize, maxHitWidth)
+        let height = min(Self.crossHitSize, bounds.height)
+        guard width > 0, height > 0 else { return nil }
+        let x: CGFloat = button == .leading ? 0 : bounds.width - width
+        let y: CGFloat = isFlipped ? 0 : bounds.height - height
+        return NSRect(x: x, y: y, width: width, height: height)
     }
 
-    private func isInCross(_ event: NSEvent) -> Bool {
-        isInCross(point: convert(event.locationInWindow, from: nil))
+    func cornerButton(at point: NSPoint) -> CornerButton? {
+        guard bounds.contains(point) else { return nil }
+        if let leading = cornerRect(for: .leading), leading.contains(point) {
+            return .leading
+        }
+        if let trailing = cornerRect(for: .trailing), trailing.contains(point) {
+            return .trailing
+        }
+        return nil
+    }
+
+    func isInCross(point: NSPoint) -> Bool {
+        cornerButton(at: point) == .leading
     }
 
     override func mouseDown(with event: NSEvent) {
         endDragScrollIfNeeded()
-        pressedCross = false
+        pressedCorner = nil
         if event.modifierFlags.contains(.shift) {
             downPoint = nil
             endPress()
@@ -692,9 +769,10 @@ final class GrabView: NSView, NSDraggingSource {
             onHangBack()
             return
         }
-        if isInCross(event) {
+        let localPoint = convert(event.locationInWindow, from: nil)
+        if let corner = cornerButton(at: localPoint) {
             downPoint = nil
-            pressedCross = true
+            pressedCorner = corner
             return
         }
         if event.clickCount == 2 {
@@ -765,7 +843,7 @@ final class GrabView: NSView, NSDraggingSource {
             isDragScrolling = true
             lastDragPoint = p
             onDragScrollUpdate(dx)
-            setHoverState(hovered: false, cornerHovered: false)
+            setHoverState(hovered: false, hoveredCorner: nil)
             return
         }
         startExternalDrag(with: event)
@@ -869,10 +947,16 @@ final class GrabView: NSView, NSDraggingSource {
             syncHover(atScreenPoint: NSEvent.mouseLocation)
             return
         }
-        if pressedCross {
-            pressedCross = false
+        if let corner = pressedCorner {
+            pressedCorner = nil
             downPoint = nil
-            if isInCross(event) { onDiscard() }
+            let localPoint = convert(event.locationInWindow, from: nil)
+            if cornerButton(at: localPoint) == corner {
+                switch corner {
+                case .leading: onDiscard()
+                case .trailing: onPinCorner()
+                }
+            }
             return
         }
         if downPoint != nil && !startedDrag && !didLongPress && event.clickCount == 1 {

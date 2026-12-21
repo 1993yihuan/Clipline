@@ -138,12 +138,17 @@ struct Pegged: Identifiable, Equatable {
         }
     }
 
-    var corner: Line.Corner {
-        if kept { return byHand ? .hide : .unpin }
+    var corner: Line.Corner? {
+        if kept { return byHand ? .hide : nil }
         if !isSecret && (inInbox || (!byHand && !droppedManually && kind != .file && inCustomFolder)) {
             return .trash
         }
         return .hide
+    }
+
+    var pinAction: Line.PinAction? {
+        guard !isSecret && !byHand else { return nil }
+        return kept ? .unpin : .pin
     }
 
     static func == (a: Pegged, b: Pegged) -> Bool {
@@ -1278,24 +1283,45 @@ final class Line: ObservableObject {
         return items[idx].url.deletingLastPathComponent().standardizedFileURL == desktop.standardizedFileURL
     }
 
-    /// What the button in a photo's corner does.
+    /// What the button in a photo's top-left corner does.
     enum Corner {
         /// A file in Tendedero's folder, or a screenshot in the one you chose: to the Trash.
         case trash
         /// A file anywhere else, or hung by hand: off the line, file untouched.
         case hide
-        /// Pinned from the photos that come and go: back among them.
+    }
+
+    /// What the button in a photo's top-right corner does.
+    enum PinAction {
+        /// Pin to the kept section on the left.
+        case pin
+        /// Unpin back to the loose section.
         case unpin
     }
 
-    func corner(of id: UUID) -> Corner {
-        guard let idx = itemIndexByID[id] else { return .hide }
+    func corner(of id: UUID) -> Corner? {
+        guard let idx = itemIndexByID[id] else { return nil }
         return items[idx].corner
     }
 
-    /// The button in the corner.
+    func pinAction(of id: UUID) -> PinAction? {
+        guard let idx = itemIndexByID[id] else { return nil }
+        return items[idx].pinAction
+    }
+
+    /// The button in the top-left corner.
     func pressCorner(_ id: UUID) {
-        if corner(of: id) == .unpin { unpin(id) } else { discard(id) }
+        guard corner(of: id) != nil else { return }
+        discard(id)
+    }
+
+    /// The button in the top-right corner.
+    func pressPinCorner(_ id: UUID) {
+        switch pinAction(of: id) {
+        case .pin: pin(id)
+        case .unpin: unpin(id)
+        case nil: break
+        }
     }
 
     /// The corner cross and "Take down" both end up here. A pinned photo is

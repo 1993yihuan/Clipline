@@ -477,7 +477,7 @@ private struct PeggedCardSlot: View {
     let hitTestingEnabled: Bool
 
     @State private var hovering = false
-    @State private var cornerHovering = false
+    @State private var hoveredCorner: GrabView.CornerButton?
 
     var body: some View {
         let cardView = PeggedView(
@@ -488,7 +488,7 @@ private struct PeggedCardSlot: View {
             highlighted: highlighted,
             pressed: pressed,
             hovering: hovering,
-            cornerHovering: cornerHovering,
+            hoveredCorner: hoveredCorner,
             commandNumber: commandNumber,
             gust: gust,
             initiallyArrived: initiallyArrived,
@@ -522,9 +522,10 @@ private struct PeggedCardSlot: View {
             GrabArea(
                 item: item,
                 line: line,
+                isSelected: selected,
                 isHitTestingEnabled: hitTestingEnabled,
                 onHoverChange: { hovering = $0 },
-                onCornerHoverChange: { cornerHovering = $0 }
+                onHoveredCornerChange: { hoveredCorner = $0 }
             )
             .frame(width: hitSize.width, height: hitSize.height)
             .padding(.top, PeggedView.cardOffsetBelowTop)

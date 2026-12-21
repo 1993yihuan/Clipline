@@ -527,6 +527,7 @@ struct CheckFailed: Error { let message: String }
         try checkActiveSwayAndTiltHitTestingAndInteractions()
         try checkDeleteFallAnimations()
         try checkCardHoverCursorAndCornerBorder()
+        try checkPinCornerButtonAndDecoupling()
         try checkDesktopCopies()
         try checkEditedElsewhere()
     }
@@ -2084,62 +2085,86 @@ struct CheckFailed: Error { let message: String }
                                    eventNumber: 102, trackingNumber: 0, userData: nil)!
         }
 
-        // 1. Single card hover, pointingHand cursor, and corner cross hover transitions.
+        // 1. Single card hover, pointingHand cursor, and mutually exclusive corner hover transitions.
         let card = GrabView(frame: NSRect(x: 0, y: 0, width: 120, height: 90))
         var hoverLog: [Bool] = []
-        var cornerLog: [Bool] = []
+        var cornerLog: [GrabView.CornerButton?] = []
         card.onHoverChange = { hoverLog.append($0) }
-        card.onCornerHoverChange = { cornerLog.append($0) }
+        card.onHoveredCornerChange = { cornerLog.append($0) }
 
         let centerPoint = NSPoint(x: 60, y: 45)
         let cornerPoint = NSPoint(x: 10, y: card.bounds.height - 10)
+        let trailingPoint = NSPoint(x: card.bounds.width - 10, y: card.bounds.height - 10)
         let cornerEdgeInside = NSPoint(x: GrabView.crossHitSize - 1, y: card.bounds.height - GrabView.crossHitSize)
         let cornerEdgeOutside = NSPoint(x: GrabView.crossHitSize, y: card.bounds.height - 1)
+        let trailingEdgeInside = NSPoint(x: card.bounds.width - GrabView.crossHitSize, y: card.bounds.height - GrabView.crossHitSize)
+        let trailingEdgeOutside = NSPoint(x: card.bounds.width - GrabView.crossHitSize - 0.5, y: card.bounds.height - 1)
 
         try check(card.isInCross(point: cornerPoint)
                   && card.isInCross(point: cornerEdgeInside)
                   && !card.isInCross(point: cornerEdgeOutside)
-                  && !card.isInCross(point: centerPoint),
-                  "isInCross geometry matches top-left 26x26 corner button hit box")
+                  && !card.isInCross(point: centerPoint)
+                  && card.cornerButton(at: trailingPoint) == .trailing
+                  && card.cornerButton(at: trailingEdgeInside) == .trailing
+                  && card.cornerButton(at: trailingEdgeOutside) == nil,
+                  "Leading and trailing corner geometry matches 26x26 top corner hit boxes")
+
+        let narrowCard = GrabView(frame: NSRect(x: 0, y: 0, width: 40, height: 90))
+        let narrowLeading = narrowCard.cornerRect(for: .leading)
+        let narrowTrailing = narrowCard.cornerRect(for: .trailing)
+        try check(narrowLeading != nil && narrowTrailing != nil
+                  && narrowLeading!.maxX <= narrowTrailing!.minX
+                  && !narrowLeading!.intersects(narrowTrailing!)
+                  && narrowCard.cornerButton(at: NSPoint(x: 19, y: 80)) == .leading
+                  && narrowCard.cornerButton(at: NSPoint(x: 20, y: 80)) == .trailing,
+                  "Narrow card caps corner hit widths so leading and trailing hit boxes never overlap")
 
         card.mouseEntered(with: enterEvent(at: centerPoint))
-        try check(card.isHovered && !card.isCornerHovered
+        try check(card.isHovered && card.hoveredCorner == nil
                   && GrabView.activeHoveredViewCount == 1
                   && GrabView.isPointingHandCursorActive
                   && NSCursor.current == NSCursor.pointingHand,
                   "Entering card center enables hover and pointingHand cursor without corner border")
 
         card.mouseMoved(with: moveEvent(at: cornerPoint))
-        try check(card.isHovered && card.isCornerHovered
+        try check(card.isHovered && card.hoveredCorner == .leading
                   && GrabView.isPointingHandCursorActive
                   && NSCursor.current == NSCursor.pointingHand,
-                  "Moving into top-left button activates cornerHovering while keeping pointingHand cursor")
+                  "Moving into top-left button activates leading corner border while keeping pointingHand cursor")
+
+        card.mouseMoved(with: moveEvent(at: trailingPoint))
+        try check(card.isHovered && card.hoveredCorner == .trailing
+                  && GrabView.isPointingHandCursorActive
+                  && NSCursor.current == NSCursor.pointingHand,
+                  "Moving into top-right button switches border exclusively to trailing corner")
 
         card.mouseMoved(with: moveEvent(at: centerPoint))
-        try check(card.isHovered && !card.isCornerHovered
+        try check(card.isHovered && card.hoveredCorner == nil
+                  && GrabView.activeHoveredViewCount == 1
                   && GrabView.isPointingHandCursorActive
                   && NSCursor.current == NSCursor.pointingHand,
-                  "Moving out of top-left button onto card body clears cornerHovering while keeping pointingHand cursor")
+                  "Moving out of corner buttons onto card body clears hoveredCorner while keeping pointingHand cursor")
 
         card.mouseExited(with: exitEvent(at: NSPoint(x: 160, y: 45)))
-        try check(!card.isHovered && !card.isCornerHovered
+        try check(!card.isHovered && card.hoveredCorner == nil
                   && GrabView.activeHoveredViewCount == 0
                   && !GrabView.isPointingHandCursorActive
                   && NSCursor.current == NSCursor.arrow,
-                  "Exiting card clears hover, cornerHovering, and restores arrow cursor")
+                  "Exiting card clears hover, hoveredCorner, and restores arrow cursor")
 
         // Entering directly inside the top-left button and exiting directly from it.
         card.mouseEntered(with: enterEvent(at: cornerPoint))
-        try check(card.isHovered && card.isCornerHovered && GrabView.isPointingHandCursorActive,
-                  "Entering directly on top-left corner activates both card hover and cornerHovering")
+        try check(card.isHovered && card.hoveredCorner == .leading && GrabView.isPointingHandCursorActive,
+                  "Entering directly on top-left corner activates both card hover and leading corner border")
         card.mouseExited(with: exitEvent(at: NSPoint(x: -10, y: card.bounds.height - 10)))
-        try check(!card.isHovered && !card.isCornerHovered
+        try check(!card.isHovered && card.hoveredCorner == nil
                   && GrabView.activeHoveredViewCount == 0
                   && !GrabView.isPointingHandCursorActive
                   && NSCursor.current == NSCursor.arrow,
                   "Exiting directly from top-left corner clears both states and restores arrow cursor")
-        try check(hoverLog == [true, false, true, false] && cornerLog == [true, false, true, false],
-                  "Hover and corner callbacks fire cleanly in exact sequence")
+        try check(hoverLog == [true, false, true, false]
+                  && cornerLog == [.leading, .trailing, nil, .leading, nil],
+                  "Hover and mutually exclusive corner callbacks fire cleanly in exact sequence")
 
         // 2. Interleaved enter/exit across adjacent cards (B enter -> A exit) does not flicker cursor to arrow.
         let cardA = GrabView(frame: NSRect(x: 0, y: 0, width: 120, height: 90))
@@ -2177,16 +2202,16 @@ struct CheckFailed: Error { let message: String }
         defer { hostWindow.orderOut(nil) }
 
         var hostedHover = false
-        var hostedCorner = false
+        var hostedCorner: GrabView.CornerButton?
         hostedCard.onHoverChange = { hostedHover = $0 }
-        hostedCard.onCornerHoverChange = { hostedCorner = $0 }
+        hostedCard.onHoveredCornerChange = { hostedCorner = $0 }
 
         let hostedCornerInWin = hostedCard.convert(NSPoint(x: 8, y: hostedCard.bounds.height - 8), to: nil)
         hostedCard.mouseEntered(with: enterEvent(at: hostedCornerInWin, windowNumber: hostWindow.windowNumber))
-        try check(hostedCard.isHovered && hostedCard.isCornerHovered
+        try check(hostedCard.isHovered && hostedCard.hoveredCorner == .leading
                   && GrabView.activeHoveredViewCount == 1
                   && GrabView.isPointingHandCursorActive,
-                  "Hosted GrabView activates cornerHovering and pointingHand inside window")
+                  "Hosted GrabView activates leading corner border and pointingHand inside window")
 
         hostWindow.ignoresMouseEvents = true
         GrabView.syncCursor()
@@ -2214,39 +2239,39 @@ struct CheckFailed: Error { let message: String }
 
         hostedCard.isHitTestingEnabled = false
         pumpUntil(timeout: 0.5) {
-            !hostedHover && !hostedCorner && GrabView.activeHoveredViewCount == 0
+            !hostedHover && hostedCorner == nil && GrabView.activeHoveredViewCount == 0
                 && !GrabView.isPointingHandCursorActive && NSCursor.current == NSCursor.arrow
         }
-        try check(!hostedCard.isHovered && !hostedCard.isCornerHovered
-                  && !hostedHover && !hostedCorner
+        try check(!hostedCard.isHovered && hostedCard.hoveredCorner == nil
+                  && !hostedHover && hostedCorner == nil
                   && GrabView.activeHoveredViewCount == 0
                   && !GrabView.isPointingHandCursorActive
                   && NSCursor.current == NSCursor.arrow,
-                  "Disabling hit testing clears card/corner hover and restores arrow cursor (isHovered=\(hostedCard.isHovered), corner=\(hostedCard.isCornerHovered), cbHover=\(hostedHover), cbCorner=\(hostedCorner), count=\(GrabView.activeHoveredViewCount), hand=\(GrabView.isPointingHandCursorActive), cursorIsArrow=\(NSCursor.current == NSCursor.arrow))")
+                  "Disabling hit testing clears card/corner hover and restores arrow cursor (isHovered=\(hostedCard.isHovered), corner=\(String(describing: hostedCard.hoveredCorner)), cbHover=\(hostedHover), cbCorner=\(String(describing: hostedCorner)), count=\(GrabView.activeHoveredViewCount), hand=\(GrabView.isPointingHandCursorActive), cursorIsArrow=\(NSCursor.current == NSCursor.arrow))")
 
         hostedCard.isHitTestingEnabled = true
         hostedCard.mouseEntered(with: enterEvent(at: hostedCornerInWin, windowNumber: hostWindow.windowNumber))
         pumpUntil(timeout: 0.5) {
-            hostedHover && hostedCorner && GrabView.isPointingHandCursorActive
+            hostedHover && hostedCorner == .leading && GrabView.isPointingHandCursorActive
         }
-        try check(hostedCard.isHovered && hostedCard.isCornerHovered && hostedHover && hostedCorner
+        try check(hostedCard.isHovered && hostedCard.hoveredCorner == .leading && hostedHover && hostedCorner == .leading
                   && GrabView.activeHoveredViewCount == 1
                   && GrabView.isPointingHandCursorActive,
-                  "Re-enabling hit testing and re-entering restores hover and corner border state")
+                  "Re-enabling hit testing and re-entering restores hover and leading corner border state")
 
         hostedCard.removeFromSuperview()
         pumpUntil(timeout: 0.5) {
-            !hostedHover && !hostedCorner && GrabView.activeHoveredViewCount == 0
+            !hostedHover && hostedCorner == nil && GrabView.activeHoveredViewCount == 0
                 && !GrabView.isPointingHandCursorActive && NSCursor.current == NSCursor.arrow
         }
-        try check(!hostedCard.isHovered && !hostedCard.isCornerHovered
-                  && !hostedHover && !hostedCorner
+        try check(!hostedCard.isHovered && hostedCard.hoveredCorner == nil
+                  && !hostedHover && hostedCorner == nil
                   && GrabView.activeHoveredViewCount == 0
                   && !GrabView.isPointingHandCursorActive
                   && NSCursor.current == NSCursor.arrow,
-                  "Detaching GrabView from window clears hover, cornerHovering, and restores arrow cursor")
+                  "Detaching GrabView from window clears hover, hoveredCorner, and restores arrow cursor")
 
-        // 4. PeggedView Equatable sensitivity to cornerHovering.
+        // 4. PeggedView Equatable sensitivity to hoveredCorner (.leading / .trailing / nil).
         let sampleURL = try png("EquatableCorner.png")
         let sampleLine = self.line()
         let sampleID = sampleLine.hang(sampleURL, quietly: true)!
@@ -2259,14 +2284,14 @@ struct CheckFailed: Error { let message: String }
             highlighted: false,
             pressed: false,
             hovering: true,
-            cornerHovering: false,
+            hoveredCorner: nil,
             commandNumber: nil,
             gust: 0,
             initiallyArrived: true,
             onArrived: {},
             line: sampleLine
         )
-        let cornerPegged = PeggedView(
+        let leadingPegged = PeggedView(
             item: sampleItem,
             copied: false,
             selected: false,
@@ -2274,15 +2299,35 @@ struct CheckFailed: Error { let message: String }
             highlighted: false,
             pressed: false,
             hovering: true,
-            cornerHovering: true,
+            hoveredCorner: .leading,
             commandNumber: nil,
             gust: 0,
             initiallyArrived: true,
             onArrived: {},
             line: sampleLine
         )
-        try check(plainPegged != cornerPegged && plainPegged == plainPegged && cornerPegged == cornerPegged,
-                  "PeggedView Equatable detects cornerHovering state changes")
+        let trailingPegged = PeggedView(
+            item: sampleItem,
+            copied: false,
+            selected: false,
+            dragging: false,
+            highlighted: false,
+            pressed: false,
+            hovering: true,
+            hoveredCorner: .trailing,
+            commandNumber: nil,
+            gust: 0,
+            initiallyArrived: true,
+            onArrived: {},
+            line: sampleLine
+        )
+        try check(plainPegged != leadingPegged
+                  && plainPegged != trailingPegged
+                  && leadingPegged != trailingPegged
+                  && plainPegged == plainPegged
+                  && leadingPegged == leadingPegged
+                  && trailingPegged == trailingPegged,
+                  "PeggedView Equatable detects leading and trailing hoveredCorner state changes")
 
         // 5. Hiding non-activating LinePanel clears card hover and pointingHand cursor.
         let panelLine = self.line()
@@ -2324,17 +2369,191 @@ struct CheckFailed: Error { let message: String }
         }
         let cornerInWindow = panelGrab.convert(NSPoint(x: 8, y: panelGrab.bounds.height - 8), to: nil)
         panelGrab.mouseEntered(with: enterEvent(at: cornerInWindow, windowNumber: delegate.panel.windowNumber))
-        try check(panelGrab.isHovered && panelGrab.isCornerHovered
+        try check(panelGrab.isHovered && panelGrab.hoveredCorner == .leading
                   && GrabView.activeHoveredViewCount == 1
                   && GrabView.isPointingHandCursorActive,
-                  "Card inside revealed LinePanel enters corner hover and pointingHand cursor")
+                  "Card inside revealed LinePanel enters leading corner hover and pointingHand cursor")
         delegate.setRevealed(false)
         pump(0.05)
-        try check(!panelGrab.isHovered && !panelGrab.isCornerHovered
+        try check(!panelGrab.isHovered && panelGrab.hoveredCorner == nil
                   && GrabView.activeHoveredViewCount == 0
                   && !GrabView.isPointingHandCursorActive
                   && NSCursor.current == NSCursor.arrow,
                   "Hiding LinePanel clears all GrabView hover/corner states and restores arrow cursor")
+    }
+
+    func checkPinCornerButtonAndDecoupling() throws {
+        window?.orderOut(nil)
+        GrabView.resetHoverCursorStateForTesting()
+        defer { GrabView.resetHoverCursorStateForTesting() }
+
+        func allGrabViews(_ view: NSView) -> [GrabView] {
+            (view as? GrabView).map { [$0] } ?? view.subviews.flatMap(allGrabViews)
+        }
+        func clickLocal(_ view: GrabView, localPoint: NSPoint, shift: Bool = false) {
+            let winPoint = view.convert(localPoint, to: nil)
+            let flags: NSEvent.ModifierFlags = shift ? [.shift] : []
+            let down = NSEvent.mouseEvent(with: .leftMouseDown, location: winPoint, modifierFlags: flags,
+                                          timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: view.window?.windowNumber ?? 0,
+                                          context: nil, eventNumber: 201, clickCount: 1, pressure: 1)!
+            let up = NSEvent.mouseEvent(with: .leftMouseUp, location: winPoint, modifierFlags: flags,
+                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: view.window?.windowNumber ?? 0,
+                                        context: nil, eventNumber: 202, clickCount: 1, pressure: 1)!
+            view.mouseDown(with: down)
+            view.mouseUp(with: up)
+        }
+        func moveLocal(_ view: GrabView, localPoint: NSPoint) {
+            let winPoint = view.convert(localPoint, to: nil)
+            let event = NSEvent.mouseEvent(with: .mouseMoved, location: winPoint, modifierFlags: [],
+                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: view.window?.windowNumber ?? 0,
+                                           context: nil, eventNumber: 203, clickCount: 0, pressure: 0)!
+            view.mouseMoved(with: event)
+        }
+
+        let fm = FileManager.default
+        let line = self.line()
+        let inboxShot = try png("PinCornerInbox.png", in: Inbox.folder)
+        let extShot = try png("PinCornerExt.png")
+        let handShot = try png("PinCornerHand.png")
+
+        let inboxID = line.hang(inboxShot, quietly: true)!
+        let extID = line.hang(extShot, quietly: true)!
+        let handID = line.hang(handShot, quietly: true, byHand: true)!
+        let secretID = line.hangSecret("pin-corner-secret", for: 60)!
+        show(line)
+
+        // 1. Domain corner & pinAction truth table across all 4 card states.
+        try check(line.corner(of: inboxID) == .trash && line.pinAction(of: inboxID) == .pin,
+                  "Unpinned inbox card exposes .trash leading and .pin trailing actions")
+        try check(line.corner(of: extID) == .hide && line.pinAction(of: extID) == .pin,
+                  "Unpinned external card exposes .hide leading and .pin trailing actions")
+        try check(line.corner(of: handID) == .hide && line.pinAction(of: handID) == nil,
+                  "Manually hung (byHand) card exposes .hide leading and nil trailing action")
+        try check(line.corner(of: secretID) == .hide && line.pinAction(of: secretID) == nil,
+                  "Secret card exposes .hide leading and nil trailing action")
+
+        // 2. GrabArea corner enablement syncs with domain & selection state.
+        let inboxGrab = try grab(inboxShot)
+        let extGrab = try grab(extShot)
+        let handGrab = try grab(handShot)
+        guard let secretGrab = allGrabViews(window.contentView!).first(where: { $0.url == nil && $0.secret?() == "pin-corner-secret" }) else {
+            throw CheckFailed(message: "Missing GrabView for secret card in pin corner checks")
+        }
+        try check(inboxGrab.hasLeadingCorner && inboxGrab.hasTrailingCorner
+                  && extGrab.hasLeadingCorner && extGrab.hasTrailingCorner
+                  && handGrab.hasLeadingCorner && !handGrab.hasTrailingCorner
+                  && secretGrab.hasLeadingCorner && !secretGrab.hasTrailingCorner,
+                  "GrabArea enables/disables leading and trailing corner hit boxes per card type")
+
+        // 3. Clicking trailing corner on unpinned card pins it, clears stale hover, and supports undo.
+        let extTopLeft = NSPoint(x: 10, y: extGrab.bounds.height - 10)
+        let extTopRight = NSPoint(x: extGrab.bounds.width - 10, y: extGrab.bounds.height - 10)
+        moveLocal(extGrab, localPoint: extTopRight)
+        try check(extGrab.isHovered && extGrab.hoveredCorner == .trailing,
+                  "Hovering top-right of unpinned card activates trailing corner border")
+        clickLocal(extGrab, localPoint: extTopRight)
+        pump(0.1)
+        try check(line.items.first { $0.id == extID }?.kept == true
+                  && line.corner(of: extID) == nil
+                  && line.pinAction(of: extID) == .unpin
+                  && line.keptCount == 2,
+                  "Clicking top-right pin corner pins card into kept section and clears leading corner")
+        try check(!extGrab.hasLeadingCorner && extGrab.hasTrailingCorner
+                  && !extGrab.isHovered && extGrab.hoveredCorner == nil,
+                  "Pinning card disables leading hit box, keeps trailing hit box, and clears stale hover after relayout")
+
+        // 4. Ordinary pinned card protects leading corner from accidental deletion/unpin.
+        let beforePinnedCornerPB = pasteboard.changeCount
+        line.pressCorner(extID)
+        try check(line.items.first { $0.id == extID }?.kept == true
+                  && !(line.items.first { $0.id == extID }?.falling ?? true),
+                  "pressCorner (Delete shortcut) is a no-op on ordinary pinned card")
+        moveLocal(extGrab, localPoint: extTopLeft)
+        try check(extGrab.hoveredCorner == nil,
+                  "Hovering hidden top-left corner of ordinary pinned card does not highlight leading border")
+        clickLocal(extGrab, localPoint: extTopLeft)
+        try check(line.items.first { $0.id == extID }?.kept == true
+                  && !(line.items.first { $0.id == extID }?.falling ?? true)
+                  && pasteboard.changeCount == beforePinnedCornerPB + 1,
+                  "Clicking hidden top-left corner of ordinary pinned card copies card without deleting or unpinning")
+
+        // 5. Clicking trailing corner on ordinary pinned card unpins it and supports undo.
+        moveLocal(extGrab, localPoint: extTopRight)
+        try check(extGrab.hoveredCorner == .trailing,
+                  "Hovering top-right of ordinary pinned card activates trailing corner border")
+        clickLocal(extGrab, localPoint: extTopRight)
+        pump(0.1)
+        try check(line.items.first { $0.id == extID }?.kept == false
+                  && line.corner(of: extID) == .hide
+                  && line.pinAction(of: extID) == .pin
+                  && !extGrab.isHovered && extGrab.hoveredCorner == nil,
+                  "Clicking top-right unpin corner returns card to loose section and clears stale hover")
+
+        line.putBack()
+        pump(0.1)
+        try check(line.items.first { $0.id == extID }?.kept == true,
+                  "Undo restores pinned state after trailing-corner unpin")
+        line.putBack()
+        pump(0.1)
+        try check(line.items.first { $0.id == extID }?.kept == false,
+                  "Second undo restores unpinned state after trailing-corner pin")
+
+        // 6. byHand and secret cards never show or trigger trailing pin/unpin, while keeping leading take-down.
+        let handTopRight = NSPoint(x: handGrab.bounds.width - 10, y: handGrab.bounds.height - 10)
+        moveLocal(handGrab, localPoint: handTopRight)
+        try check(handGrab.hoveredCorner == nil, "byHand card never activates trailing corner border")
+        clickLocal(handGrab, localPoint: handTopRight)
+        try check(line.items.first { $0.id == handID }?.kept == true,
+                  "Clicking top-right of byHand card never unpins it")
+        line.pressPinCorner(handID)
+        try check(line.items.first { $0.id == handID }?.kept == true,
+                  "pressPinCorner is a no-op for byHand card")
+        let handTopLeft = NSPoint(x: 10, y: handGrab.bounds.height - 10)
+        clickLocal(handGrab, localPoint: handTopLeft)
+        try check(line.items.first { $0.id == handID }?.falling == true
+                  && fm.fileExists(atPath: handShot.path),
+                  "Leading corner on byHand card still takes down without deleting file")
+
+        let secretTopRight = NSPoint(x: secretGrab.bounds.width - 10, y: secretGrab.bounds.height - 10)
+        moveLocal(secretGrab, localPoint: secretTopRight)
+        try check(secretGrab.hoveredCorner == nil, "Secret card never activates trailing corner border")
+        clickLocal(secretGrab, localPoint: secretTopRight)
+        try check(line.items.first { $0.id == secretID }?.kept == false,
+                  "Clicking top-right of secret card never pins it")
+        line.pressPinCorner(secretID)
+        try check(line.items.first { $0.id == secretID }?.kept == false,
+                  "pressPinCorner is a no-op for secret card")
+        clickLocal(secretGrab, localPoint: NSPoint(x: 10, y: secretGrab.bounds.height - 10))
+        try check(line.items.first { $0.id == secretID }?.falling == true,
+                  "Leading corner on secret card still takes it down")
+
+        // 7. Selection state disables trailing corner hit box/border and prioritizes checkmark;
+        //    Shift-click anywhere (including top-right) toggles selection without pinning.
+        let inboxTopRight = NSPoint(x: inboxGrab.bounds.width - 10, y: inboxGrab.bounds.height - 10)
+        moveLocal(inboxGrab, localPoint: inboxTopRight)
+        try check(inboxGrab.isHovered && inboxGrab.hoveredCorner == .trailing,
+                  "Unselected card activates trailing corner border before selection")
+        clickLocal(inboxGrab, localPoint: inboxTopRight, shift: true)
+        pump(0.1)
+        try check(line.selectedIDs.contains(inboxID)
+                  && line.items.first { $0.id == inboxID }?.kept == false
+                  && !inboxGrab.hasTrailingCorner
+                  && inboxGrab.hasLeadingCorner
+                  && inboxGrab.hoveredCorner == nil,
+                  "Shift-clicking top-right selects card without pinning, disables trailing corner, and clears trailing border")
+        let beforeSelectedRightClickPB = pasteboard.changeCount
+        clickLocal(inboxGrab, localPoint: inboxTopRight)
+        try check(line.items.first { $0.id == inboxID }?.kept == false
+                  && line.selectedIDs.isEmpty
+                  && pasteboard.changeCount == beforeSelectedRightClickPB + 1,
+                  "Plain-clicking top-right on selected card copies and clears selection instead of pinning")
+        clickLocal(inboxGrab, localPoint: NSPoint(x: 10, y: inboxGrab.bounds.height - 10))
+        try check(line.items.first { $0.id == inboxID }?.falling == true
+                  && !fm.fileExists(atPath: inboxShot.path),
+                  "Leading corner on unpinned inbox card trashes it as before")
     }
 
     func cleanUp() {

@@ -10,7 +10,7 @@ struct PeggedView: View, Equatable {
     let highlighted: Bool
     let pressed: Bool
     let hovering: Bool
-    let cornerHovering: Bool
+    let hoveredCorner: GrabView.CornerButton?
     let commandNumber: Int?
     let gust: Int
     let initiallyArrived: Bool
@@ -28,7 +28,7 @@ struct PeggedView: View, Equatable {
         highlighted: Bool,
         pressed: Bool,
         hovering: Bool = false,
-        cornerHovering: Bool = false,
+        hoveredCorner: GrabView.CornerButton? = nil,
         commandNumber: Int?,
         gust: Int,
         initiallyArrived: Bool,
@@ -42,7 +42,7 @@ struct PeggedView: View, Equatable {
         self.highlighted = highlighted
         self.pressed = pressed
         self.hovering = hovering
-        self.cornerHovering = cornerHovering
+        self.hoveredCorner = hoveredCorner
         self.commandNumber = commandNumber
         self.gust = gust
         self.initiallyArrived = initiallyArrived
@@ -59,7 +59,7 @@ struct PeggedView: View, Equatable {
             && lhs.highlighted == rhs.highlighted
             && lhs.pressed == rhs.pressed
             && lhs.hovering == rhs.hovering
-            && lhs.cornerHovering == rhs.cornerHovering
+            && lhs.hoveredCorner == rhs.hoveredCorner
             && lhs.commandNumber == rhs.commandNumber
             && lhs.gust == rhs.gust
             && lhs.line === rhs.line
@@ -67,14 +67,47 @@ struct PeggedView: View, Equatable {
 
     private var lifted: Bool { hovering || highlighted }
 
-    /// Visual weight varies by glyph complexity so the hide and unpin symbols
-    /// read at the same optical size as the cross inside the 20×20pt button.
-    private var cornerIcon: (symbol: String, size: CGFloat, weight: Font.Weight) {
+    private struct CornerIconSpec {
+        let symbol: String
+        let size: CGFloat
+        let weight: Font.Weight
+    }
+
+    /// Visual weight varies by glyph complexity so every symbol reads at the
+    /// same optical size inside the 20×20pt button.
+    private var leadingCornerSpec: CornerIconSpec? {
         switch item.corner {
-        case .trash: ("xmark", 8, .bold)
-        case .hide: ("eye.slash", 10, .semibold)
-        case .unpin: ("pin.slash", 9.5, .semibold)
+        case .trash: CornerIconSpec(symbol: "xmark", size: 8, weight: .bold)
+        case .hide: CornerIconSpec(symbol: "eye.slash", size: 10, weight: .semibold)
+        case nil: nil
         }
+    }
+
+    private var trailingCornerSpec: CornerIconSpec? {
+        switch item.pinAction {
+        case .pin: CornerIconSpec(symbol: "pin", size: 9.5, weight: .semibold)
+        case .unpin: CornerIconSpec(symbol: "pin.slash", size: 9.5, weight: .semibold)
+        case nil: nil
+        }
+    }
+
+    @ViewBuilder
+    private func cornerButton(_ spec: CornerIconSpec, visible: Bool, highlighted: Bool) -> some View {
+        Image(systemName: spec.symbol)
+            .font(.system(size: spec.size, weight: spec.weight))
+            .foregroundStyle(.primary)
+            .frame(width: 20, height: 20)
+            .glassFrame(circle: true)
+            .overlay {
+                Circle()
+                    .strokeBorder(Color.accentColor.opacity(0.88), lineWidth: 1.5)
+                    .opacity(visible && highlighted ? 1 : 0)
+                    .animation(.easeOut(duration: 0.14), value: highlighted)
+            }
+            .padding(3)
+            .opacity(visible ? 1 : 0)
+            .scaleEffect(visible ? 1 : 0.6)
+            .allowsHitTesting(false)
     }
 
     var body: some View {
@@ -226,26 +259,24 @@ struct PeggedView: View, Equatable {
                 // Drawn here, clicked through GrabView, which sits on top. A
                 // cross sends a screenshot to the Trash, from Tendedero's folder
                 // or the one you chose; for a file anywhere else, or one hung
-                // by hand, it only hides it from the line. A pinned photo is
-                // unpinned instead.
-                let icon = cornerIcon
-                let showCornerButton = hovering && !dragging && !item.held
-                let showCornerBorder = cornerHovering && showCornerButton
-                Image(systemName: icon.symbol)
-                    .font(.system(size: icon.size, weight: icon.weight))
-                    .foregroundStyle(.primary)
-                    .frame(width: 20, height: 20)
-                    .glassFrame(circle: true)
-                    .overlay {
-                        Circle()
-                            .strokeBorder(Color.accentColor.opacity(0.88), lineWidth: 1.5)
-                            .opacity(showCornerBorder ? 1 : 0)
-                            .animation(.easeOut(duration: 0.14), value: cornerHovering)
-                    }
-                    .padding(3)
-                    .opacity(showCornerButton ? 1 : 0)
-                    .scaleEffect(hovering ? 1 : 0.6)
-                    .allowsHitTesting(false)
+                // by hand, it only hides it from the line. Pinned cards hide
+                // this button to prevent accidental removal before unpinning.
+                if let spec = leadingCornerSpec {
+                    cornerButton(
+                        spec,
+                        visible: hovering && !dragging && !item.held,
+                        highlighted: hoveredCorner == .leading
+                    )
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if !selected, let spec = trailingCornerSpec {
+                    cornerButton(
+                        spec,
+                        visible: hovering && !dragging && !item.held,
+                        highlighted: hoveredCorner == .trailing
+                    )
+                }
             }
             .overlay(alignment: .bottom) {
                 if copied {
