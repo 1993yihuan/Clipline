@@ -15,18 +15,22 @@ import UniformTypeIdentifiers
 struct GrabArea: NSViewRepresentable {
     let item: Pegged
     let line: Line
+    var isHitTestingEnabled: Bool = true
+    var onHoverChange: (Bool) -> Void = { _ in }
 
     final class Coordinator {
         var item: Pegged
         var line: Line
-        init(item: Pegged, line: Line) {
+        var onHoverChange: (Bool) -> Void
+        init(item: Pegged, line: Line, onHoverChange: @escaping (Bool) -> Void) {
             self.item = item
             self.line = line
+            self.onHoverChange = onHoverChange
         }
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(item: item, line: line)
+        Coordinator(item: item, line: line, onHoverChange: onHoverChange)
     }
 
     func makeNSView(context: Context) -> GrabView {
@@ -39,6 +43,7 @@ struct GrabArea: NSViewRepresentable {
     func updateNSView(_ view: GrabView, context: Context) {
         context.coordinator.item = item
         context.coordinator.line = line
+        context.coordinator.onHoverChange = onHoverChange
         sync(view, coordinator: context.coordinator)
     }
 
@@ -48,6 +53,9 @@ struct GrabArea: NSViewRepresentable {
         if view.url != targetURL { view.url = targetURL }
         if view.dragImage !== item.thumb { view.dragImage = item.thumb }
         if view.isHeld != item.held { view.isHeld = item.held }
+        if view.isHitTestingEnabled != isHitTestingEnabled {
+            view.isHitTestingEnabled = isHitTestingEnabled
+        }
         let tip: String? = item.isSecret ? nil : L("Shift-click to select photos")
         if view.toolTip != tip { view.toolTip = tip }
     }
@@ -168,6 +176,9 @@ struct GrabArea: NSViewRepresentable {
         view.onPressChange = { [weak coordinator] pressed in
             guard let coordinator else { return }
             coordinator.line.pressedID = pressed ? coordinator.item.id : nil
+        }
+        view.onHoverChange = { [weak coordinator] hovering in
+            coordinator?.onHoverChange(hovering)
         }
         view.menuProvider = { [weak view, weak coordinator] in
             guard let coordinator else { return NSMenu() }
@@ -397,7 +408,14 @@ final class GrabView: NSView, NSDraggingSource {
     var onLongPress: () -> Void = {}
     var onForceClick: () -> Void = {}
     var onPressChange: (Bool) -> Void = { _ in }
+    var onHoverChange: (Bool) -> Void = { _ in }
     var menuProvider: () -> NSMenu = { NSMenu() }
+    var isHitTestingEnabled = true {
+        didSet {
+            guard isHitTestingEnabled != oldValue else { return }
+            updateTrackingAreas()
+        }
+    }
 
     private var downPoint: NSPoint?
     private var startedDrag = false
@@ -405,6 +423,8 @@ final class GrabView: NSView, NSDraggingSource {
     private var holdTimer: Timer?
     private var didLongPress = false
     private var pressedCross = false
+    private var hoverTrackingArea: NSTrackingArea?
+    private var isHovered = false
 
     /// How long you hold before Markup opens. Long enough not to fire on a
     /// slow click, short enough to feel deliberate.
@@ -427,11 +447,85 @@ final class GrabView: NSView, NSDraggingSource {
         onReorderCancel()
     }
 
+    private func setHovered(_ hovered: Bool, deferStateUpdate: Bool = false) {
+        guard isHovered != hovered else { return }
+        isHovered = hovered
+        if deferStateUpdate {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.isHovered == hovered else { return }
+                self.onHoverChange(hovered)
+            }
+        } else {
+            onHoverChange(hovered)
+        }
+    }
+
+    private func isPointerInsideNow() -> Bool {
+        guard isHitTestingEnabled,
+              let window,
+              window.isVisible,
+              !window.ignoresMouseEvents else { return false }
+        let screenPoint = NSEvent.mouseLocation
+        guard window.frame.contains(screenPoint) else { return false }
+        let localPoint = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+        return bounds.contains(localPoint)
+    }
+
+    func syncHover(atScreenPoint screenPoint: NSPoint) {
+        guard isHitTestingEnabled,
+              let window,
+              window.isVisible,
+              !window.ignoresMouseEvents else {
+            setHovered(false)
+            return
+        }
+        let localPoint = convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+        setHovered(bounds.contains(localPoint))
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        isHitTestingEnabled ? super.hitTest(point) : nil
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTrackingArea {
+            removeTrackingArea(hoverTrackingArea)
+            self.hoverTrackingArea = nil
+        }
+        guard isHitTestingEnabled, window != nil else {
+            setHovered(false, deferStateUpdate: true)
+            return
+        }
+        var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+        if isPointerInsideNow() {
+            options.insert(.assumeInside)
+            setHovered(true, deferStateUpdate: true)
+        }
+        let area = NSTrackingArea(rect: bounds, options: options, owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        guard isHitTestingEnabled else { return }
+        setHovered(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        setHovered(false)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window == nil {
             endPress()
             cancelReorderIfNeeded()
+            setHovered(false, deferStateUpdate: true)
+        } else {
+            updateTrackingAreas()
         }
     }
 

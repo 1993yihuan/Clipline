@@ -522,6 +522,7 @@ struct CheckFailed: Error { let message: String }
         try checkRTFNoteImmediateLazyCopy()
         try checkImmediateRevealPassThroughAndSlideCorridor()
         try checkMicroJitterClickVsDrag()
+        try checkActiveSwayAndTiltHitTestingAndInteractions()
         try checkDesktopCopies()
         try checkEditedElsewhere()
     }
@@ -1120,6 +1121,27 @@ struct CheckFailed: Error { let message: String }
         try check(directClickCount == 1 && pasteboard.changeCount == beforeDirect + 1 && testLine.copiedIDs == [p2ID],
                   "Reveal fallback never double-triggers when hitTest already hits GrabView")
 
+        // Dragging > 7pt out of a slide-down corridor and back within 7pt must not copy on release.
+        directGrab.removeFromSuperview()
+        let beforeDragOutAndBack = pasteboard.changeCount
+        let dragCorridorStart = windowPoint(flippedX: r2.midX, flippedY: corridorY)
+        let dragCorridorFar = NSPoint(x: dragCorridorStart.x + 12, y: dragCorridorStart.y)
+        let dragEvents: [(NSEvent.EventType, NSPoint)] = [
+            (.leftMouseDown, dragCorridorStart),
+            (.leftMouseDragged, dragCorridorFar),
+            (.leftMouseDragged, dragCorridorStart),
+            (.leftMouseUp, dragCorridorStart)
+        ]
+        for (type, pt) in dragEvents {
+            let event = NSEvent.mouseEvent(with: type, location: pt, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: delegate.panel.windowNumber,
+                                          context: nil, eventNumber: 2, clickCount: 1, pressure: 1)!
+            delegate.panel.sendEvent(event)
+        }
+        try check(pasteboard.changeCount == beforeDragOutAndBack && testLine.copiedIDs == [p2ID] && testLine.pressedID == nil,
+                  "Dragging > 7pt and back <= 7pt inside slide-down corridor latches cancellation and never copies")
+
         delegate.setRevealed(false)
         try check(delegate.panel.ignoresMouseEvents, "Tucking away restores panel mouse pass-through immediately")
     }
@@ -1177,6 +1199,216 @@ struct CheckFailed: Error { let message: String }
         GrabView.isDragging = false
         try check(clicks == 1 && reorders == 1,
                   "Intentional drag (> 7pt) enters reorder without triggering click copy")
+    }
+
+    func checkActiveSwayAndTiltHitTestingAndInteractions() throws {
+        func allGrabViews(_ view: NSView) -> [GrabView] {
+            (view as? GrabView).map { [$0] } ?? view.subviews.flatMap(allGrabViews)
+        }
+        func grabView(in rootView: NSView, for url: URL) throws -> GrabView {
+            guard let view = allGrabViews(rootView).first(where: { $0.url?.standardizedFileURL == url.standardizedFileURL }) else {
+                throw CheckFailed(message: "Missing GrabView for \(url.lastPathComponent)")
+            }
+            return view
+        }
+
+        let testLine = self.line()
+        let p1 = try png("MotionClick-1.png", red: 0.2)
+        let p2 = try png("MotionClick-2.png", red: 0.5)
+        let p3 = try png("MotionClick-3.png", red: 0.85)
+        let p1ID = testLine.hang(p1, quietly: true)!
+        let p2ID = testLine.hang(p2, quietly: true)!
+        let p3ID = testLine.hang(p3, quietly: true)!
+        for item in testLine.items { testLine.markArrived(item.id) }
+
+        let delegate = AppDelegate(line: testLine)
+        let host = NSHostingView(rootView: LineView(line: testLine, motion: delegate.motionState))
+        host.sizingOptions = []
+        let dropView = LineDropView(line: testLine, content: host)
+        delegate.dropView = dropView
+        delegate.panel = LinePanel(content: dropView)
+        delegate.configurePanel(delegate.panel)
+        delegate.wireLineCallbacks()
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        delegate.panel.placeOnScreen(screen)
+        delegate.updateCapacity()
+        delegate.isPresent = true
+        delegate.wanted = true
+        delegate.setRevealed(true)
+        defer {
+            GrabView.isDragging = false
+            delegate.setRevealed(false)
+            delegate.panel.orderOut(nil)
+        }
+
+        // Wait past the 0.35s reveal slide corridor so clicks must hit GrabView directly via NSHostingView.hitTest.
+        pump(0.5)
+        // Stop background 30Hz mouseTimer so real cursor position doesn't race with deterministic motionState.step.
+        delegate.mouseTimer?.invalidate()
+        delegate.mouseTimer = nil
+        delegate.motionState.reset()
+        try check(!delegate.isInRevealTransition() && testLine.hitRects.count == 3,
+                  "Line settles past reveal transition with live hitRects for all cards")
+
+        func screenPoint(flippedX: CGFloat, flippedY: CGFloat) -> NSPoint {
+            NSPoint(x: delegate.panel.frame.minX + flippedX,
+                    y: delegate.panel.frame.maxY - flippedY)
+        }
+        func windowPoint(flippedX: CGFloat, flippedY: CGFloat) -> NSPoint {
+            NSPoint(x: flippedX, y: delegate.panel.frame.height - flippedY)
+        }
+        func sendPanelMouse(_ type: NSEvent.EventType, flippedX: CGFloat, flippedY: CGFloat,
+                            shift: Bool = false, count: Int = 1) {
+            let pt = windowPoint(flippedX: flippedX, flippedY: flippedY)
+            let event = NSEvent.mouseEvent(with: type, location: pt,
+                                           modifierFlags: shift ? [.shift] : [],
+                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: delegate.panel.windowNumber,
+                                           context: nil, eventNumber: 10, clickCount: count,
+                                           pressure: type == .leftMouseUp ? 0 : 1)!
+            delegate.panel.sendEvent(event)
+        }
+
+        var simTime: TimeInterval = 10.0
+        func driveMotion(targetID: UUID, sweepLeftToRight: Bool = true) throws -> (rect: CGRect, state: CardMotionItemState) {
+            let inputs = testLine.shown.compactMap { item -> CardMotionInput? in
+                guard let rect = testLine.hitRects[item.id] else { return nil }
+                return CardMotionInput(id: item.id, rect: rect, isSuppressed: false)
+            }
+            guard let targetRect = testLine.hitRects[targetID] else {
+                throw CheckFailed(message: "Missing hitRect for card \(targetID)")
+            }
+            let startX = sweepLeftToRight ? targetRect.minX - 60 : targetRect.maxX + 60
+            let crossX = sweepLeftToRight ? targetRect.maxX + 420 : targetRect.minX - 420
+            let sweepY = targetRect.midY
+            // Clear any prior hover stillness on targetID before swiping.
+            delegate.motionState.step(mouseInPanel: CGPoint(x: startX, y: targetRect.maxY + 260), cards: inputs, now: simTime)
+            simTime += 1.0 / 30.0
+            delegate.motionState.step(mouseInPanel: CGPoint(x: startX, y: sweepY), cards: inputs, now: simTime)
+            simTime += 1.0 / 30.0
+            delegate.motionState.step(mouseInPanel: CGPoint(x: crossX, y: sweepY), cards: inputs, now: simTime)
+            let farPoint = CGPoint(x: sweepLeftToRight ? targetRect.maxX + 720 : targetRect.minX - 720,
+                                   y: targetRect.maxY + 360)
+            let state = delegate.motionState.card(for: targetID)
+            for _ in 0..<15 {
+                simTime += 1.0 / 30.0
+                delegate.motionState.step(mouseInPanel: farPoint, cards: inputs, now: simTime)
+                if abs(state.pitch) > 0.5 && abs(state.yaw) > 0.5 && abs(state.breezeAngle) > 0.5 {
+                    break
+                }
+            }
+            pump(0.02)
+            try check(abs(state.pitch) > 0.5 && abs(state.yaw) > 0.5 && abs(state.breezeAngle) > 0.5,
+                      "Card motion is actively tilted in 3D and swaying (pitch=\(state.pitch), yaw=\(state.yaw), breeze=\(state.breezeAngle))")
+            return (targetRect, state)
+        }
+
+        // 1. Direct hitTest and immediate click copy during active 3D tilt + breeze (with animation stepping mid-click).
+        let (r1, state1) = try driveMotion(targetID: p1ID)
+        let grab1 = try grabView(in: dropView, for: p1)
+        let grab1ID = ObjectIdentifier(grab1)
+        let p1CenterWin = windowPoint(flippedX: r1.midX, flippedY: r1.midY)
+        try check(delegate.panel.contentView?.hitTest(p1CenterWin) === grab1,
+                  "NSHostingView.hitTest hits GrabView directly even with active 3D rotation3DEffect and breeze")
+
+        // Moving onto card via mouseMoved handler flips ignoresMouseEvents immediately without waiting for tick().
+        delegate.panel.ignoresMouseEvents = true
+        delegate.handleRevealedMouseMove(at: screenPoint(flippedX: r1.midX, flippedY: r1.midY))
+        try check(!delegate.panel.ignoresMouseEvents,
+                  "Revealed mouseMoved immediately clears panel pass-through on entering card")
+
+        pasteboard.clearContents()
+        pasteboard.setString("before-active-motion", forType: .string)
+        let beforeMotionCopy = pasteboard.changeCount
+        sendPanelMouse(.leftMouseDown, flippedX: r1.midX, flippedY: r1.midY)
+        let prevPitch = state1.pitch
+        let inputsMidClick = testLine.shown.compactMap { item -> CardMotionInput? in
+            guard let rect = testLine.hitRects[item.id] else { return nil }
+            return CardMotionInput(id: item.id, rect: rect, isSuppressed: false)
+        }
+        simTime += 1.0 / 30.0
+        delegate.motionState.step(mouseInPanel: CGPoint(x: r1.maxX + 420, y: r1.maxY + 300),
+                                  cards: inputsMidClick, now: simTime)
+        pump(0.015)
+        try check(abs(state1.pitch - prevPitch) > 0.01,
+                  "Card motion continues animating between mouseDown and mouseUp")
+        sendPanelMouse(.leftMouseUp, flippedX: r1.midX, flippedY: r1.midY)
+        try check(pasteboard.changeCount == beforeMotionCopy + 1
+                  && testLine.copiedIDs == [p1ID]
+                  && copiedURLs == [p1],
+                  "Single click during active 3D tilt and sway completes copy immediately without waiting for settle")
+        try check(ObjectIdentifier(try grabView(in: dropView, for: p1)) == grab1ID,
+                  "GrabView instance identity is preserved across hover and copy updates")
+
+        // Moving into gap via mouseMoved immediately restores pass-through without waiting for tick().
+        let gapX = (r1.maxX + (testLine.hitRects[p2ID]?.minX ?? r1.maxX + 24)) / 2
+        delegate.handleRevealedMouseMove(at: screenPoint(flippedX: gapX, flippedY: r1.midY))
+        try check(delegate.panel.ignoresMouseEvents,
+                  "Revealed mouseMoved immediately restores pass-through when moving into gap")
+
+        // 2. Shift-click selection during active 3D tilt + breeze.
+        let (r2, _) = try driveMotion(targetID: p2ID)
+        delegate.handleRevealedMouseMove(at: screenPoint(flippedX: r2.midX, flippedY: r2.midY))
+        let beforeShiftPB = pasteboard.changeCount
+        sendPanelMouse(.leftMouseDown, flippedX: r2.midX, flippedY: r2.midY, shift: true)
+        sendPanelMouse(.leftMouseUp, flippedX: r2.midX, flippedY: r2.midY, shift: true)
+        try check(testLine.selectedIDs == [p2ID] && pasteboard.changeCount == beforeShiftPB,
+                  "Shift-click during active 3D tilt and sway toggles selection without copying")
+
+        // 3. Double-click open during active 3D tilt + breeze (real down/up clickCount 1 -> 2 sequence).
+        _ = try driveMotion(targetID: p1ID)
+        try FileManager.default.removeItem(at: p1)
+        sendPanelMouse(.leftMouseDown, flippedX: r1.midX, flippedY: r1.midY, count: 1)
+        sendPanelMouse(.leftMouseUp, flippedX: r1.midX, flippedY: r1.midY, count: 1)
+        sendPanelMouse(.leftMouseDown, flippedX: r1.midX, flippedY: r1.midY, count: 2)
+        sendPanelMouse(.leftMouseUp, flippedX: r1.midX, flippedY: r1.midY, count: 2)
+        try check(testLine.copiedIDs.isEmpty && testLine.selectedIDs.isEmpty,
+                  "Double-click during active 3D tilt and sway opens card and clears copied badge and selection (copied=\(testLine.copiedIDs), selected=\(testLine.selectedIDs), hit=\(String(describing: delegate.panel.contentView?.hitTest(p1CenterWin))))")
+
+        // 4. Drag reorder (> 7pt) during active 3D tilt + breeze.
+        let (r3BeforeDrag, _) = try driveMotion(targetID: p3ID, sweepLeftToRight: false)
+        let targetSlotX = (testLine.hitRects[p1ID]?.minX ?? 40)
+        sendPanelMouse(.leftMouseDown, flippedX: r3BeforeDrag.midX, flippedY: r3BeforeDrag.midY)
+        sendPanelMouse(.leftMouseDragged, flippedX: r3BeforeDrag.midX - 12, flippedY: r3BeforeDrag.midY)
+        sendPanelMouse(.leftMouseDragged, flippedX: targetSlotX, flippedY: r3BeforeDrag.midY)
+        sendPanelMouse(.leftMouseUp, flippedX: targetSlotX, flippedY: r3BeforeDrag.midY)
+        pump(0.55)
+        try check(testLine.items.first?.id == p3ID && !GrabView.isDragging,
+                  "Drag reorder (> 7pt) during active 3D tilt and sway moves card cleanly")
+
+        // 5. Corner cross click during active 3D tilt + breeze & falling hit-testing guard.
+        let (r3Corner, _) = try driveMotion(targetID: p3ID)
+        let grab3 = try grabView(in: dropView, for: p3)
+        let beforeCornerPB = pasteboard.changeCount
+        let cornerX = r3Corner.minX + 10
+        let cornerY = r3Corner.minY + 10
+        sendPanelMouse(.leftMouseDown, flippedX: cornerX, flippedY: cornerY)
+        sendPanelMouse(.leftMouseUp, flippedX: cornerX, flippedY: cornerY)
+        pump(0.05)
+        try check(testLine.items.first(where: { $0.id == p3ID })?.falling == true
+                  && pasteboard.changeCount == beforeCornerPB,
+                  "Corner cross click during active 3D tilt and sway discards card without copying")
+        try check(grab3.hitTest(windowPoint(flippedX: r3Corner.midX, flippedY: r3Corner.midY)) == nil,
+                  "Falling card disables GrabView hitTest without tearing down the view")
+
+        // 6. GrabView hover callback tracks enter/exit and clears when hit testing is disabled.
+        let hoverView = GrabView(frame: NSRect(x: 0, y: 0, width: 120, height: 90))
+        var hoverStates: [Bool] = []
+        hoverView.onHoverChange = { hoverStates.append($0) }
+        let hoverEvent = NSEvent.enterExitEvent(with: .mouseEntered, location: NSPoint(x: 20, y: 20),
+                                                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: 0, context: nil, eventNumber: 1, trackingNumber: 0, userData: nil)!
+        let exitEvent = NSEvent.enterExitEvent(with: .mouseExited, location: NSPoint(x: 200, y: 200),
+                                               modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: 0, context: nil, eventNumber: 2, trackingNumber: 0, userData: nil)!
+        hoverView.mouseEntered(with: hoverEvent)
+        hoverView.isHitTestingEnabled = false
+        pump(0.02)
+        hoverView.isHitTestingEnabled = true
+        hoverView.mouseEntered(with: hoverEvent)
+        hoverView.mouseExited(with: exitEvent)
+        try check(hoverStates == [true, false, true, false],
+                  "GrabView hover state tracks enter/exit and clears when hit testing disables")
     }
 
     func cleanUp() {

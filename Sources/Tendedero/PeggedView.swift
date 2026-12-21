@@ -10,6 +10,7 @@ struct PeggedView: View, Equatable {
     let reordering: Bool
     let highlighted: Bool
     let pressed: Bool
+    let hovering: Bool
     let commandNumber: Int?
     let gust: Int
     let settleToken: UInt64
@@ -19,7 +20,6 @@ struct PeggedView: View, Equatable {
 
     @State private var swing: Double = 0
     @State private var arrived: Bool
-    @State private var hovering = false
 
     init(
         item: Pegged,
@@ -29,6 +29,7 @@ struct PeggedView: View, Equatable {
         reordering: Bool,
         highlighted: Bool,
         pressed: Bool,
+        hovering: Bool = false,
         commandNumber: Int?,
         gust: Int,
         settleToken: UInt64,
@@ -43,6 +44,7 @@ struct PeggedView: View, Equatable {
         self.reordering = reordering
         self.highlighted = highlighted
         self.pressed = pressed
+        self.hovering = hovering
         self.commandNumber = commandNumber
         self.gust = gust
         self.settleToken = settleToken
@@ -60,6 +62,7 @@ struct PeggedView: View, Equatable {
             && lhs.reordering == rhs.reordering
             && lhs.highlighted == rhs.highlighted
             && lhs.pressed == rhs.pressed
+            && lhs.hovering == rhs.hovering
             && lhs.commandNumber == rhs.commandNumber
             && lhs.gust == rhs.gust
             && lhs.settleToken == rhs.settleToken
@@ -242,7 +245,6 @@ struct PeggedView: View, Equatable {
                     .scaleEffect(hovering ? 1 : 0.6)
                     .allowsHitTesting(false)
             }
-            .overlay(GrabArea(item: item, line: line))
             .overlay(alignment: .bottom) {
                 if copied {
                     Label(L("Copied"), systemImage: "checkmark")
@@ -255,6 +257,7 @@ struct PeggedView: View, Equatable {
                         .glassFrame(capsule: true)
                         .offset(y: 16)
                         .transition(.opacity.combined(with: .offset(y: -4)))
+                        .allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -275,7 +278,6 @@ struct PeggedView: View, Equatable {
             .animation(.easeOut(duration: 0.15), value: commandNumber != nil)
             .animation(.easeOut(duration: 0.18), value: lifted)
             .animation(copied ? nil : .easeOut(duration: 0.18), value: copied)
-            .onHover { hovering = $0 }
     }
 
     private func arrive() {

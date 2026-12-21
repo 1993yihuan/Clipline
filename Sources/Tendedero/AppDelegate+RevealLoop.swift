@@ -276,12 +276,11 @@ extension AppDelegate {
             stopMouseTracking()
             return
         }
+        installMouseMoveMonitors()
         if isRevealed {
-            removeMouseMoveMonitors()
             stopKeepDownTimer()
             ensureMouseTimer()
         } else {
-            installMouseMoveMonitors()
             if Self.keepsDown && !tuckedByHand && line.liveCount > 0 {
                 ensureKeepDownTimer()
             } else {
@@ -330,7 +329,7 @@ extension AppDelegate {
     private func installMouseMoveMonitors() {
         guard mouseMoveMonitors.isEmpty else { return }
         let handler: (NSEvent?) -> Void = { [weak self] _ in
-            MainActor.assumeIsolated { self?.handleHiddenMouseMove() }
+            MainActor.assumeIsolated { self?.handleMouseMoved() }
         }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: handler) {
             mouseMoveMonitors.append(global)
@@ -345,6 +344,19 @@ extension AppDelegate {
             NSEvent.removeMonitor(monitor)
         }
         mouseMoveMonitors.removeAll()
+    }
+
+    private func handleMouseMoved() {
+        if isRevealed {
+            handleRevealedMouseMove()
+        } else {
+            handleHiddenMouseMove()
+        }
+    }
+
+    func handleRevealedMouseMove(at mouse: NSPoint = NSEvent.mouseLocation) {
+        guard wanted, isRevealed, panel != nil, !GrabView.isDragging else { return }
+        updateMousePassThrough(mouse)
     }
 
     private func handleHiddenMouseMove() {
@@ -818,6 +830,7 @@ extension AppDelegate {
         }
         guard isRevealed else {
             if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+            panel.syncGrabViewHovers(atScreenPoint: mouse)
             return
         }
         let local = panel.convertPoint(fromScreen: mouse)
@@ -829,6 +842,7 @@ extension AppDelegate {
         if panel.ignoresMouseEvents == overPhoto {
             panel.ignoresMouseEvents = !overPhoto
         }
+        panel.syncGrabViewHovers(atScreenPoint: mouse)
     }
 
     // MARK: External Drop-to-Hang Wakeup

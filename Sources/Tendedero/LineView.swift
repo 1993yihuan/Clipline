@@ -233,7 +233,7 @@ struct LineView: View {
                         let rest = firstLoose - Layout.cardWidth / 2
                         return min(1, max(0, (cardLeft - gone) / max(1, rest - gone)))
                     } ?? 1)
-                    let cardView = PeggedView(
+                    PeggedCardSlot(
                         item: item,
                         copied: line.copiedIDs.contains(item.id),
                         selected: line.selectedIDs.contains(item.id),
@@ -246,30 +246,11 @@ struct LineView: View {
                         settleToken: line.settleToken(for: item.id),
                         initiallyArrived: line.hasArrived(item.id),
                         onArrived: { line.markArrived(item.id) },
-                        line: line
+                        line: line,
+                        motion: motion?.card(for: item.id),
+                        ropeY: ropeY,
+                        hitTestingEnabled: !out && !item.falling && !item.flying
                     )
-                        .equatable()
-
-                    Group {
-                        if let motion {
-                            CardMotionHost(motion: motion.card(for: item.id), content: cardView)
-                        } else {
-                            cardView
-                        }
-                    }
-                        .frame(width: Layout.cardWidth, height: Layout.panelHeight - ropeY, alignment: .top)
-                        .background(alignment: .top) {
-                            let hitSize = PeggedView.cardSize(for: item)
-                            Color.clear
-                                .frame(width: hitSize.width, height: hitSize.height)
-                                .background(
-                                    GeometryReader { g in
-                                        Color.clear.preference(key: HitRectsKey.self,
-                                                               value: item.falling ? [:] : [item.id: g.frame(in: .global)])
-                                    }
-                                )
-                                .padding(.top, PeggedView.cardOffsetBelowTop)
-                        }
                         // Photos scrolled towards an edge fade out before they reach it.
                         .opacity(isReordering ? 1 : (min(1, max(0, min(x, width - x) / 90)) * fadeIn
                                  * (itemBounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1)))
@@ -487,5 +468,81 @@ struct HitRectsKey: PreferenceKey {
     static var defaultValue: [UUID: CGRect] = [:]
     static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
         value.merge(nextValue()) { $1 }
+    }
+}
+
+/// Hosts each card's visual `CardMotionHost` separately from its AppKit `GrabArea`
+/// overlay so non-zero 3D `.rotation3DEffect` transforms never skew `GrabView` hit testing.
+private struct PeggedCardSlot: View {
+    let item: Pegged
+    let copied: Bool
+    let selected: Bool
+    let dragging: Bool
+    let reordering: Bool
+    let highlighted: Bool
+    let pressed: Bool
+    let commandNumber: Int?
+    let gust: Int
+    let settleToken: UInt64
+    let initiallyArrived: Bool
+    let onArrived: () -> Void
+    let line: Line
+    let motion: CardMotionItemState?
+    let ropeY: CGFloat
+    let hitTestingEnabled: Bool
+
+    @State private var hovering = false
+
+    var body: some View {
+        let cardView = PeggedView(
+            item: item,
+            copied: copied,
+            selected: selected,
+            dragging: dragging,
+            reordering: reordering,
+            highlighted: highlighted,
+            pressed: pressed,
+            hovering: hovering,
+            commandNumber: commandNumber,
+            gust: gust,
+            settleToken: settleToken,
+            initiallyArrived: initiallyArrived,
+            onArrived: onArrived,
+            line: line
+        )
+            .equatable()
+        let hitSize = PeggedView.cardSize(for: item)
+
+        Group {
+            if let motion {
+                CardMotionHost(motion: motion, content: cardView)
+            } else {
+                cardView
+            }
+        }
+        .allowsHitTesting(false)
+        .frame(width: Layout.cardWidth, height: Layout.panelHeight - ropeY, alignment: .top)
+        .background(alignment: .top) {
+            Color.clear
+                .frame(width: hitSize.width, height: hitSize.height)
+                .background(
+                    GeometryReader { g in
+                        Color.clear.preference(key: HitRectsKey.self,
+                                               value: item.falling ? [:] : [item.id: g.frame(in: .global)])
+                    }
+                )
+                .padding(.top, PeggedView.cardOffsetBelowTop)
+        }
+        .overlay(alignment: .top) {
+            GrabArea(
+                item: item,
+                line: line,
+                isHitTestingEnabled: hitTestingEnabled,
+                onHoverChange: { hovering = $0 }
+            )
+            .frame(width: hitSize.width, height: hitSize.height)
+            .padding(.top, PeggedView.cardOffsetBelowTop)
+            .allowsHitTesting(hitTestingEnabled)
+        }
     }
 }

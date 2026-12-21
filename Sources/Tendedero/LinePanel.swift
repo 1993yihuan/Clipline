@@ -55,6 +55,20 @@ final class LinePanel: NSPanel {
         consumedFallbackMouseUp = false
     }
 
+    func syncGrabViewHovers(atScreenPoint screenPoint: NSPoint) {
+        guard let contentView else { return }
+        func walk(_ view: NSView) {
+            if let grab = view as? GrabView {
+                grab.syncHover(atScreenPoint: screenPoint)
+            } else {
+                for subview in view.subviews {
+                    walk(subview)
+                }
+            }
+        }
+        walk(contentView)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .scrollWheel:
@@ -133,9 +147,12 @@ final class LinePanel: NSPanel {
     }
 
     private func handleRevealFallbackMouseDragged(_ event: NSEvent) -> Bool {
+        if consumedFallbackMouseUp { return true }
         guard let pending = pendingFallbackClick else { return false }
         let dist = hypot(event.locationInWindow.x - pending.start.x, event.locationInWindow.y - pending.start.y)
         if dist > GrabView.dragThreshold {
+            pendingFallbackClick = nil
+            consumedFallbackMouseUp = true
             onRevealFallbackAction?(.press(nil))
         }
         return true
