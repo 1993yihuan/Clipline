@@ -36,7 +36,7 @@
 
 ## 发版节奏
 
-采用两步发版流程，避免发版时重复触发 CI：
+采用两步发版流程，日常 `push` 到 `main` 不再自动触发 `CI`（避免与发版时的全量构建校验重复）：
 
-1. **功能合入与 CI 验证**：功能或修复代码先合并/推送到 `main`，触发 `CI · main` 并确认绿灯通过。
-2. **独立发版提交与打 tag**：发版时单独提交一条仅修改根目录 `VERSION` 与 `docs/release-notes/<tag>.md` 的发版 commit，并打上对应的 `<tag>`（如 `v0.0.3`）推送；`ci.yml` 在 `on.push` 下通过 `paths-ignore` 忽略 `VERSION` 与 `docs/release-notes/**`，自动跳过重复 `CI`，仅触发 1 条 `Release · <tag>` 流水线（PR 改动发布说明仍会触发 CI 格式校验）。
+1. **功能合入 `main`**：功能或修复代码先完成本地自测与独立验收后合并/推送到 `main`（`ci.yml` 仅在 `pull_request` 和手动 `workflow_dispatch` 时触发）。
+2. **独立发版提交与打 tag**：发版时单独提交一条仅修改根目录 `VERSION` 与 `docs/release-notes/<tag>.md` 的发版 commit，并打上对应的 `<tag>`（如 `v0.0.9`）推送，仅触发 1 条 `Release · <tag>` 流水线执行全套测试、构建、DMG 校验与发布。
