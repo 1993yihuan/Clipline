@@ -76,7 +76,7 @@ struct SettingsRootView: View {
             Spacer()
 
             HStack {
-                Text("Tendedero")
+                Text("Clipline")
                     .font(.system(size: 11, weight: .regular))
                 Spacer()
                 if let version, !version.isEmpty {

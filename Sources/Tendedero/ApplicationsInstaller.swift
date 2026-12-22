@@ -274,7 +274,7 @@ enum ApplicationsInstaller {
         guard sourceApp.pathExtension == "app",
               fileManager.isExecutableFile(atPath: sourceExecutable.path)
         else {
-            return .failure(.invalidSource(L("The current Tendedero.app bundle is incomplete.")))
+            return .failure(.invalidSource(L("The current Clipline.app bundle is incomplete.")))
         }
 
         let targetApp = targetDirectory.appendingPathComponent("Tendedero.app", isDirectory: true)
@@ -283,7 +283,7 @@ enum ApplicationsInstaller {
             ? (runningPIDsProvider ?? defaultRunningPIDs)(targetApp, bundleIdentifier, currentPID)
             : []
         if !runningPIDs.isEmpty && !terminatePIDs(runningPIDs) {
-            return .failure(.targetConflictRunning(L("Could not quit the existing Tendedero copy in Applications. Quit it manually and try again.")))
+            return .failure(.targetConflictRunning(L("Could not quit the existing Clipline copy in Applications. Quit it manually and try again.")))
         }
 
         let sourceSigned = commandRunner("/usr/bin/codesign", ["--verify", "--strict", sourceApp.path]).status == 0
@@ -334,7 +334,7 @@ enum ApplicationsInstaller {
 
         let mountPoint = mountPointToDetach(for: sourceApp, sourceKind: sourceKind)
         guard relaunchHelper(targetApp, currentPID, mountPoint) else {
-            return .failure(.installFailed(L("Moved Tendedero to Applications, but could not relaunch it automatically.")))
+            return .failure(.installFailed(L("Moved Clipline to Applications, but could not relaunch it automatically.")))
         }
         return .success(targetApp)
     }
@@ -566,8 +566,8 @@ enum ApplicationsInstaller {
     @MainActor
     private static func showMovePromptAlert() -> (move: Bool, suppress: Bool) {
         let alert = NSAlert()
-        alert.messageText = L("Move Tendedero to Applications?")
-        alert.informativeText = L("Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable.")
+        alert.messageText = L("Move Clipline to Applications?")
+        alert.informativeText = L("Clipline works best in the Applications folder so automatic updates and Open at Login stay reliable.")
         alert.addButton(withTitle: L("Move to Applications"))
         alert.addButton(withTitle: L("Not now"))
         alert.showsSuppressionButton = true
@@ -584,7 +584,7 @@ enum ApplicationsInstaller {
     @MainActor
     private static func showReplaceConflictAlert(conflict: TargetConflict) -> Bool {
         let alert = NSAlert()
-        alert.messageText = L("Tendedero is already in Applications")
+        alert.messageText = L("Clipline is already in Applications")
         if let version = conflict.existingVersion, !version.isEmpty {
             if conflict.isRunning {
                 alert.informativeText = String(
@@ -598,9 +598,9 @@ enum ApplicationsInstaller {
                 )
             }
         } else if conflict.isRunning {
-            alert.informativeText = L("Another copy of Tendedero is currently running in Applications. Quit and replace it?")
+            alert.informativeText = L("Another copy of Clipline is currently running in Applications. Quit and replace it?")
         } else {
-            alert.informativeText = L("Replace the existing Tendedero.app in Applications?")
+            alert.informativeText = L("Replace the existing Clipline.app in Applications?")
         }
         alert.addButton(withTitle: L("Replace"))
         alert.addButton(withTitle: L("Cancel"))
@@ -615,8 +615,8 @@ enum ApplicationsInstaller {
     private static func showInstallFallbackAlert(detail: String, sourceApp: URL, targetDirectory: URL) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = L("Could not move Tendedero to Applications")
-        alert.informativeText = L("You can drag Tendedero.app into the Applications folder manually.") + "\n\n" + detail
+        alert.messageText = L("Could not move Clipline to Applications")
+        alert.informativeText = L("You can drag Clipline.app into the Applications folder manually.") + "\n\n" + detail
         alert.addButton(withTitle: L("Show in Finder"))
         alert.addButton(withTitle: L("Continue"))
         if let icon = NSImage(named: "Tendedero") ?? NSApp.applicationIconImage {

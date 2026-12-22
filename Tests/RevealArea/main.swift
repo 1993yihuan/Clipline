@@ -63,7 +63,7 @@ check("a notch that is not left out is part of the area") {
     require(RevealArea.middle.rects(bar: bar, notch: nil, icon: nil) == [CGRect(x: 504, y: 949, width: 504, height: 33)], "The notch was cut without being left out")
 }
 
-check("the icon counts only with Tendedero icon only") {
+check("the icon counts only with Clipline icon only") {
     for area in RevealArea.fixed where area != .icon {
         require(!area.rects(bar: bar, notch: notch, icon: icon).contains(icon), "\(area) counts the icon")
     }

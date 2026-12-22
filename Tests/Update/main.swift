@@ -864,14 +864,14 @@ struct UpdateChecks {
         // 10. StatusItemBadgeRenderer pixel verification
         let unbadgedImg = StatusItemBadgeRenderer.makeImage(
             symbolName: "tshirt",
-            accessibilityDescription: "Tendedero",
+            accessibilityDescription: "Clipline",
             hasBadge: false
         )
         try require(unbadgedImg?.isTemplate == true, "Unbadged status item icon stays template image")
 
         guard let badgedImg = StatusItemBadgeRenderer.makeImage(
             symbolName: "tshirt.fill",
-            accessibilityDescription: "Tendedero",
+            accessibilityDescription: "Clipline",
             hasBadge: true
         ), !badgedImg.isTemplate else {
             throw CheckFailed(message: "Badged status item icon must be non-template")

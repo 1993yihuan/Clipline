@@ -149,7 +149,7 @@ enum UpdateFailure: Error, Sendable, Equatable, CustomStringConvertible {
         case .installFailed(let reason):
             return String(format: L("Installation failed: %@"), reason)
         case .targetChanged(let reason):
-            return String(format: L("Tendedero.app on disk differs from the running copy: %@"), reason)
+            return String(format: L("Clipline.app on disk differs from the running copy: %@"), reason)
         }
     }
 }

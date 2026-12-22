@@ -78,7 +78,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 defer: false
             )
             createdWindow.contentViewController = hosting
-            createdWindow.title = L("Tendedero Settings")
+            createdWindow.title = L("Clipline Settings")
             createdWindow.titlebarAppearsTransparent = true
             createdWindow.titleVisibility = .hidden
             createdWindow.backgroundColor = TendederoSpecs.windowBackgroundNS

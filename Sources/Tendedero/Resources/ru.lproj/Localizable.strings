@@ -3,8 +3,8 @@
    swift scripts/check-strings.swift to check. */
 
 /* AppDelegate */
-"Let Tendedero handle your screenshots?" = "Позволить Tendedero обрабатывать ваши скриншоты?";
-"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Tendedero quits." = "Скриншоты будут подвешиваться на верёвку сразу после того, как вы их сделаете, без всплывающих миниатюр, и не будут скапливаться на Рабочем столе. Перетащите скриншот в папку, чтобы сохранить его, или удалите с помощью крестика. Эту функцию можно отключить в строке меню, и ваши настройки вернутся после закрытия Tendedero.";
+"Let Clipline handle your screenshots?" = "Позволить Clipline обрабатывать ваши скриншоты?";
+"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Clipline quits." = "Скриншоты будут подвешиваться на верёвку сразу после того, как вы их сделаете, без всплывающих миниатюр, и не будут скапливаться на Рабочем столе. Перетащите скриншот в папку, чтобы сохранить его, или удалите с помощью крестика. Эту функцию можно отключить в строке меню, и ваши настройки вернутся после закрытия Clipline.";
 "Turn on" = "Включить";
 "Not now" = "Не сейчас";
 "Hide line" = "Спрятать верёвку";
@@ -20,9 +20,9 @@
 "Sounds" = "Звуки";
 "Open at login" = "Открывать при входе";
 "Check for Updates…" = "Проверить обновления…";
-"Quit Tendedero" = "Закрыть Tendedero";
+"Quit Clipline" = "Закрыть Clipline";
 "Could not change the login setting" = "Не удалось изменить настройки входа";
-"Move Tendedero to the Applications folder and try again." = "Переместите Tendedero в папку Приложений и попробуйте ещё раз.";
+"Move Clipline to the Applications folder and try again." = "Переместите Clipline в папку Приложений и попробуйте ещё раз.";
 "Keep on line" = "Оставлять на верёвке";
 "As many as fit" = "Столько, сколько вместится";
 "Also watch folders" = "Также следить в папках";
@@ -50,7 +50,7 @@
 "Text" = "Текст";
 "Links" = "Ссылки";
 "Images you copy hang on the line too" = "Копируемые изображения также подвешиваются на верёвку";
-"Tendedero, hanging copied images" = "Tendedero, подвешивай скопированные изображения";
+"Clipline, hanging copied images" = "Clipline, подвешивай скопированные изображения";
 "The line is empty" = "На верёвке ничего нет";
 "%d on the line" = "%d на верёвке";
 
@@ -92,8 +92,8 @@
 "Save to Desktop (inbox or Desktop only)" = "Сохранить на Рабочий стол (только входящие или с Рабочего стола)";
 
 /* Open at login, offered on each install and update */
-"Open Tendedero at login?" = "Открывать Tendedero при входе?";
-"Tendedero does not open when you log in, so after a restart the line is gone until you open it again." = "Tendedero не открывается при входе в систему, поэтому после перезагрузки верёвка пропадает, пока вы не откроете приложение снова.";
+"Open Clipline at login?" = "Открывать Clipline при входе?";
+"Clipline does not open when you log in, so after a restart the line is gone until you open it again." = "Clipline не открывается при входе в систему, поэтому после перезагрузки верёвка пропадает, пока вы не откроете приложение снова.";
 
 /* Copied text */
 "Text you copy hangs on the line too" = "Копируемый текст также подвешивается на верёвку";
@@ -109,7 +109,7 @@
 /* Screenshot location */
 "Screenshot location" = "Папка для скриншотов";
 "Choose Folder…" = "Выбрать папку…";
-"Tendedero’s hidden folder" = "Скрытая папка Tendedero";
+"Clipline’s hidden folder" = "Скрытая папка Clipline";
 "Screenshots saved in a folder you choose stay there when you take them off the line." = "Скриншоты, сохранённые в выбранной вами папке, остаются там, когда вы снимаете их с верёвки.";
 "Could not use the screenshot folder" = "Не удалось использовать папку для скриншотов";
 "Choose a writable folder and try again." = "Выберите папку, доступную для записи, и попробуйте снова.";
@@ -121,7 +121,7 @@
 "Whole menu bar" = "Вся строка меню";
 "Top left corner" = "Левый верхний угол";
 "Top right corner" = "Правый верхний угол";
-"Tendedero icon only" = "Только значок Tendedero";
+"Clipline icon only" = "Только значок Clipline";
 "Nowhere (shortcut only)" = "Нигде (только сочетание клавиш)";
 "Leave out the notch" = "Не учитывать вырез";
 "Delay" = "Задержка";
@@ -169,22 +169,22 @@
 "Only on this desktop" = "Только на этом рабочем столе";
 
 /* ApplicationsInstaller */
-"Move Tendedero to Applications?" = "Переместить Tendedero в «Программы»?";
-"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero лучше всего работает в папке «Программы» — так автообновление и запуск при входе работают надёжно.";
+"Move Clipline to Applications?" = "Переместить Clipline в «Программы»?";
+"Clipline works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Clipline лучше всего работает в папке «Программы» — так автообновление и запуск при входе работают надёжно.";
 "Move to Applications" = "Переместить в «Программы»";
-"Tendedero is already in Applications" = "Tendedero уже есть в «Программах»";
+"Clipline is already in Applications" = "Clipline уже есть в «Программах»";
 "Version %@ is currently running in Applications. Quit and replace it?" = "Версия %@ сейчас запущена в «Программах». Завершить её и заменить?";
 "Replace the existing version (%@) in Applications?" = "Заменить существующую версию (%@) в «Программах»?";
-"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Другая копия Tendedero сейчас запущена в «Программах». Завершить её и заменить?";
-"Replace the existing Tendedero.app in Applications?" = "Заменить существующий файл Tendedero.app в «Программах»?";
+"Another copy of Clipline is currently running in Applications. Quit and replace it?" = "Другая копия Clipline сейчас запущена в «Программах». Завершить её и заменить?";
+"Replace the existing Clipline.app in Applications?" = "Заменить существующий файл Clipline.app в «Программах»?";
 "Replace" = "Заменить";
-"Could not move Tendedero to Applications" = "Не удалось переместить Tendedero в «Программы»";
-"You can drag Tendedero.app into the Applications folder manually." = "Вы можете вручную перетащить Tendedero.app в папку «Программы».";
+"Could not move Clipline to Applications" = "Не удалось переместить Clipline в «Программы»";
+"You can drag Clipline.app into the Applications folder manually." = "Вы можете вручную перетащить Clipline.app в папку «Программы».";
 "Continue" = "Продолжить";
-"The current Tendedero.app bundle is incomplete." = "Текущий пакет Tendedero.app повреждён или неполон.";
-"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Не удалось завершить копию Tendedero в «Программах». Закройте её вручную и повторите попытку.";
+"The current Clipline.app bundle is incomplete." = "Текущий пакет Clipline.app повреждён или неполон.";
+"Could not quit the existing Clipline copy in Applications. Quit it manually and try again." = "Не удалось завершить копию Clipline в «Программах». Закройте её вручную и повторите попытку.";
 "Administrator authorization failed." = "Не удалось получить права администратора.";
-"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendedero перемещён в «Программы», но не удалось перезапустить его автоматически.";
+"Moved Clipline to Applications, but could not relaunch it automatically." = "Clipline перемещён в «Программы», но не удалось перезапустить его автоматически.";
 "Copied app bundle is missing its executable." = "В скопированном пакете отсутствует исполняемый файл.";
 "Cancelled" = "Отменено";
 
@@ -192,7 +192,7 @@
 /* Settings, Updates, Motion & Drop-to-Hang */
 "Drop to hang" = "Отпустите, чтобы повесить";
 "Drop to pin" = "Отпустите, чтобы закрепить";
-"Tendedero Settings" = "Настройки Tendedero";
+"Clipline Settings" = "Настройки Clipline";
 "Settings…" = "Настройки…";
 "General" = "Основные";
 "Sources" = "Источники";
@@ -204,7 +204,7 @@
 "Choose how large items appear on the line" = "Выберите размер карточек на верёвке";
 "Show a larger preview when pointing at a card" = "Показывать увеличенный предпросмотр при наведении";
 "Play sound effects when hanging or taking items down" = "Воспроизводить звуки при добавлении и снятии";
-"Start Tendedero automatically when you log in" = "Запускать Tendedero автоматически при входе";
+"Start Clipline automatically when you log in" = "Запускать Clipline автоматически при входе";
 "Open at login needs approval in System Settings." = "Автозапуск требует подтверждения в Системных настройках.";
 "Open System Settings" = "Открыть Системные настройки";
 "Choose where screenshots, watched folders, and copied items come from." = "Выберите источники снимков, отслеживаемых папок и скопированных данных.";
@@ -235,7 +235,7 @@
 "Screenshots, copied images, text, and links hung neatly at the top of your screen." = "Снимки, скопированные изображения, текст и ссылки аккуратно висят вверху экрана.";
 "(no output)" = "(нет вывода)";
 "; " = "; ";
-"A New Version of Tendedero is Available" = "Доступна новая версия Tendedero";
+"A New Version of Clipline is Available" = "Доступна новая версия Clipline";
 "Bundle failed signature verification" = "Пакет не прошёл проверку подписи";
 "Bundle has no main executable" = "В пакете отсутствует основной исполняемый файл";
 "Bundle identifier is %@, expected %@" = "Идентификатор пакета %@, ожидался %@";
@@ -253,7 +253,7 @@
 "Could not mount disk image: %@" = "Не удалось смонтировать образ диска: %@";
 "Could not parse release metadata: %@" = "Не удалось разобрать метаданные выпуска: %@";
 "Could not prepare installer script: %@" = "Не удалось подготовить скрипт установки: %@";
-"Could not read Tendedero.app on disk. Quit and relaunch Tendedero before updating." = "Не удалось прочитать Tendedero.app на диске. Закройте и снова откройте Tendedero перед обновлением.";
+"Could not read Clipline.app on disk. Quit and relaunch Clipline before updating." = "Не удалось прочитать Clipline.app на диске. Закройте и снова откройте Clipline перед обновлением.";
 "Could not read disk image contents" = "Не удалось прочитать содержимое образа диска";
 "Could not restore previous version; please reinstall manually from DMG" = "Не удалось восстановить прежнюю версию; переустановите вручную из DMG";
 "Could not stage new version: %@" = "Не удалось подготовить новую версию: %@";
@@ -262,12 +262,12 @@
 "Download failed: %@" = "Ошибка загрузки: %@";
 "Download for %@ has no official checksum; verification stopped" = "Для %@ нет официальной контрольной суммы; проверка остановлена";
 "Downloading %d%%" = "Загрузка %d%%";
-"Expected 1 Tendedero.app in image, found %d" = "Ожидался 1 Tendedero.app в образе, найдено %d";
+"Expected 1 Clipline.app in image, found %d" = "Ожидался 1 Clipline.app в образе, найдено %d";
 "GitHub returned HTTP %d" = "GitHub вернул HTTP %d";
 "GitHub returned no releases" = "GitHub не вернул выпуски";
 "Installation did not complete: %@" = "Установка не завершена: %@";
 "Installation failed: %@" = "Ошибка установки: %@";
-"Installing. Tendedero will relaunch automatically." = "Установка. Tendedero перезапустится автоматически.";
+"Installing. Clipline will relaunch automatically." = "Установка. Clipline перезапустится автоматически.";
 "Invalid download URL" = "Недействительный URL загрузки";
 "Invalid package: %@" = "Недействительный пакет: %@";
 "New version exited shortly after launch" = "Новая версия завершилась сразу после запуска";
@@ -281,8 +281,8 @@
 "Open GitHub Repository" = "Открыть репозиторий GitHub";
 "Package architectures %@ do not include %@" = "Архитектуры пакета %@ не включают %@";
 "Previous version restored and relaunched" = "Прежняя версия восстановлена и запущена";
-"Previous version restored, but could not relaunch; please open Tendedero manually" = "Прежняя версия восстановлена, но не удалось перезапустить; откройте Tendedero вручную";
-"Previous version restored, but launch could not be confirmed; please open Tendedero manually" = "Прежняя версия восстановлена, но запуск не подтверждён; откройте Tendedero вручную";
+"Previous version restored, but could not relaunch; please open Clipline manually" = "Прежняя версия восстановлена, но не удалось перезапустить; откройте Clipline вручную";
+"Previous version restored, but launch could not be confirmed; please open Clipline manually" = "Прежняя версия восстановлена, но запуск не подтверждён; откройте Clipline вручную";
 "Release Notes" = "Примечания к выпуску";
 "Remind Me Later" = "Напомнить позже";
 "Requires macOS %@ (running %@)" = "Требуется macOS %@ (текущая %@)";
@@ -294,12 +294,12 @@
 "Staged version changed before installation; existing version kept intact" = "Подготовленная версия изменилась перед установкой; прежняя версия сохранена";
 "Target is a symlink: %@" = "Цель является символической ссылкой: %@";
 "Target is not a .app bundle: %@" = "Цель не является пакетом .app: %@";
-"Tendedero (Update Available)" = "Tendedero (доступно обновление)";
-"Tendedero Update Incomplete" = "Обновление Tendedero не завершено";
-"Tendedero is still running; existing version kept intact" = "Tendedero всё ещё запущен; существующая версия сохранена";
-"Tendedero.app on disk changed during update; relaunch Tendedero and try again" = "Tendedero.app на диске изменился во время обновления; перезапустите Tendedero и повторите";
-"Tendedero.app on disk differs from the running copy: %@" = "Tendedero.app на диске отличается от запущенной копии: %@";
-"Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating." = "Tendedero.app был заменён или пересобран после запуска. Закройте и снова откройте Tendedero перед обновлением.";
+"Clipline (Update Available)" = "Clipline (доступно обновление)";
+"Clipline Update Incomplete" = "Обновление Clipline не завершено";
+"Clipline is still running; existing version kept intact" = "Clipline всё ещё запущен; существующая версия сохранена";
+"Clipline.app on disk changed during update; relaunch Clipline and try again" = "Clipline.app на диске изменился во время обновления; перезапустите Clipline и повторите";
+"Clipline.app on disk differs from the running copy: %@" = "Clipline.app на диске отличается от запущенной копии: %@";
+"Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating." = "Clipline.app был заменён или пересобран после запуска. Закройте и снова откройте Clipline перед обновлением.";
 "The app inside the image is a symlink" = "Приложение внутри образа — символическая ссылка";
 "Try Again" = "Повторить";
 "Unknown" = "Неизвестно";

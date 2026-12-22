@@ -74,7 +74,7 @@ enum RevealAreaOption: String, CaseIterable, Identifiable, Hashable {
         case .whole: return L("Whole menu bar")
         case .topLeft: return L("Top left corner")
         case .topRight: return L("Top right corner")
-        case .icon: return L("Tendedero icon only")
+        case .icon: return L("Clipline icon only")
         case .custom: return L("Custom…")
         }
     }

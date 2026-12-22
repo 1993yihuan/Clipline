@@ -1,8 +1,8 @@
 /* Ελληνικά. Τα κλειδιά αντιστοιχούν στα αγγλικά κείμενα του κώδικα. */
 
 /* AppDelegate */
-"Let Tendedero handle your screenshots?" = "Να αναλάβει το Tendedero τα στιγμιότυπα οθόνης σας;";
-"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Tendedero quits." = "Τα στιγμιότυπα οθόνης θα κρεμιούνται στο σχοινί αμέσως μόλις τα τραβάτε, χωρίς την αιωρούμενη μικρογραφία, και δεν θα συσσωρεύονται στο Γραφείο εργασίας. Σύρετε κάποιο σε έναν φάκελο για να το κρατήσετε ή αφαιρέστε το με το ×. Μπορείτε να απενεργοποιήσετε αυτήν τη λειτουργία από τη γραμμή μενού. Οι ρυθμίσεις σας επανέρχονται όταν κλείνετε το Tendedero.";
+"Let Clipline handle your screenshots?" = "Να αναλάβει το Clipline τα στιγμιότυπα οθόνης σας;";
+"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Clipline quits." = "Τα στιγμιότυπα οθόνης θα κρεμιούνται στο σχοινί αμέσως μόλις τα τραβάτε, χωρίς την αιωρούμενη μικρογραφία, και δεν θα συσσωρεύονται στο Γραφείο εργασίας. Σύρετε κάποιο σε έναν φάκελο για να το κρατήσετε ή αφαιρέστε το με το ×. Μπορείτε να απενεργοποιήσετε αυτήν τη λειτουργία από τη γραμμή μενού. Οι ρυθμίσεις σας επανέρχονται όταν κλείνετε το Clipline.";
 "Turn on" = "Ενεργοποίηση";
 "Not now" = "Όχι τώρα";
 "Hide line" = "Απόκρυψη σχοινιού";
@@ -18,9 +18,9 @@
 "Sounds" = "Ήχοι";
 "Open at login" = "Άνοιγμα κατά τη σύνδεση";
 "Check for Updates…" = "Έλεγχος για ενημερώσεις…";
-"Quit Tendedero" = "Τερματισμός Tendedero";
+"Quit Clipline" = "Τερματισμός Clipline";
 "Could not change the login setting" = "Δεν ήταν δυνατή η αλλαγή της ρύθμισης σύνδεσης";
-"Move Tendedero to the Applications folder and try again." = "Μετακινήστε το Tendedero στον φάκελο Εφαρμογές και δοκιμάστε ξανά.";
+"Move Clipline to the Applications folder and try again." = "Μετακινήστε το Clipline στον φάκελο Εφαρμογές και δοκιμάστε ξανά.";
 "Keep on line" = "Διατήρηση στο σχοινί";
 "As many as fit" = "Όσες χωρούν";
 "Also watch folders" = "Παρακολούθηση επιπλέον φακέλων";
@@ -48,7 +48,7 @@
 "Text" = "Κείμενο";
 "Links" = "Σύνδεσμοι";
 "Images you copy hang on the line too" = "Οι εικόνες που αντιγράφετε κρεμιούνται και αυτές στο σχοινί";
-"Tendedero, hanging copied images" = "Tendedero, κρέμασμα αντιγραμμένων εικόνων";
+"Clipline, hanging copied images" = "Clipline, κρέμασμα αντιγραμμένων εικόνων";
 "The line is empty" = "Το σχοινί είναι άδειο";
 "%d on the line" = "%d στο σχοινί";
 
@@ -90,8 +90,8 @@
 "Save to Desktop (inbox or Desktop only)" = "Αποθήκευση στο Γραφείο εργασίας (μόνο από τα εισερχόμενα ή το Γραφείο εργασίας)";
 
 /* Open at login, offered on each install and update */
-"Open Tendedero at login?" = "Να ανοίγει το Tendedero κατά τη σύνδεση;";
-"Tendedero does not open when you log in, so after a restart the line is gone until you open it again." = "Το Tendedero δεν ανοίγει κατά τη σύνδεσή σας, οπότε μετά από επανεκκίνηση το σχοινί δεν εμφανίζεται μέχρι να ανοίξετε ξανά την εφαρμογή.";
+"Open Clipline at login?" = "Να ανοίγει το Clipline κατά τη σύνδεση;";
+"Clipline does not open when you log in, so after a restart the line is gone until you open it again." = "Το Clipline δεν ανοίγει κατά τη σύνδεσή σας, οπότε μετά από επανεκκίνηση το σχοινί δεν εμφανίζεται μέχρι να ανοίξετε ξανά την εφαρμογή.";
 
 /* Copied text */
 "Text you copy hangs on the line too" = "Τα κείμενα που αντιγράφετε κρεμιούνται και αυτά στο σχοινί";
@@ -107,7 +107,7 @@
 /* Screenshot location */
 "Screenshot location" = "Τοποθεσία στιγμιοτύπων οθόνης";
 "Choose Folder…" = "Επιλογή φακέλου…";
-"Tendedero’s hidden folder" = "Κρυφός φάκελος του Tendedero";
+"Clipline’s hidden folder" = "Κρυφός φάκελος του Clipline";
 "Screenshots saved in a folder you choose stay there when you take them off the line." = "Τα στιγμιότυπα που αποθηκεύονται σε φάκελο της επιλογής σας μένουν εκεί όταν τα κατεβάζετε από το σχοινί.";
 "Could not use the screenshot folder" = "Δεν ήταν δυνατή η χρήση του φακέλου στιγμιοτύπων";
 "Choose a writable folder and try again." = "Επιλέξτε έναν φάκελο με δικαίωμα εγγραφής και δοκιμάστε ξανά.";
@@ -119,7 +119,7 @@
 "Whole menu bar" = "Όλη η γραμμή μενού";
 "Top left corner" = "Πάνω αριστερή γωνία";
 "Top right corner" = "Πάνω δεξιά γωνία";
-"Tendedero icon only" = "Μόνο το εικονίδιο του Tendedero";
+"Clipline icon only" = "Μόνο το εικονίδιο του Clipline";
 "Nowhere (shortcut only)" = "Πουθενά (μόνο με συντόμευση)";
 "Leave out the notch" = "Εξαίρεση της εγκοπής";
 "Delay" = "Καθυστέρηση";
@@ -167,22 +167,22 @@
 "Only on this desktop" = "Μόνο σε αυτήν την επιφάνεια εργασίας";
 
 /* ApplicationsInstaller */
-"Move Tendedero to Applications?" = "Μετακίνηση του Tendedero στις Εφαρμογές;";
-"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Το Tendedero λειτουργεί καλύτερα στον φάκελο Εφαρμογές ώστε οι αυτόματες ενημερώσεις και το Άνοιγμα κατά τη σύνδεση να παραμένουν αξιόπιστα.";
+"Move Clipline to Applications?" = "Μετακίνηση του Clipline στις Εφαρμογές;";
+"Clipline works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Το Clipline λειτουργεί καλύτερα στον φάκελο Εφαρμογές ώστε οι αυτόματες ενημερώσεις και το Άνοιγμα κατά τη σύνδεση να παραμένουν αξιόπιστα.";
 "Move to Applications" = "Μετακίνηση στις Εφαρμογές";
-"Tendedero is already in Applications" = "Το Tendedero βρίσκεται ήδη στις Εφαρμογές";
+"Clipline is already in Applications" = "Το Clipline βρίσκεται ήδη στις Εφαρμογές";
 "Version %@ is currently running in Applications. Quit and replace it?" = "Η έκδοση %@ εκτελείται στις Εφαρμογές. Τερματισμός και αντικατάσταση;";
 "Replace the existing version (%@) in Applications?" = "Αντικατάσταση της υπάρχουσας έκδοσης (%@) στις Εφαρμογές;";
-"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Ένα άλλο αντίγραφο του Tendedero εκτελείται στις Εφαρμογές. Τερματισμός και αντικατάσταση;";
-"Replace the existing Tendedero.app in Applications?" = "Αντικατάσταση του υπάρχοντος Tendedero.app στις Εφαρμογές;";
+"Another copy of Clipline is currently running in Applications. Quit and replace it?" = "Ένα άλλο αντίγραφο του Clipline εκτελείται στις Εφαρμογές. Τερματισμός και αντικατάσταση;";
+"Replace the existing Clipline.app in Applications?" = "Αντικατάσταση του υπάρχοντος Clipline.app στις Εφαρμογές;";
 "Replace" = "Αντικατάσταση";
-"Could not move Tendedero to Applications" = "Δεν ήταν δυνατή η μετακίνηση του Tendedero στις Εφαρμογές";
-"You can drag Tendedero.app into the Applications folder manually." = "Μπορείτε να σύρετε χειροκίνητα το Tendedero.app στον φάκελο Εφαρμογές.";
+"Could not move Clipline to Applications" = "Δεν ήταν δυνατή η μετακίνηση του Clipline στις Εφαρμογές";
+"You can drag Clipline.app into the Applications folder manually." = "Μπορείτε να σύρετε χειροκίνητα το Clipline.app στον φάκελο Εφαρμογές.";
 "Continue" = "Συνέχεια";
-"The current Tendedero.app bundle is incomplete." = "Το τρέχον πακέτο Tendedero.app είναι ελλιπές.";
-"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Δεν ήταν δυνατός ο τερματισμός του αντιγράφου Tendedero στις Εφαρμογές. Κλείστε το χειροκίνητα και δοκιμάστε ξανά.";
+"The current Clipline.app bundle is incomplete." = "Το τρέχον πακέτο Clipline.app είναι ελλιπές.";
+"Could not quit the existing Clipline copy in Applications. Quit it manually and try again." = "Δεν ήταν δυνατός ο τερματισμός του αντιγράφου Clipline στις Εφαρμογές. Κλείστε το χειροκίνητα και δοκιμάστε ξανά.";
 "Administrator authorization failed." = "Η εξουσιοδότηση διαχειριστή απέτυχε.";
-"Moved Tendedero to Applications, but could not relaunch it automatically." = "Το Tendedero μετακινήθηκε στις Εφαρμογές, αλλά δεν μπόρεσε να επανεκκινηθεί αυτόματα.";
+"Moved Clipline to Applications, but could not relaunch it automatically." = "Το Clipline μετακινήθηκε στις Εφαρμογές, αλλά δεν μπόρεσε να επανεκκινηθεί αυτόματα.";
 "Copied app bundle is missing its executable." = "Λείπει το εκτελέσιμο αρχείο από το αντιγραμμένο πακέτο.";
 "Cancelled" = "Ακυρώθηκε";
 
@@ -190,7 +190,7 @@
 /* Settings, Updates, Motion & Drop-to-Hang */
 "Drop to hang" = "Αφήστε για κρέμασμα";
 "Drop to pin" = "Αφήστε για καρφίτσωμα";
-"Tendedero Settings" = "Ρυθμίσεις Tendedero";
+"Clipline Settings" = "Ρυθμίσεις Clipline";
 "Settings…" = "Ρυθμίσεις…";
 "General" = "Γενικά";
 "Sources" = "Πηγές";
@@ -202,7 +202,7 @@
 "Choose how large items appear on the line" = "Επιλέξτε το μέγεθος των στοιχείων στο σκοινί";
 "Show a larger preview when pointing at a card" = "Μεγαλύτερη προεπισκόπηση με το δείκτη πάνω σε κάρτα";
 "Play sound effects when hanging or taking items down" = "Αναπαραγωγή ήχων κατά το κρέμασμα ή κατέβασμα";
-"Start Tendedero automatically when you log in" = "Αυτόματη εκκίνηση του Tendedero κατά τη σύνδεση";
+"Start Clipline automatically when you log in" = "Αυτόματη εκκίνηση του Clipline κατά τη σύνδεση";
 "Open at login needs approval in System Settings." = "Το άνοιγμα κατά τη σύνδεση απαιτεί έγκριση στις Ρυθμίσεις Συστήματος.";
 "Open System Settings" = "Άνοιγμα Ρυθμίσεων Συστήματος";
 "Choose where screenshots, watched folders, and copied items come from." = "Επιλέξτε από πού προέρχονται στιγμιότυπα, φάκελοι και αντιγραμμένα στοιχεία.";
@@ -233,7 +233,7 @@
 "Screenshots, copied images, text, and links hung neatly at the top of your screen." = "Στιγμιότυπα, αντιγραμμένες εικόνες, κείμενα και σύνδεσμοι τακτοποιημένα στο επάνω μέρος της οθόνης.";
 "(no output)" = "(χωρίς έξοδο)";
 "; " = "· ";
-"A New Version of Tendedero is Available" = "Διατίθεται νέα έκδοση του Tendedero";
+"A New Version of Clipline is Available" = "Διατίθεται νέα έκδοση του Clipline";
 "Bundle failed signature verification" = "Αποτυχία επαλήθευσης υπογραφής πακέτου";
 "Bundle has no main executable" = "Το πακέτο δεν έχει κύριο εκτελέσιμο";
 "Bundle identifier is %@, expected %@" = "Το αναγνωριστικό πακέτου είναι %@, αναμενόταν %@";
@@ -251,7 +251,7 @@
 "Could not mount disk image: %@" = "Αδυναμία προσάρτησης εικόνας δίσκου: %@";
 "Could not parse release metadata: %@" = "Αδυναμία ανάλυσης μεταδεδομένων έκδοσης: %@";
 "Could not prepare installer script: %@" = "Αδυναμία προετοιμασίας σεναρίου εγκατάστασης: %@";
-"Could not read Tendedero.app on disk. Quit and relaunch Tendedero before updating." = "Αδυναμία ανάγνωσης του Tendedero.app στον δίσκο. Τερματίστε και ανοίξτε ξανά το Tendedero πριν την ενημέρωση.";
+"Could not read Clipline.app on disk. Quit and relaunch Clipline before updating." = "Αδυναμία ανάγνωσης του Clipline.app στον δίσκο. Τερματίστε και ανοίξτε ξανά το Clipline πριν την ενημέρωση.";
 "Could not read disk image contents" = "Αδυναμία ανάγνωσης περιεχομένων εικόνας δίσκου";
 "Could not restore previous version; please reinstall manually from DMG" = "Αδυναμία επαναφοράς προηγούμενης έκδοσης· επανεγκαταστήστε χειροκίνητα από το DMG";
 "Could not stage new version: %@" = "Αδυναμία προετοιμασίας νέας έκδοσης: %@";
@@ -260,12 +260,12 @@
 "Download failed: %@" = "Αποτυχία λήψης: %@";
 "Download for %@ has no official checksum; verification stopped" = "Η λήψη για %@ δεν έχει επίσημο άθροισμα ελέγχου· η επαλήθευση διακόπηκε";
 "Downloading %d%%" = "Λήψη %d%%";
-"Expected 1 Tendedero.app in image, found %d" = "Αναμενόταν 1 Tendedero.app στην εικόνα, βρέθηκαν %d";
+"Expected 1 Clipline.app in image, found %d" = "Αναμενόταν 1 Clipline.app στην εικόνα, βρέθηκαν %d";
 "GitHub returned HTTP %d" = "Το GitHub επέστρεψε HTTP %d";
 "GitHub returned no releases" = "Το GitHub δεν επέστρεψε εκδόσεις";
 "Installation did not complete: %@" = "Η εγκατάσταση δεν ολοκληρώθηκε: %@";
 "Installation failed: %@" = "Αποτυχία εγκατάστασης: %@";
-"Installing. Tendedero will relaunch automatically." = "Εγκατάσταση. Το Tendedero θα επανεκκινηθεί αυτόματα.";
+"Installing. Clipline will relaunch automatically." = "Εγκατάσταση. Το Clipline θα επανεκκινηθεί αυτόματα.";
 "Invalid download URL" = "Μη έγκυρο URL λήψης";
 "Invalid package: %@" = "Μη έγκυρο πακέτο: %@";
 "New version exited shortly after launch" = "Η νέα έκδοση έκλεισε αμέσως μετά την εκκίνηση";
@@ -279,8 +279,8 @@
 "Open GitHub Repository" = "Άνοιγμα αποθετηρίου GitHub";
 "Package architectures %@ do not include %@" = "Οι αρχιτεκτονικές πακέτου %@ δεν περιλαμβάνουν %@";
 "Previous version restored and relaunched" = "Η προηγούμενη έκδοση επαναφέρθηκε και ξεκίνησε ξανά";
-"Previous version restored, but could not relaunch; please open Tendedero manually" = "Η προηγούμενη έκδοση επαναφέρθηκε, αλλά δεν μπόρεσε να ανοίξει· ανοίξτε το Tendedero χειροκίνητα";
-"Previous version restored, but launch could not be confirmed; please open Tendedero manually" = "Η προηγούμενη έκδοση επαναφέρθηκε, αλλά η εκκίνηση δεν επιβεβαιώθηκε· ανοίξτε το Tendedero χειροκίνητα";
+"Previous version restored, but could not relaunch; please open Clipline manually" = "Η προηγούμενη έκδοση επαναφέρθηκε, αλλά δεν μπόρεσε να ανοίξει· ανοίξτε το Clipline χειροκίνητα";
+"Previous version restored, but launch could not be confirmed; please open Clipline manually" = "Η προηγούμενη έκδοση επαναφέρθηκε, αλλά η εκκίνηση δεν επιβεβαιώθηκε· ανοίξτε το Clipline χειροκίνητα";
 "Release Notes" = "Σημειώσεις έκδοσης";
 "Remind Me Later" = "Υπενθύμιση αργότερα";
 "Requires macOS %@ (running %@)" = "Απαιτεί macOS %@ (τρέχον %@)";
@@ -292,12 +292,12 @@
 "Staged version changed before installation; existing version kept intact" = "Η προετοιμασμένη έκδοση άλλαξε πριν την εγκατάσταση· διατηρήθηκε η υπάρχουσα";
 "Target is a symlink: %@" = "Ο προορισμός είναι συμβολικός σύνδεσμος: %@";
 "Target is not a .app bundle: %@" = "Ο προορισμός δεν είναι πακέτο .app: %@";
-"Tendedero (Update Available)" = "Tendedero (Διαθέσιμη ενημέρωση)";
-"Tendedero Update Incomplete" = "Η ενημέρωση του Tendedero δεν ολοκληρώθηκε";
-"Tendedero is still running; existing version kept intact" = "Το Tendedero εκτελείται ακόμα· διατηρήθηκε η υπάρχουσα έκδοση";
-"Tendedero.app on disk changed during update; relaunch Tendedero and try again" = "Το Tendedero.app στον δίσκο άλλαξε κατά την ενημέρωση· επανεκκινήστε το Tendedero και δοκιμάστε ξανά";
-"Tendedero.app on disk differs from the running copy: %@" = "Το Tendedero.app στον δίσκο διαφέρει από το εκτελούμενο αντίγραφο: %@";
-"Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating." = "Το Tendedero.app αντικαταστάθηκε ή ξαναχτίστηκε μετά την εκκίνηση. Κλείστε και ανοίξτε ξανά το Tendedero πριν ενημερώσετε.";
+"Clipline (Update Available)" = "Clipline (Διαθέσιμη ενημέρωση)";
+"Clipline Update Incomplete" = "Η ενημέρωση του Clipline δεν ολοκληρώθηκε";
+"Clipline is still running; existing version kept intact" = "Το Clipline εκτελείται ακόμα· διατηρήθηκε η υπάρχουσα έκδοση";
+"Clipline.app on disk changed during update; relaunch Clipline and try again" = "Το Clipline.app στον δίσκο άλλαξε κατά την ενημέρωση· επανεκκινήστε το Clipline και δοκιμάστε ξανά";
+"Clipline.app on disk differs from the running copy: %@" = "Το Clipline.app στον δίσκο διαφέρει από το εκτελούμενο αντίγραφο: %@";
+"Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating." = "Το Clipline.app αντικαταστάθηκε ή ξαναχτίστηκε μετά την εκκίνηση. Κλείστε και ανοίξτε ξανά το Clipline πριν ενημερώσετε.";
 "The app inside the image is a symlink" = "Η εφαρμογή στην εικόνα είναι συμβολικός σύνδεσμος";
 "Try Again" = "Δοκιμή ξανά";
 "Unknown" = "Άγνωστο";

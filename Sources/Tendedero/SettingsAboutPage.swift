@@ -89,7 +89,7 @@ struct AboutSettingsPage: View {
                 .accessibilityHidden(true)
                 .padding(.bottom, 16)
 
-            Text("Tendedero")
+            Text("Clipline")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(TendederoSpecs.textColor)
                 .frame(height: 30)
@@ -169,7 +169,7 @@ struct AboutSettingsPage: View {
         case .installing:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(L("Installing. Tendedero will relaunch automatically."))
+                Text(L("Installing. Clipline will relaunch automatically."))
                     .font(.system(size: 12))
                     .foregroundColor(TendederoSpecs.textSecondary)
             }

@@ -3,8 +3,8 @@
    swift scripts/check-strings.swift to check. */
 
 /* AppDelegate */
-"Let Tendedero handle your screenshots?" = "क्या Tendedero आपके स्क्रीनशॉट संभाले?";
-"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Tendedero quits." = "स्क्रीनशॉट लेते ही वे रस्सी पर टँग जाएँगे, बिना तैरते थंबनेल के, और आपके डेस्कटॉप पर जमा नहीं होंगे। किसी को रखना हो तो उसे फ़ोल्डर में खींचें, या क्रॉस से हटा दें। आप इसे मेनू बार से बंद कर सकते हैं, और Tendedero बंद होने पर आपकी सेटिंग्स वापस आ जाती हैं।";
+"Let Clipline handle your screenshots?" = "क्या Clipline आपके स्क्रीनशॉट संभाले?";
+"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Clipline quits." = "स्क्रीनशॉट लेते ही वे रस्सी पर टँग जाएँगे, बिना तैरते थंबनेल के, और आपके डेस्कटॉप पर जमा नहीं होंगे। किसी को रखना हो तो उसे फ़ोल्डर में खींचें, या क्रॉस से हटा दें। आप इसे मेनू बार से बंद कर सकते हैं, और Clipline बंद होने पर आपकी सेटिंग्स वापस आ जाती हैं।";
 "Turn on" = "चालू करें";
 "Not now" = "अभी नहीं";
 "Hide line" = "रस्सी छिपाएँ";
@@ -20,9 +20,9 @@
 "Sounds" = "आवाज़ें";
 "Open at login" = "लॉगिन पर खोलें";
 "Check for Updates…" = "अपडेट देखें…";
-"Quit Tendedero" = "Tendedero बंद करें";
+"Quit Clipline" = "Clipline बंद करें";
 "Could not change the login setting" = "लॉगिन सेटिंग बदली नहीं जा सकी";
-"Move Tendedero to the Applications folder and try again." = "Tendedero को Applications फ़ोल्डर में ले जाएँ और फिर से कोशिश करें।";
+"Move Clipline to the Applications folder and try again." = "Clipline को Applications फ़ोल्डर में ले जाएँ और फिर से कोशिश करें।";
 "Keep on line" = "रस्सी पर रखें";
 "As many as fit" = "जितने आ सकें";
 "Also watch folders" = "फ़ोल्डर पर भी नज़र रखें";
@@ -50,7 +50,7 @@
 "Text" = "टेक्स्ट";
 "Links" = "लिंक";
 "Images you copy hang on the line too" = "आप जो तस्वीरें कॉपी करते हैं, वे भी रस्सी पर टँगती हैं";
-"Tendedero, hanging copied images" = "Tendedero, कॉपी की गई तस्वीरें टाँग रहा है";
+"Clipline, hanging copied images" = "Clipline, कॉपी की गई तस्वीरें टाँग रहा है";
 "The line is empty" = "रस्सी खाली है";
 "%d on the line" = "रस्सी पर %d";
 
@@ -89,11 +89,11 @@
 "%d selected" = "चयनित: %d";
 "Shift-click to select photos" = "फ़ोटो चुनने के लिए Shift दबाकर क्लिक करें";
 // Save availability
-"Save to Desktop (inbox or Desktop only)" = "डेस्कटॉप पर सहेजें (केवल Tendedero फ़ोल्डर या डेस्कटॉप)";
+"Save to Desktop (inbox or Desktop only)" = "डेस्कटॉप पर सहेजें (केवल Clipline फ़ोल्डर या डेस्कटॉप)";
 
 /* Open at login, offered on each install and update */
-"Open Tendedero at login?" = "क्या Tendedero लॉगिन पर खुले?";
-"Tendedero does not open when you log in, so after a restart the line is gone until you open it again." = "Tendedero लॉगिन करने पर नहीं खुलता, इसलिए रीस्टार्ट के बाद रस्सी तब तक नहीं दिखती जब तक आप इसे फिर से नहीं खोलते।";
+"Open Clipline at login?" = "क्या Clipline लॉगिन पर खुले?";
+"Clipline does not open when you log in, so after a restart the line is gone until you open it again." = "Clipline लॉगिन करने पर नहीं खुलता, इसलिए रीस्टार्ट के बाद रस्सी तब तक नहीं दिखती जब तक आप इसे फिर से नहीं खोलते।";
 
 /* Copied text */
 "Text you copy hangs on the line too" = "आप जो टेक्स्ट कॉपी करते हैं, वह भी रस्सी पर टँगता है";
@@ -109,7 +109,7 @@
 /* Screenshot location */
 "Screenshot location" = "स्क्रीनशॉट का स्थान";
 "Choose Folder…" = "फ़ोल्डर चुनें…";
-"Tendedero’s hidden folder" = "Tendedero का छिपा फ़ोल्डर";
+"Clipline’s hidden folder" = "Clipline का छिपा फ़ोल्डर";
 "Screenshots saved in a folder you choose stay there when you take them off the line." = "आपके चुने हुए फ़ोल्डर में सहेजे गए स्क्रीनशॉट रस्सी से उतारने पर भी वहीं रहते हैं।";
 "Could not use the screenshot folder" = "स्क्रीनशॉट फ़ोल्डर का उपयोग नहीं हो सका";
 "Choose a writable folder and try again." = "लिखने योग्य फ़ोल्डर चुनें और फिर से कोशिश करें।";
@@ -121,7 +121,7 @@
 "Whole menu bar" = "पूरा मेनू बार";
 "Top left corner" = "ऊपरी बायाँ कोना";
 "Top right corner" = "ऊपरी दायाँ कोना";
-"Tendedero icon only" = "सिर्फ़ Tendedero आइकन";
+"Clipline icon only" = "सिर्फ़ Clipline आइकन";
 "Nowhere (shortcut only)" = "कहीं नहीं (सिर्फ़ शॉर्टकट)";
 "Leave out the notch" = "नॉच को छोड़ दें";
 "Delay" = "देरी";
@@ -169,22 +169,22 @@
 "Only on this desktop" = "सिर्फ़ इसी डेस्कटॉप पर";
 
 /* ApplicationsInstaller */
-"Move Tendedero to Applications?" = "क्या Tendedero को Applications में ले जाएँ?";
-"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "स्वचालित अपडेट और लॉगिन पर खोलने की सुविधा भरोसेमंद रहे, इसके लिए Tendedero को Applications फ़ोल्डर में रखना सबसे बेहतर है।";
+"Move Clipline to Applications?" = "क्या Clipline को Applications में ले जाएँ?";
+"Clipline works best in the Applications folder so automatic updates and Open at Login stay reliable." = "स्वचालित अपडेट और लॉगिन पर खोलने की सुविधा भरोसेमंद रहे, इसके लिए Clipline को Applications फ़ोल्डर में रखना सबसे बेहतर है।";
 "Move to Applications" = "Applications में ले जाएँ";
-"Tendedero is already in Applications" = "Tendedero पहले से Applications में है";
+"Clipline is already in Applications" = "Clipline पहले से Applications में है";
 "Version %@ is currently running in Applications. Quit and replace it?" = "Applications में संस्करण %@ चल रहा है। क्या इसे बंद करके बदल दें?";
 "Replace the existing version (%@) in Applications?" = "क्या Applications में मौजूद संस्करण (%@) को बदल दें?";
-"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Applications में Tendedero की एक अन्य कॉपी चल रही है। क्या उसे बंद करके बदल दें?";
-"Replace the existing Tendedero.app in Applications?" = "क्या Applications में मौजूद Tendedero.app को बदल दें?";
+"Another copy of Clipline is currently running in Applications. Quit and replace it?" = "Applications में Clipline की एक अन्य कॉपी चल रही है। क्या उसे बंद करके बदल दें?";
+"Replace the existing Clipline.app in Applications?" = "क्या Applications में मौजूद Clipline.app को बदल दें?";
 "Replace" = "बदलें";
-"Could not move Tendedero to Applications" = "Tendedero को Applications में नहीं ले जाया जा सका";
-"You can drag Tendedero.app into the Applications folder manually." = "आप Tendedero.app को मैन्युअल रूप से Applications फ़ोल्डर में खींचकर डाल सकते हैं।";
+"Could not move Clipline to Applications" = "Clipline को Applications में नहीं ले जाया जा सका";
+"You can drag Clipline.app into the Applications folder manually." = "आप Clipline.app को मैन्युअल रूप से Applications फ़ोल्डर में खींचकर डाल सकते हैं।";
 "Continue" = "जारी रखें";
-"The current Tendedero.app bundle is incomplete." = "वर्तमान Tendedero.app बंडल अधूरा है।";
-"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Applications में चल रही Tendedero कॉपी बंद नहीं की जा सकी। कृपया इसे मैन्युअल रूप से बंद करके फिर प्रयास करें।";
+"The current Clipline.app bundle is incomplete." = "वर्तमान Clipline.app बंडल अधूरा है।";
+"Could not quit the existing Clipline copy in Applications. Quit it manually and try again." = "Applications में चल रही Clipline कॉपी बंद नहीं की जा सकी। कृपया इसे मैन्युअल रूप से बंद करके फिर प्रयास करें।";
 "Administrator authorization failed." = "व्यवस्थापक प्रमाणीकरण विफल रहा।";
-"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendedero को Applications में ले जाया गया, लेकिन यह अपने-आप पुनः चालू नहीं हो सका।";
+"Moved Clipline to Applications, but could not relaunch it automatically." = "Clipline को Applications में ले जाया गया, लेकिन यह अपने-आप पुनः चालू नहीं हो सका।";
 "Copied app bundle is missing its executable." = "कॉपी किए गए ऐप बंडल में निष्पादन योग्य फ़ाइल नहीं है।";
 "Cancelled" = "रद्द किया गया";
 
@@ -192,7 +192,7 @@
 /* Settings, Updates, Motion & Drop-to-Hang */
 "Drop to hang" = "टाँगने के लिए छोड़ें";
 "Drop to pin" = "पिन करने के लिए छोड़ें";
-"Tendedero Settings" = "Tendedero सेटिंग्स";
+"Clipline Settings" = "Clipline सेटिंग्स";
 "Settings…" = "सेटिंग्स…";
 "General" = "सामान्य";
 "Sources" = "स्रोत";
@@ -204,7 +204,7 @@
 "Choose how large items appear on the line" = "रस्सी पर आइटम का आकार चुनें";
 "Show a larger preview when pointing at a card" = "कार्ड पर पॉइंटर ले जाने पर बड़ा प्रीव्यू दिखाएँ";
 "Play sound effects when hanging or taking items down" = "आइटम टाँगते या उतारते समय ध्वनि चलाएँ";
-"Start Tendedero automatically when you log in" = "लॉग इन करने पर Tendedero अपने-आप शुरू हो";
+"Start Clipline automatically when you log in" = "लॉग इन करने पर Clipline अपने-आप शुरू हो";
 "Open at login needs approval in System Settings." = "लॉग इन पर खोलने के लिए सिस्टम सेटिंग्स में अनुमति आवश्यक है।";
 "Open System Settings" = "सिस्टम सेटिंग्स खोलें";
 "Choose where screenshots, watched folders, and copied items come from." = "चुनें कि स्क्रीनशॉट, निगरानी वाले फ़ोल्डर और कॉपी आइटम कहाँ से आएँ।";
@@ -235,7 +235,7 @@
 "Screenshots, copied images, text, and links hung neatly at the top of your screen." = "स्क्रीनशॉट, कॉपी की गई छवियाँ, टेक्स्ट और लिंक आपकी स्क्रीन के ऊपर सलीके से टँगे रहते हैं।";
 "(no output)" = "(कोई आउटपुट नहीं)";
 "; " = "; ";
-"A New Version of Tendedero is Available" = "Tendedero का नया संस्करण उपलब्ध है";
+"A New Version of Clipline is Available" = "Clipline का नया संस्करण उपलब्ध है";
 "Bundle failed signature verification" = "बंडल हस्ताक्षर सत्यापन विफल रहा";
 "Bundle has no main executable" = "बंडल में मुख्य निष्पादन योग्य फ़ाइल नहीं है";
 "Bundle identifier is %@, expected %@" = "बंडल पहचानकर्ता %@ है, अपेक्षित %@";
@@ -253,7 +253,7 @@
 "Could not mount disk image: %@" = "डिस्क इमेज माउंट नहीं हो सकी: %@";
 "Could not parse release metadata: %@" = "रिलीज़ मेटाडेटा पढ़ा नहीं जा सका: %@";
 "Could not prepare installer script: %@" = "इंस्टॉलर स्क्रिप्ट तैयार नहीं हो सकी: %@";
-"Could not read Tendedero.app on disk. Quit and relaunch Tendedero before updating." = "डिस्क पर Tendedero.app पढ़ा नहीं जा सका। अपडेट से पहले Tendedero बंद करके फिर खोलें।";
+"Could not read Clipline.app on disk. Quit and relaunch Clipline before updating." = "डिस्क पर Clipline.app पढ़ा नहीं जा सका। अपडेट से पहले Clipline बंद करके फिर खोलें।";
 "Could not read disk image contents" = "डिस्क इमेज की सामग्री नहीं पढ़ी जा सकी";
 "Could not restore previous version; please reinstall manually from DMG" = "पिछला संस्करण बहाल नहीं हो सका; कृपया DMG से मैन्युअल रूप से पुनः इंस्टॉल करें";
 "Could not stage new version: %@" = "नया संस्करण तैयार नहीं हो सका: %@";
@@ -262,12 +262,12 @@
 "Download failed: %@" = "डाउनलोड विफल: %@";
 "Download for %@ has no official checksum; verification stopped" = "%@ के डाउनलोड में आधिकारिक चेकसम नहीं है; सत्यापन रोका गया";
 "Downloading %d%%" = "डाउनलोड हो रहा है %d%%";
-"Expected 1 Tendedero.app in image, found %d" = "इमेज में 1 Tendedero.app अपेक्षित था, %d मिले";
+"Expected 1 Clipline.app in image, found %d" = "इमेज में 1 Clipline.app अपेक्षित था, %d मिले";
 "GitHub returned HTTP %d" = "GitHub ने HTTP %d लौटाया";
 "GitHub returned no releases" = "GitHub ने कोई रिलीज़ नहीं लौटाई";
 "Installation did not complete: %@" = "इंस्टॉलेशन पूरा नहीं हुआ: %@";
 "Installation failed: %@" = "इंस्टॉलेशन विफल: %@";
-"Installing. Tendedero will relaunch automatically." = "इंस्टॉल हो रहा है। Tendedero अपने-आप फिर से खुलेगा।";
+"Installing. Clipline will relaunch automatically." = "इंस्टॉल हो रहा है। Clipline अपने-आप फिर से खुलेगा।";
 "Invalid download URL" = "अमान्य डाउनलोड URL";
 "Invalid package: %@" = "अमान्य पैकेज: %@";
 "New version exited shortly after launch" = "नया संस्करण खुलने के तुरंत बाद बंद हो गया";
@@ -281,8 +281,8 @@
 "Open GitHub Repository" = "GitHub रिपॉज़िटरी खोलें";
 "Package architectures %@ do not include %@" = "पैकेज आर्किटेक्चर %@ में %@ शामिल नहीं है";
 "Previous version restored and relaunched" = "पिछला संस्करण बहाल कर पुनः खोला गया";
-"Previous version restored, but could not relaunch; please open Tendedero manually" = "पिछला संस्करण बहाल हो गया, पर फिर से खुल नहीं सका; कृपया Tendedero मैन्युअल रूप से खोलें";
-"Previous version restored, but launch could not be confirmed; please open Tendedero manually" = "पिछला संस्करण बहाल हो गया, पर लॉन्च की पुष्टि नहीं हो सकी; कृपया Tendedero मैन्युअल रूप से खोलें";
+"Previous version restored, but could not relaunch; please open Clipline manually" = "पिछला संस्करण बहाल हो गया, पर फिर से खुल नहीं सका; कृपया Clipline मैन्युअल रूप से खोलें";
+"Previous version restored, but launch could not be confirmed; please open Clipline manually" = "पिछला संस्करण बहाल हो गया, पर लॉन्च की पुष्टि नहीं हो सकी; कृपया Clipline मैन्युअल रूप से खोलें";
 "Release Notes" = "रिलीज़ नोट्स";
 "Remind Me Later" = "बाद में याद दिलाएँ";
 "Requires macOS %@ (running %@)" = "macOS %@ आवश्यक है (वर्तमान %@)";
@@ -294,12 +294,12 @@
 "Staged version changed before installation; existing version kept intact" = "इंस्टॉल से पहले तैयार संस्करण बदल गया; मौजूदा संस्करण सुरक्षित रखा गया";
 "Target is a symlink: %@" = "लक्ष्य एक सिमलिंक है: %@";
 "Target is not a .app bundle: %@" = "लक्ष्य .app बंडल नहीं है: %@";
-"Tendedero (Update Available)" = "Tendedero (अपडेट उपलब्ध)";
-"Tendedero Update Incomplete" = "Tendedero अपडेट अधूरा";
-"Tendedero is still running; existing version kept intact" = "Tendedero अभी भी चल रहा है; मौजूदा संस्करण सुरक्षित रखा गया";
-"Tendedero.app on disk changed during update; relaunch Tendedero and try again" = "अपडेट के दौरान डिस्क पर Tendedero.app बदल गया; Tendedero को फिर से खोलकर प्रयास करें";
-"Tendedero.app on disk differs from the running copy: %@" = "डिस्क पर Tendedero.app चल रही प्रति से भिन्न है: %@";
-"Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating." = "खुलने के बाद Tendedero.app बदल या रीबिल्ड हो गया। अपडेट से पहले बंद करके फिर से खोलें।";
+"Clipline (Update Available)" = "Clipline (अपडेट उपलब्ध)";
+"Clipline Update Incomplete" = "Clipline अपडेट अधूरा";
+"Clipline is still running; existing version kept intact" = "Clipline अभी भी चल रहा है; मौजूदा संस्करण सुरक्षित रखा गया";
+"Clipline.app on disk changed during update; relaunch Clipline and try again" = "अपडेट के दौरान डिस्क पर Clipline.app बदल गया; Clipline को फिर से खोलकर प्रयास करें";
+"Clipline.app on disk differs from the running copy: %@" = "डिस्क पर Clipline.app चल रही प्रति से भिन्न है: %@";
+"Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating." = "खुलने के बाद Clipline.app बदल या रीबिल्ड हो गया। अपडेट से पहले बंद करके फिर से खोलें।";
 "The app inside the image is a symlink" = "इमेज के अंदर का ऐप एक सिमलिंक है";
 "Try Again" = "फिर प्रयास करें";
 "Unknown" = "अज्ञात";

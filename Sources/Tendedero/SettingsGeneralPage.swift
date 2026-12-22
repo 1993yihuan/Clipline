@@ -76,7 +76,7 @@ struct GeneralSettingsPage: View {
                         VStack(alignment: .leading, spacing: 8) {
                             SettingsToggleRow(
                                 title: L("Open at login"),
-                                subtitle: L("Start Tendedero automatically when you log in"),
+                                subtitle: L("Start Clipline automatically when you log in"),
                                 isOn: Binding(
                                     get: { store.snapshot.openAtLogin },
                                     set: { store.setOpenAtLogin($0) }

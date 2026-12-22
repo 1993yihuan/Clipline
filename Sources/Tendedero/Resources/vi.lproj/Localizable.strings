@@ -1,8 +1,8 @@
 /* Vietnamese. */
 
 /* AppDelegate */
-"Let Tendedero handle your screenshots?" = "Cho phép Tendedero quản lý ảnh chụp màn hình?";
-"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Tendedero quits." = "Ảnh chụp màn hình sẽ được treo ngay lên dây phơi khi bạn chụp, không hiện hình thu nhỏ nổi và không chất đống trên Màn hình nền. Kéo ảnh vào thư mục để giữ lại, hoặc bấm dấu chéo để bỏ đi. Bạn có thể tắt tùy chọn này trên thanh menu, và cài đặt cũ sẽ được khôi phục khi thoát Tendedero.";
+"Let Clipline handle your screenshots?" = "Cho phép Clipline quản lý ảnh chụp màn hình?";
+"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Clipline quits." = "Ảnh chụp màn hình sẽ được treo ngay lên dây phơi khi bạn chụp, không hiện hình thu nhỏ nổi và không chất đống trên Màn hình nền. Kéo ảnh vào thư mục để giữ lại, hoặc bấm dấu chéo để bỏ đi. Bạn có thể tắt tùy chọn này trên thanh menu, và cài đặt cũ sẽ được khôi phục khi thoát Clipline.";
 "Turn on" = "Bật";
 "Not now" = "Để sau";
 "Hide line" = "Ẩn dây phơi";
@@ -18,9 +18,9 @@
 "Sounds" = "Âm thanh";
 "Open at login" = "Mở khi đăng nhập";
 "Check for Updates…" = "Kiểm tra bản cập nhật…";
-"Quit Tendedero" = "Thoát Tendedero";
+"Quit Clipline" = "Thoát Clipline";
 "Could not change the login setting" = "Không thể thay đổi cài đặt mở khi đăng nhập";
-"Move Tendedero to the Applications folder and try again." = "Hãy chuyển Tendedero vào thư mục Ứng dụng rồi thử lại.";
+"Move Clipline to the Applications folder and try again." = "Hãy chuyển Clipline vào thư mục Ứng dụng rồi thử lại.";
 "Keep on line" = "Giữ trên dây";
 "As many as fit" = "Vừa đủ chiều ngang";
 "Also watch folders" = "Theo dõi thêm thư mục";
@@ -46,7 +46,7 @@
 "Text" = "Văn bản";
 "Links" = "Liên kết";
 "Images you copy hang on the line too" = "Hình ảnh bạn sao chép cũng được treo lên dây";
-"Tendedero, hanging copied images" = "Tendedero, đang treo hình ảnh đã sao chép";
+"Clipline, hanging copied images" = "Clipline, đang treo hình ảnh đã sao chép";
 "The line is empty" = "Dây phơi trống";
 "%d on the line" = "%d mục trên dây";
 
@@ -85,11 +85,11 @@
 "%d selected" = "Đã chọn %d";
 "Shift-click to select photos" = "Nhấn Shift + nhấp để chọn ảnh";
 // Save availability
-"Save to Desktop (inbox or Desktop only)" = "Lưu vào Màn hình nền (chỉ mục từ Tendedero hoặc Màn hình nền)";
+"Save to Desktop (inbox or Desktop only)" = "Lưu vào Màn hình nền (chỉ mục từ Clipline hoặc Màn hình nền)";
 
 /* Open at login, offered on each install and update */
-"Open Tendedero at login?" = "Mở Tendedero khi đăng nhập?";
-"Tendedero does not open when you log in, so after a restart the line is gone until you open it again." = "Tendedero chưa được bật mở cùng lúc đăng nhập, nên sau khi khởi động lại, dây phơi sẽ chưa xuất hiện cho đến khi bạn mở lại ứng dụng.";
+"Open Clipline at login?" = "Mở Clipline khi đăng nhập?";
+"Clipline does not open when you log in, so after a restart the line is gone until you open it again." = "Clipline chưa được bật mở cùng lúc đăng nhập, nên sau khi khởi động lại, dây phơi sẽ chưa xuất hiện cho đến khi bạn mở lại ứng dụng.";
 
 /* Copied text */
 "Text you copy hangs on the line too" = "Văn bản bạn sao chép cũng được treo lên dây";
@@ -109,7 +109,7 @@
 /* Screenshot location */
 "Screenshot location" = "Vị trí ảnh chụp";
 "Choose Folder…" = "Chọn thư mục…";
-"Tendedero’s hidden folder" = "Thư mục ẩn của Tendedero";
+"Clipline’s hidden folder" = "Thư mục ẩn của Clipline";
 "Screenshots saved in a folder you choose stay there when you take them off the line." = "Ảnh chụp lưu trong thư mục bạn chọn vẫn ở đó khi bạn gỡ chúng khỏi dây.";
 "Could not use the screenshot folder" = "Không thể dùng thư mục ảnh chụp";
 "Choose a writable folder and try again." = "Hãy chọn một thư mục có thể ghi và thử lại.";
@@ -121,7 +121,7 @@
 "Whole menu bar" = "Toàn bộ thanh menu";
 "Top left corner" = "Góc trên bên trái";
 "Top right corner" = "Góc trên bên phải";
-"Tendedero icon only" = "Chỉ biểu tượng Tendedero";
+"Clipline icon only" = "Chỉ biểu tượng Clipline";
 "Nowhere (shortcut only)" = "Không ở đâu (chỉ phím tắt)";
 "Leave out the notch" = "Bỏ qua tai thỏ";
 "Delay" = "Độ trễ";
@@ -169,22 +169,22 @@
 "Only on this desktop" = "Chỉ trên màn hình nền này";
 
 /* ApplicationsInstaller */
-"Move Tendedero to Applications?" = "Di chuyển Tendedero vào Ứng dụng?";
-"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero hoạt động tốt nhất trong thư mục Ứng dụng để cập nhật tự động và Mở khi đăng nhập luôn ổn định.";
+"Move Clipline to Applications?" = "Di chuyển Clipline vào Ứng dụng?";
+"Clipline works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Clipline hoạt động tốt nhất trong thư mục Ứng dụng để cập nhật tự động và Mở khi đăng nhập luôn ổn định.";
 "Move to Applications" = "Di chuyển vào Ứng dụng";
-"Tendedero is already in Applications" = "Tendedero đã có trong Ứng dụng";
+"Clipline is already in Applications" = "Clipline đã có trong Ứng dụng";
 "Version %@ is currently running in Applications. Quit and replace it?" = "Phiên bản %@ đang chạy trong Ứng dụng. Thoát và thay thế?";
 "Replace the existing version (%@) in Applications?" = "Thay thế phiên bản hiện có (%@) trong Ứng dụng?";
-"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Một bản Tendedero khác đang chạy trong Ứng dụng. Thoát và thay thế?";
-"Replace the existing Tendedero.app in Applications?" = "Thay thế Tendedero.app hiện có trong Ứng dụng?";
+"Another copy of Clipline is currently running in Applications. Quit and replace it?" = "Một bản Clipline khác đang chạy trong Ứng dụng. Thoát và thay thế?";
+"Replace the existing Clipline.app in Applications?" = "Thay thế Clipline.app hiện có trong Ứng dụng?";
 "Replace" = "Thay thế";
-"Could not move Tendedero to Applications" = "Không thể di chuyển Tendedero vào Ứng dụng";
-"You can drag Tendedero.app into the Applications folder manually." = "Bạn có thể kéo Tendedero.app vào thư mục Ứng dụng theo cách thủ công.";
+"Could not move Clipline to Applications" = "Không thể di chuyển Clipline vào Ứng dụng";
+"You can drag Clipline.app into the Applications folder manually." = "Bạn có thể kéo Clipline.app vào thư mục Ứng dụng theo cách thủ công.";
 "Continue" = "Tiếp tục";
-"The current Tendedero.app bundle is incomplete." = "Gói Tendedero.app hiện tại không đầy đủ.";
-"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Không thể thoát bản Tendedero đang chạy trong Ứng dụng. Hãy thoát thủ công và thử lại.";
+"The current Clipline.app bundle is incomplete." = "Gói Clipline.app hiện tại không đầy đủ.";
+"Could not quit the existing Clipline copy in Applications. Quit it manually and try again." = "Không thể thoát bản Clipline đang chạy trong Ứng dụng. Hãy thoát thủ công và thử lại.";
 "Administrator authorization failed." = "Xác thực quản trị viên thất bại.";
-"Moved Tendedero to Applications, but could not relaunch it automatically." = "Đã chuyển Tendedero vào Ứng dụng, nhưng không thể tự khởi chạy lại.";
+"Moved Clipline to Applications, but could not relaunch it automatically." = "Đã chuyển Clipline vào Ứng dụng, nhưng không thể tự khởi chạy lại.";
 "Copied app bundle is missing its executable." = "Gói ứng dụng đã sao chép thiếu tệp thực thi.";
 "Cancelled" = "Đã hủy";
 
@@ -192,7 +192,7 @@
 /* Settings, Updates, Motion & Drop-to-Hang */
 "Drop to hang" = "Thả để treo lên dây";
 "Drop to pin" = "Thả để ghim lại";
-"Tendedero Settings" = "Cài đặt Tendedero";
+"Clipline Settings" = "Cài đặt Clipline";
 "Settings…" = "Cài đặt…";
 "General" = "Chung";
 "Sources" = "Nguồn";
@@ -204,7 +204,7 @@
 "Choose how large items appear on the line" = "Chọn kích thước các mục trên dây";
 "Show a larger preview when pointing at a card" = "Hiển thị bản xem trước lớn hơn khi trỏ vào thẻ";
 "Play sound effects when hanging or taking items down" = "Phát hiệu ứng âm thanh khi treo hoặc gỡ mục";
-"Start Tendedero automatically when you log in" = "Tự động mở Tendedero khi đăng nhập";
+"Start Clipline automatically when you log in" = "Tự động mở Clipline khi đăng nhập";
 "Open at login needs approval in System Settings." = "Mở khi đăng nhập cần được chấp thuận trong Cài đặt Hệ thống.";
 "Open System Settings" = "Mở Cài đặt Hệ thống";
 "Choose where screenshots, watched folders, and copied items come from." = "Chọn nguồn ảnh chụp màn hình, thư mục theo dõi và mục đã sao chép.";
@@ -235,7 +235,7 @@
 "Screenshots, copied images, text, and links hung neatly at the top of your screen." = "Ảnh chụp màn hình, hình ảnh, văn bản và liên kết được treo gọn ở cạnh trên màn hình.";
 "(no output)" = "(không có đầu ra)";
 "; " = "; ";
-"A New Version of Tendedero is Available" = "Đã có phiên bản Tendedero mới";
+"A New Version of Clipline is Available" = "Đã có phiên bản Clipline mới";
 "Bundle failed signature verification" = "Gói ứng dụng không qua được bước kiểm tra chữ ký";
 "Bundle has no main executable" = "Gói không có tệp thực thi chính";
 "Bundle identifier is %@, expected %@" = "Mã định danh gói là %@, mong đợi %@";
@@ -253,7 +253,7 @@
 "Could not mount disk image: %@" = "Không thể gắn ảnh đĩa: %@";
 "Could not parse release metadata: %@" = "Không thể phân tích siêu dữ liệu bản phát hành: %@";
 "Could not prepare installer script: %@" = "Không thể chuẩn bị tập lệnh cài đặt: %@";
-"Could not read Tendedero.app on disk. Quit and relaunch Tendedero before updating." = "Không thể đọc Tendedero.app trên đĩa. Hãy thoát và mở lại Tendedero trước khi cập nhật.";
+"Could not read Clipline.app on disk. Quit and relaunch Clipline before updating." = "Không thể đọc Clipline.app trên đĩa. Hãy thoát và mở lại Clipline trước khi cập nhật.";
 "Could not read disk image contents" = "Không thể đọc nội dung ảnh đĩa";
 "Could not restore previous version; please reinstall manually from DMG" = "Không thể khôi phục phiên bản trước; vui lòng cài lại thủ công từ DMG";
 "Could not stage new version: %@" = "Không thể chuẩn bị phiên bản mới: %@";
@@ -262,12 +262,12 @@
 "Download failed: %@" = "Tải xuống thất bại: %@";
 "Download for %@ has no official checksum; verification stopped" = "Bản tải cho %@ không có mã kiểm tra chính thức; đã dừng xác minh";
 "Downloading %d%%" = "Đang tải %d%%";
-"Expected 1 Tendedero.app in image, found %d" = "Mong đợi 1 Tendedero.app trong ảnh đĩa, tìm thấy %d";
+"Expected 1 Clipline.app in image, found %d" = "Mong đợi 1 Clipline.app trong ảnh đĩa, tìm thấy %d";
 "GitHub returned HTTP %d" = "GitHub trả về mã HTTP %d";
 "GitHub returned no releases" = "GitHub không trả về bản phát hành nào";
 "Installation did not complete: %@" = "Quá trình cài đặt chưa hoàn tất: %@";
 "Installation failed: %@" = "Cài đặt thất bại: %@";
-"Installing. Tendedero will relaunch automatically." = "Đang cài đặt. Tendedero sẽ tự động mở lại.";
+"Installing. Clipline will relaunch automatically." = "Đang cài đặt. Clipline sẽ tự động mở lại.";
 "Invalid download URL" = "URL tải xuống không hợp lệ";
 "Invalid package: %@" = "Gói không hợp lệ: %@";
 "New version exited shortly after launch" = "Phiên bản mới đã thoát ngay sau khi mở";
@@ -281,8 +281,8 @@
 "Open GitHub Repository" = "Mở kho lưu trữ GitHub";
 "Package architectures %@ do not include %@" = "Kiến trúc gói %@ không bao gồm %@";
 "Previous version restored and relaunched" = "Đã khôi phục và mở lại phiên bản trước";
-"Previous version restored, but could not relaunch; please open Tendedero manually" = "Đã khôi phục phiên bản trước nhưng không thể tự mở lại; vui lòng mở Tendedero thủ công";
-"Previous version restored, but launch could not be confirmed; please open Tendedero manually" = "Đã khôi phục phiên bản trước nhưng không thể xác nhận đã mở; vui lòng mở Tendedero thủ công";
+"Previous version restored, but could not relaunch; please open Clipline manually" = "Đã khôi phục phiên bản trước nhưng không thể tự mở lại; vui lòng mở Clipline thủ công";
+"Previous version restored, but launch could not be confirmed; please open Clipline manually" = "Đã khôi phục phiên bản trước nhưng không thể xác nhận đã mở; vui lòng mở Clipline thủ công";
 "Release Notes" = "Ghi chú phát hành";
 "Remind Me Later" = "Nhắc tôi sau";
 "Requires macOS %@ (running %@)" = "Yêu cầu macOS %@ (đang chạy %@)";
@@ -294,12 +294,12 @@
 "Staged version changed before installation; existing version kept intact" = "Phiên bản chuẩn bị đã thay đổi trước khi cài; giữ nguyên phiên bản hiện tại";
 "Target is a symlink: %@" = "Đích là liên kết tượng trưng: %@";
 "Target is not a .app bundle: %@" = "Đích không phải là gói .app: %@";
-"Tendedero (Update Available)" = "Tendedero (Có bản cập nhật)";
-"Tendedero Update Incomplete" = "Cập nhật Tendedero chưa hoàn tất";
-"Tendedero is still running; existing version kept intact" = "Tendedero vẫn đang chạy; giữ nguyên phiên bản hiện tại";
-"Tendedero.app on disk changed during update; relaunch Tendedero and try again" = "Tendedero.app trên đĩa đã thay đổi khi cập nhật; mở lại Tendedero rồi thử lại";
-"Tendedero.app on disk differs from the running copy: %@" = "Tendedero.app trên đĩa khác với bản đang chạy: %@";
-"Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating." = "Tendedero.app đã bị thay thế hoặc biên dịch lại sau khi mở. Hãy thoát và mở lại Tendedero trước khi cập nhật.";
+"Clipline (Update Available)" = "Clipline (Có bản cập nhật)";
+"Clipline Update Incomplete" = "Cập nhật Clipline chưa hoàn tất";
+"Clipline is still running; existing version kept intact" = "Clipline vẫn đang chạy; giữ nguyên phiên bản hiện tại";
+"Clipline.app on disk changed during update; relaunch Clipline and try again" = "Clipline.app trên đĩa đã thay đổi khi cập nhật; mở lại Clipline rồi thử lại";
+"Clipline.app on disk differs from the running copy: %@" = "Clipline.app trên đĩa khác với bản đang chạy: %@";
+"Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating." = "Clipline.app đã bị thay thế hoặc biên dịch lại sau khi mở. Hãy thoát và mở lại Clipline trước khi cập nhật.";
 "The app inside the image is a symlink" = "Ứng dụng bên trong ảnh đĩa là liên kết tượng trưng";
 "Try Again" = "Thử lại";
 "Unknown" = "Không rõ";

@@ -68,7 +68,7 @@ enum StatusItemBadgeRenderer {
             return true
         }
         image.isTemplate = false
-        image.accessibilityDescription = L("Tendedero (Update Available)")
+        image.accessibilityDescription = L("Clipline (Update Available)")
         return image
     }
 }

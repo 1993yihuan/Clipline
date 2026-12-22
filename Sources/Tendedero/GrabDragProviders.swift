@@ -56,12 +56,20 @@ final class SecretDragProvider: NSObject, NSPasteboardItemDataProvider {
         let top = NSScreen.screens.map(\.frame.maxY).max() ?? 0
         let point = CGPoint(x: mouse.x, y: top - mouse.y)
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
+        return isOverFinder(point: point, windows: windows, selfPID: ProcessInfo.processInfo.processIdentifier)
+    }
+
+    static func isOverFinder(point: CGPoint, windows: [[String: Any]], selfPID: pid_t) -> Bool {
         for window in windows {
+            if let ownerPID = (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
+               ownerPID == selfPID {
+                continue
+            }
             guard let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
                   CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0).contains(point),
                   (window[kCGWindowAlpha as String] as? CGFloat ?? 1) > 0,
                   let owner = window[kCGWindowOwnerName as String] as? String,
-                  owner != "Tendedero" else { continue }
+                  owner != "Clipline", owner != "Tendedero" else { continue }
             // The drag image and the menu bar sit above everything; skip them.
             if owner == "Window Server" || owner == "Dock" && (window[kCGWindowLayer as String] as? Int ?? 0) > 0 { continue }
             return owner == "Finder"

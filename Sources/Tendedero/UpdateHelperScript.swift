@@ -9,11 +9,11 @@ enum UpdateHelperScript {
             "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
         }
         let msgRollback0 = shSingleQuoted(L("Previous version restored and relaunched"))
-        let msgRollback2 = shSingleQuoted(L("Previous version restored, but could not relaunch; please open Tendedero manually"))
-        let msgRollback3 = shSingleQuoted(L("Previous version restored, but launch could not be confirmed; please open Tendedero manually"))
+        let msgRollback2 = shSingleQuoted(L("Previous version restored, but could not relaunch; please open Clipline manually"))
+        let msgRollback3 = shSingleQuoted(L("Previous version restored, but launch could not be confirmed; please open Clipline manually"))
         let msgRollbackOther = shSingleQuoted(L("Could not restore previous version; please reinstall manually from DMG"))
-        let msgNotReplaced = shSingleQuoted(L("Tendedero is still running; existing version kept intact"))
-        let msgTargetChanged = shSingleQuoted(L("Tendedero.app on disk changed during update; relaunch Tendedero and try again"))
+        let msgNotReplaced = shSingleQuoted(L("Clipline is still running; existing version kept intact"))
+        let msgTargetChanged = shSingleQuoted(L("Clipline.app on disk changed during update; relaunch Clipline and try again"))
         let msgStagedChanged = shSingleQuoted(L("Staged version changed before installation; existing version kept intact"))
         let msgBackupFailed = shSingleQuoted(L("Could not back up previous version; existing version kept intact"))
         let msgSignatureFailed = shSingleQuoted(L("New version failed signature verification"))

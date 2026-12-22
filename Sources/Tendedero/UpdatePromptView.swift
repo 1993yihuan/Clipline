@@ -89,7 +89,7 @@ struct UpdatePromptView: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(L("A New Version of Tendedero is Available"))
+                Text(L("A New Version of Clipline is Available"))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(TendederoSpecs.textColor)
                 HStack(spacing: 6) {
@@ -129,7 +129,7 @@ struct UpdatePromptView: View {
         case .installing:
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
-                Text(L("Installing. Tendedero will relaunch automatically."))
+                Text(L("Installing. Clipline will relaunch automatically."))
                     .font(.system(size: 12.5))
                     .foregroundStyle(TendederoSpecs.textSecondary)
                 Spacer()

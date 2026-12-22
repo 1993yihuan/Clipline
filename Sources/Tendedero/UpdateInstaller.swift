@@ -22,7 +22,7 @@ enum UpdateInstaller {
     static func makeNotifyScript(in directory: URL) -> URL? {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let script = directory.appendingPathComponent("notify.sh")
-        let alertTitle = L("Tendedero Update Incomplete")
+        let alertTitle = L("Clipline Update Incomplete")
         let escapedAlertTitle = alertTitle
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
@@ -82,7 +82,7 @@ enum UpdateInstaller {
         }
         let apps = entries.filter { $0.pathExtension == "app" }
         guard apps.count == 1, let source = apps.first else {
-            return .failure(.invalidPackage(String(format: L("Expected 1 Tendedero.app in image, found %d"), apps.count)))
+            return .failure(.invalidPackage(String(format: L("Expected 1 Clipline.app in image, found %d"), apps.count)))
         }
         let values = try? source.resourceValues(forKeys: [.isSymbolicLinkKey])
         guard values?.isSymbolicLink != true else {
@@ -234,9 +234,9 @@ enum UpdateInstaller {
         case 0:
             return .success(())
         case 4:
-            return .failure(.installFailed(L("Tendedero is still running; existing version kept intact")))
+            return .failure(.installFailed(L("Clipline is still running; existing version kept intact")))
         case 7:
-            return .failure(.targetChanged(L("Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating.")))
+            return .failure(.targetChanged(L("Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating.")))
         default:
             return .failure(.installFailed(String(format: L("Installation did not complete: %@"), lastLine(of: output))))
         }

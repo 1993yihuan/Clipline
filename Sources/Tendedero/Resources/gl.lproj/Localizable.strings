@@ -1,8 +1,8 @@
 /* Galician. */
 
 /* AppDelegate */
-"Let Tendedero handle your screenshots?" = "Queres que Tendedero se encargue das túas capturas?";
-"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Tendedero quits." = "As capturas penduraranse na corda no intre en que as fagas, sen a miniatura flotante, e non se amontoarán no Escritorio. Arrastra unha a un cartafol para gardala, ou descártaa coa cruz. Podes desactivalo dende a barra de menús, e os teus axustes volven ser os de antes ao saír de Tendedero.";
+"Let Clipline handle your screenshots?" = "Queres que Clipline se encargue das túas capturas?";
+"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Clipline quits." = "As capturas penduraranse na corda no intre en que as fagas, sen a miniatura flotante, e non se amontoarán no Escritorio. Arrastra unha a un cartafol para gardala, ou descártaa coa cruz. Podes desactivalo dende a barra de menús, e os teus axustes volven ser os de antes ao saír de Clipline.";
 "Turn on" = "Activar";
 "Not now" = "Agora non";
 "Hide line" = "Ocultar a corda";
@@ -18,9 +18,9 @@
 "Sounds" = "Sons";
 "Open at login" = "Abrir ao iniciar sesión";
 "Check for Updates…" = "Buscar actualizacións…";
-"Quit Tendedero" = "Saír de Tendedero";
+"Quit Clipline" = "Saír de Clipline";
 "Could not change the login setting" = "Non se puido cambiar o inicio de sesión";
-"Move Tendedero to the Applications folder and try again." = "Move Tendedero ao cartafol Aplicacións e téntao de novo.";
+"Move Clipline to the Applications folder and try again." = "Move Clipline ao cartafol Aplicacións e téntao de novo.";
 "Keep on line" = "Gardar na corda";
 "As many as fit" = "As que caiban";
 "Also watch folders" = "Vixiar tamén cartafoles";
@@ -48,7 +48,7 @@
 "Text" = "Texto";
 "Links" = "Ligazóns";
 "Images you copy hang on the line too" = "As imaxes que copias tamén se penduran";
-"Tendedero, hanging copied images" = "Tendedero, pendurando imaxes copiadas";
+"Clipline, hanging copied images" = "Clipline, pendurando imaxes copiadas";
 "The line is empty" = "A corda está baleira";
 "%d on the line" = "%d na corda";
 
@@ -87,11 +87,11 @@
 "%d selected" = "Selección: %d";
 "Shift-click to select photos" = "Maiús-clic para seleccionar fotos";
 // Save availability
-"Save to Desktop (inbox or Desktop only)" = "Gardar no escritorio (só cartafol de Tendedero ou escritorio)";
+"Save to Desktop (inbox or Desktop only)" = "Gardar no escritorio (só cartafol de Clipline ou escritorio)";
 
 /* Open at login, offered on each install and update */
-"Open Tendedero at login?" = "Abrir Tendedero ao iniciar sesión?";
-"Tendedero does not open when you log in, so after a restart the line is gone until you open it again." = "Tendedero non se abre ao iniciar sesión, así que despois de reiniciar a corda non está ata que o volvas abrir.";
+"Open Clipline at login?" = "Abrir Clipline ao iniciar sesión?";
+"Clipline does not open when you log in, so after a restart the line is gone until you open it again." = "Clipline non se abre ao iniciar sesión, así que despois de reiniciar a corda non está ata que o volvas abrir.";
 
 /* Copied text */
 "Text you copy hangs on the line too" = "O texto que copias tamén se pendura";
@@ -107,7 +107,7 @@
 /* Screenshot location */
 "Screenshot location" = "Localización das capturas";
 "Choose Folder…" = "Escoller cartafol…";
-"Tendedero’s hidden folder" = "Cartafol oculto de Tendedero";
+"Clipline’s hidden folder" = "Cartafol oculto de Clipline";
 "Screenshots saved in a folder you choose stay there when you take them off the line." = "As capturas que se gardan nun cartafol escollido por ti quedan alí cando as descolgas.";
 "Could not use the screenshot folder" = "Non se puido usar o cartafol de capturas";
 "Choose a writable folder and try again." = "Escolle un cartafol no que se poida escribir e téntao de novo.";
@@ -119,7 +119,7 @@
 "Whole menu bar" = "Toda a barra de menús";
 "Top left corner" = "Esquina superior esquerda";
 "Top right corner" = "Esquina superior dereita";
-"Tendedero icon only" = "Só a icona de Tendedero";
+"Clipline icon only" = "Só a icona de Clipline";
 "Nowhere (shortcut only)" = "En ningún sitio (só co atallo)";
 "Leave out the notch" = "Excluír o notch";
 "Delay" = "Atraso";
@@ -167,22 +167,22 @@
 "Only on this desktop" = "Só neste escritorio";
 
 /* ApplicationsInstaller */
-"Move Tendedero to Applications?" = "Mover Tendedero a Aplicacións?";
-"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero funciona mellor no cartafol Aplicacións para que as actualizacións automáticas e Abrir ao iniciar sesión sexan fiables.";
+"Move Clipline to Applications?" = "Mover Clipline a Aplicacións?";
+"Clipline works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Clipline funciona mellor no cartafol Aplicacións para que as actualizacións automáticas e Abrir ao iniciar sesión sexan fiables.";
 "Move to Applications" = "Mover a Aplicacións";
-"Tendedero is already in Applications" = "Tendedero xa está en Aplicacións";
+"Clipline is already in Applications" = "Clipline xa está en Aplicacións";
 "Version %@ is currently running in Applications. Quit and replace it?" = "A versión %@ está executándose en Aplicacións. Saír e substituíla?";
 "Replace the existing version (%@) in Applications?" = "Substituír a versión existente (%@) en Aplicacións?";
-"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Outra copia de Tendedero está executándose en Aplicacións. Saír e substituíla?";
-"Replace the existing Tendedero.app in Applications?" = "Substituír o Tendedero.app existente en Aplicacións?";
+"Another copy of Clipline is currently running in Applications. Quit and replace it?" = "Outra copia de Clipline está executándose en Aplicacións. Saír e substituíla?";
+"Replace the existing Clipline.app in Applications?" = "Substituír o Clipline.app existente en Aplicacións?";
 "Replace" = "Substituír";
-"Could not move Tendedero to Applications" = "Non se puido mover Tendedero a Aplicacións";
-"You can drag Tendedero.app into the Applications folder manually." = "Podes arrastrar Tendedero.app manualmente ao cartafol Aplicacións.";
+"Could not move Clipline to Applications" = "Non se puido mover Clipline a Aplicacións";
+"You can drag Clipline.app into the Applications folder manually." = "Podes arrastrar Clipline.app manualmente ao cartafol Aplicacións.";
 "Continue" = "Continuar";
-"The current Tendedero.app bundle is incomplete." = "O paquete actual de Tendedero.app está incompleto.";
-"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Non se puido saír da copia de Tendedero en Aplicacións. Péchaa manualmente e téntao de novo.";
+"The current Clipline.app bundle is incomplete." = "O paquete actual de Clipline.app está incompleto.";
+"Could not quit the existing Clipline copy in Applications. Quit it manually and try again." = "Non se puido saír da copia de Clipline en Aplicacións. Péchaa manualmente e téntao de novo.";
 "Administrator authorization failed." = "Fallou a autorización de administrador.";
-"Moved Tendedero to Applications, but could not relaunch it automatically." = "Moveuse Tendedero a Aplicacións, pero non se puido reiniciar automaticamente.";
+"Moved Clipline to Applications, but could not relaunch it automatically." = "Moveuse Clipline a Aplicacións, pero non se puido reiniciar automaticamente.";
 "Copied app bundle is missing its executable." = "Ao paquete copiado fáltalle o seu executable.";
 "Cancelled" = "Cancelado";
 
@@ -190,7 +190,7 @@
 /* Settings, Updates, Motion & Drop-to-Hang */
 "Drop to hang" = "Solta para colgar";
 "Drop to pin" = "Solta para fixar";
-"Tendedero Settings" = "Axustes de Tendedero";
+"Clipline Settings" = "Axustes de Clipline";
 "Settings…" = "Axustes…";
 "General" = "Xeral";
 "Sources" = "Orixes";
@@ -202,7 +202,7 @@
 "Choose how large items appear on the line" = "Escolle o tamaño dos elementos no tendal";
 "Show a larger preview when pointing at a card" = "Mostrar vista previa maior ao apuntar a unha tarxeta";
 "Play sound effects when hanging or taking items down" = "Reproducir sons ao colgar ou descolgar elementos";
-"Start Tendedero automatically when you log in" = "Iniciar Tendedero automaticamente ao iniciar sesión";
+"Start Clipline automatically when you log in" = "Iniciar Clipline automaticamente ao iniciar sesión";
 "Open at login needs approval in System Settings." = "Abrir ao iniciar sesión require aprobación en Axustes do Sistema.";
 "Open System Settings" = "Abrir Axustes do Sistema";
 "Choose where screenshots, watched folders, and copied items come from." = "Escolle de onde veñen capturas, cartafoles vixiados e elementos copiados.";
@@ -233,7 +233,7 @@
 "Screenshots, copied images, text, and links hung neatly at the top of your screen." = "Capturas, imaxes copiadas, texto e ligazóns colgados ordenadamente na parte superior da pantalla.";
 "(no output)" = "(sen saída)";
 "; " = "; ";
-"A New Version of Tendedero is Available" = "Hai unha nova versión de Tendedero dispoñible";
+"A New Version of Clipline is Available" = "Hai unha nova versión de Clipline dispoñible";
 "Bundle failed signature verification" = "O paquete fallou a verificación de sinatura";
 "Bundle has no main executable" = "O paquete non ten executable principal";
 "Bundle identifier is %@, expected %@" = "O identificador do paquete é %@, agardábase %@";
@@ -251,7 +251,7 @@
 "Could not mount disk image: %@" = "Non se puido montar a imaxe de disco: %@";
 "Could not parse release metadata: %@" = "Non se puideron analizar os metadatos da versión: %@";
 "Could not prepare installer script: %@" = "Non se puido preparar o script de instalación: %@";
-"Could not read Tendedero.app on disk. Quit and relaunch Tendedero before updating." = "Non se puido ler Tendedero.app no disco. Sae e reabre Tendedero antes de actualizar.";
+"Could not read Clipline.app on disk. Quit and relaunch Clipline before updating." = "Non se puido ler Clipline.app no disco. Sae e reabre Clipline antes de actualizar.";
 "Could not read disk image contents" = "Non se puido ler o contido da imaxe de disco";
 "Could not restore previous version; please reinstall manually from DMG" = "Non se puido restaurar a versión anterior; reinstala manualmente desde o DMG";
 "Could not stage new version: %@" = "Non se puido preparar a nova versión: %@";
@@ -260,12 +260,12 @@
 "Download failed: %@" = "Erro na descarga: %@";
 "Download for %@ has no official checksum; verification stopped" = "A descarga de %@ non ten suma oficial; verificación detida";
 "Downloading %d%%" = "Descargando %d%%";
-"Expected 1 Tendedero.app in image, found %d" = "Agardábase 1 Tendedero.app na imaxe, atopáronse %d";
+"Expected 1 Clipline.app in image, found %d" = "Agardábase 1 Clipline.app na imaxe, atopáronse %d";
 "GitHub returned HTTP %d" = "GitHub devolveu HTTP %d";
 "GitHub returned no releases" = "GitHub non devolveu versións";
 "Installation did not complete: %@" = "A instalación non se completou: %@";
 "Installation failed: %@" = "Erro na instalación: %@";
-"Installing. Tendedero will relaunch automatically." = "Instalando. Tendedero reiniciarase automaticamente.";
+"Installing. Clipline will relaunch automatically." = "Instalando. Clipline reiniciarase automaticamente.";
 "Invalid download URL" = "URL de descarga non válido";
 "Invalid package: %@" = "Paquete non válido: %@";
 "New version exited shortly after launch" = "A nova versión pechouse pouco despois de abrirse";
@@ -279,8 +279,8 @@
 "Open GitHub Repository" = "Abrir repositorio en GitHub";
 "Package architectures %@ do not include %@" = "As arquitecturas do paquete %@ non inclúen %@";
 "Previous version restored and relaunched" = "Versión anterior restaurada e reiniciada";
-"Previous version restored, but could not relaunch; please open Tendedero manually" = "Versión anterior restaurada, pero non se puido reiniciar; abre Tendedero manualmente";
-"Previous version restored, but launch could not be confirmed; please open Tendedero manually" = "Versión anterior restaurada, pero non se puido confirmar o inicio; abre Tendedero manualmente";
+"Previous version restored, but could not relaunch; please open Clipline manually" = "Versión anterior restaurada, pero non se puido reiniciar; abre Clipline manualmente";
+"Previous version restored, but launch could not be confirmed; please open Clipline manually" = "Versión anterior restaurada, pero non se puido confirmar o inicio; abre Clipline manualmente";
 "Release Notes" = "Notas da versión";
 "Remind Me Later" = "Lembrar máis tarde";
 "Requires macOS %@ (running %@)" = "Require macOS %@ (actual %@)";
@@ -292,12 +292,12 @@
 "Staged version changed before installation; existing version kept intact" = "A versión preparada cambiou antes da instalación; mantívose a existente";
 "Target is a symlink: %@" = "O destino é unha ligazón simbólica: %@";
 "Target is not a .app bundle: %@" = "O destino non é un paquete .app: %@";
-"Tendedero (Update Available)" = "Tendedero (Actualización dispoñible)";
-"Tendedero Update Incomplete" = "Actualización de Tendedero incompleta";
-"Tendedero is still running; existing version kept intact" = "Tendedero segue en execución; mantívose a versión existente";
-"Tendedero.app on disk changed during update; relaunch Tendedero and try again" = "Tendedero.app no disco mudou durante a actualización; reabre Tendedero e téntao de novo";
-"Tendedero.app on disk differs from the running copy: %@" = "Tendedero.app no disco difire da copia en execución: %@";
-"Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating." = "Tendedero.app substituíuse ou recompilouse despois do inicio. Sae e reabre Tendedero antes de actualizar.";
+"Clipline (Update Available)" = "Clipline (Actualización dispoñible)";
+"Clipline Update Incomplete" = "Actualización de Clipline incompleta";
+"Clipline is still running; existing version kept intact" = "Clipline segue en execución; mantívose a versión existente";
+"Clipline.app on disk changed during update; relaunch Clipline and try again" = "Clipline.app no disco mudou durante a actualización; reabre Clipline e téntao de novo";
+"Clipline.app on disk differs from the running copy: %@" = "Clipline.app no disco difire da copia en execución: %@";
+"Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating." = "Clipline.app substituíuse ou recompilouse despois do inicio. Sae e reabre Clipline antes de actualizar.";
 "The app inside the image is a symlink" = "A app dentro da imaxe é unha ligazón simbólica";
 "Try Again" = "Tentar de novo";
 "Unknown" = "Descoñecido";

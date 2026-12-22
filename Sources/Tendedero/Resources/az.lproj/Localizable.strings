@@ -3,8 +3,8 @@
    swift scripts/check-strings.swift to check. */
 
 /* AppDelegate */
-"Let Tendedero handle your screenshots?" = "Ekran şəkillərinizi Tendedero idarə etsin?";
-"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Tendedero quits." = "Ekran şəkilləri üzən miniatür olmadan, çəkdiyiniz an ipdən asılacaq və İş masanızda yığılıb qalmayacaq. Saxlamaq istədiyinizi qovluğa sürükləyin, istəmədiyinizi çarpazla atın. Bunu menyu panelindən söndürə bilərsiniz, Tendedero bağlananda isə ayarlarınız əvvəlki halına qayıdır.";
+"Let Clipline handle your screenshots?" = "Ekran şəkillərinizi Clipline idarə etsin?";
+"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Clipline quits." = "Ekran şəkilləri üzən miniatür olmadan, çəkdiyiniz an ipdən asılacaq və İş masanızda yığılıb qalmayacaq. Saxlamaq istədiyinizi qovluğa sürükləyin, istəmədiyinizi çarpazla atın. Bunu menyu panelindən söndürə bilərsiniz, Clipline bağlananda isə ayarlarınız əvvəlki halına qayıdır.";
 "Turn on" = "Aktiv et";
 "Not now" = "İndi yox";
 "Hide line" = "İpi gizlət";
@@ -20,9 +20,9 @@
 "Sounds" = "Səslər";
 "Open at login" = "Sistemə girişdə aç";
 "Check for Updates…" = "Yeniləmələri yoxla…";
-"Quit Tendedero" = "Tendedero-dan çıx";
+"Quit Clipline" = "Clipline-dən çıx";
 "Could not change the login setting" = "Giriş ayarını dəyişmək alınmadı";
-"Move Tendedero to the Applications folder and try again." = "Tendedero-nu Applications (Proqramlar) qovluğuna köçürün və yenidən cəhd edin.";
+"Move Clipline to the Applications folder and try again." = "Clipline-ı Applications (Proqramlar) qovluğuna köçürün və yenidən cəhd edin.";
 "Keep on line" = "İpdə saxla";
 "As many as fit" = "Sığdığı qədər";
 "Also watch folders" = "Qovluqları da izlə";
@@ -50,7 +50,7 @@
 "Text" = "Mətn";
 "Links" = "Keçidlər";
 "Images you copy hang on the line too" = "Kopyaladığınız şəkillər də ipdən asılır";
-"Tendedero, hanging copied images" = "Tendedero, kopyalanmış şəkilləri asır";
+"Clipline, hanging copied images" = "Clipline, kopyalanmış şəkilləri asır";
 "The line is empty" = "İp boşdur";
 "%d on the line" = "İpdə %d ədəd";
 
@@ -89,11 +89,11 @@
 "%d selected" = "%d foto seçilib";
 "Shift-click to select photos" = "Fotoları seçmək üçün Shift düyməsini basılı saxlayıb klikləyin";
 // Save availability
-"Save to Desktop (inbox or Desktop only)" = "İş masasına saxla (yalnız Tendedero qovluğu və ya iş masası)";
+"Save to Desktop (inbox or Desktop only)" = "İş masasına saxla (yalnız Clipline qovluğu və ya iş masası)";
 
 /* Open at login, offered on each install and update */
-"Open Tendedero at login?" = "Tendedero sistemə girişdə açılsın?";
-"Tendedero does not open when you log in, so after a restart the line is gone until you open it again." = "Tendedero sistemə girəndə açılmır, ona görə də yenidən başladandan sonra siz onu yenidən açana qədər ip görünmür.";
+"Open Clipline at login?" = "Clipline sistemə girişdə açılsın?";
+"Clipline does not open when you log in, so after a restart the line is gone until you open it again." = "Clipline sistemə girəndə açılmır, ona görə də yenidən başladandan sonra siz onu yenidən açana qədər ip görünmür.";
 
 /* Copied text */
 "Text you copy hangs on the line too" = "Kopyaladığınız mətn də ipdən asılır";
@@ -109,7 +109,7 @@
 /* Screenshot location */
 "Screenshot location" = "Ekran şəkillərinin yeri";
 "Choose Folder…" = "Qovluq seç…";
-"Tendedero’s hidden folder" = "Tendedero-nun gizli qovluğu";
+"Clipline’s hidden folder" = "Clipline-ın gizli qovluğu";
 "Screenshots saved in a folder you choose stay there when you take them off the line." = "Seçdiyiniz qovluqda saxlanan ekran şəkilləri ipdən götürdükdə orada qalır.";
 "Could not use the screenshot folder" = "Ekran şəkilləri qovluğundan istifadə etmək mümkün olmadı";
 "Choose a writable folder and try again." = "Yazıla bilən bir qovluq seçin və yenidən cəhd edin.";
@@ -121,7 +121,7 @@
 "Whole menu bar" = "Bütün menyu paneli";
 "Top left corner" = "Yuxarı sol künc";
 "Top right corner" = "Yuxarı sağ künc";
-"Tendedero icon only" = "Yalnız Tendedero ikonu";
+"Clipline icon only" = "Yalnız Clipline ikonu";
 "Nowhere (shortcut only)" = "Heç yerdə (yalnız qısayol)";
 "Leave out the notch" = "Kəsiyi istisna et";
 "Delay" = "Gecikmə";
@@ -169,22 +169,22 @@
 "Only on this desktop" = "Yalnız bu iş masasında";
 
 /* ApplicationsInstaller */
-"Move Tendedero to Applications?" = "Tendedero Tətbiqlər qovluğuna köçürülsün?";
-"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Avtomatik yeniləmələrin və Girişdə Aç funksiyasının etibarlı işləməsi üçün Tendedero-nun Tətbiqlər qovluğunda olması tövsiyə olunur.";
+"Move Clipline to Applications?" = "Clipline Tətbiqlər qovluğuna köçürülsün?";
+"Clipline works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Avtomatik yeniləmələrin və Girişdə Aç funksiyasının etibarlı işləməsi üçün Clipline-ın Tətbiqlər qovluğunda olması tövsiyə olunur.";
 "Move to Applications" = "Tətbiqlərə köçür";
-"Tendedero is already in Applications" = "Tendedero artıq Tətbiqlərdə mövcuddur";
+"Clipline is already in Applications" = "Clipline artıq Tətbiqlərdə mövcuddur";
 "Version %@ is currently running in Applications. Quit and replace it?" = "Tətbiqlərdə %@ versiyası işləyir. Çıxıb əvəz edilsin?";
 "Replace the existing version (%@) in Applications?" = "Tətbiqlərdəki mövcud versiya (%@) əvəz edilsin?";
-"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Tətbiqlərdə Tendedero-nun başqa nüsxəsi işləyir. Çıxıb əvəz edilsin?";
-"Replace the existing Tendedero.app in Applications?" = "Tətbiqlərdəki mövcud Tendedero.app əvəz edilsin?";
+"Another copy of Clipline is currently running in Applications. Quit and replace it?" = "Tətbiqlərdə Clipline-ın başqa nüsxəsi işləyir. Çıxıb əvəz edilsin?";
+"Replace the existing Clipline.app in Applications?" = "Tətbiqlərdəki mövcud Clipline.app əvəz edilsin?";
 "Replace" = "Əvəz et";
-"Could not move Tendedero to Applications" = "Tendedero Tətbiqlərə köçürülə bilmədi";
-"You can drag Tendedero.app into the Applications folder manually." = "Tendedero.app faylını əl ilə Tətbiqlər qovluğuna sürükləyə bilərsiniz.";
+"Could not move Clipline to Applications" = "Clipline Tətbiqlərə köçürülə bilmədi";
+"You can drag Clipline.app into the Applications folder manually." = "Clipline.app faylını əl ilə Tətbiqlər qovluğuna sürükləyə bilərsiniz.";
 "Continue" = "Davam et";
-"The current Tendedero.app bundle is incomplete." = "Cari Tendedero.app paketi natamamdır.";
-"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Tətbiqlərdə işləyən Tendedero nüsxəsini bağlamaq mümkün olmadı. Əl ilə bağlayıb yenidən sınayın.";
+"The current Clipline.app bundle is incomplete." = "Cari Clipline.app paketi natamamdır.";
+"Could not quit the existing Clipline copy in Applications. Quit it manually and try again." = "Tətbiqlərdə işləyən Clipline nüsxəsini bağlamaq mümkün olmadı. Əl ilə bağlayıb yenidən sınayın.";
 "Administrator authorization failed." = "Administrator icazəsi uğursuz oldu.";
-"Moved Tendedero to Applications, but could not relaunch it automatically." = "Tendedero Tətbiqlərə köçürüldü, lakin avtomatik yenidən açıla bilmədi.";
+"Moved Clipline to Applications, but could not relaunch it automatically." = "Clipline Tətbiqlərə köçürüldü, lakin avtomatik yenidən açıla bilmədi.";
 "Copied app bundle is missing its executable." = "Köçürülmüş paketdə icra faylı yoxdur.";
 "Cancelled" = "Ləğv edildi";
 
@@ -192,7 +192,7 @@
 /* Settings, Updates, Motion & Drop-to-Hang */
 "Drop to hang" = "Asmaq üçün buraxın";
 "Drop to pin" = "Bərkitmək üçün buraxın";
-"Tendedero Settings" = "Tendedero Ayarları";
+"Clipline Settings" = "Clipline Ayarları";
 "Settings…" = "Ayarlar…";
 "General" = "Ümumi";
 "Sources" = "Mənbələr";
@@ -204,7 +204,7 @@
 "Choose how large items appear on the line" = "İpdəki elementlərin ölçüsünü seçin";
 "Show a larger preview when pointing at a card" = "Kartın üzərinə gəldikdə böyük önizləmə göstər";
 "Play sound effects when hanging or taking items down" = "Element asıldıqda və ya endirildikdə səs çal";
-"Start Tendedero automatically when you log in" = "Daxil olduqda Tendedero avtomatik açılsın";
+"Start Clipline automatically when you log in" = "Daxil olduqda Clipline avtomatik açılsın";
 "Open at login needs approval in System Settings." = "Girişdə açılma Sistem Ayarlarında təsdiq tələb edir.";
 "Open System Settings" = "Sistem Ayarlarını Aç";
 "Choose where screenshots, watched folders, and copied items come from." = "Ekran şəkilləri, izlənilən qovluqlar və kopyalananların mənbəyini seçin.";
@@ -235,7 +235,7 @@
 "Screenshots, copied images, text, and links hung neatly at the top of your screen." = "Ekran şəkilləri, kopyalanan şəkillər, mətn və keçidlər ekranın yuxarısında səliqə ilə asılır.";
 "(no output)" = "(çıxış yoxdur)";
 "; " = "; ";
-"A New Version of Tendedero is Available" = "Tendedero-nun yeni versiyası mövcuddur";
+"A New Version of Clipline is Available" = "Clipline-ın yeni versiyası mövcuddur";
 "Bundle failed signature verification" = "Paket imza yoxlamasından keçmədi";
 "Bundle has no main executable" = "Paketdə əsas icra faylı yoxdur";
 "Bundle identifier is %@, expected %@" = "Paket identifikatoru %@, gözlənilən %@";
@@ -253,7 +253,7 @@
 "Could not mount disk image: %@" = "Disk görüntüsü qoşula bilmədi: %@";
 "Could not parse release metadata: %@" = "Buraxılış metaməlumatları oxuna bilmədi: %@";
 "Could not prepare installer script: %@" = "Quraşdırma skripti hazırlana bilmədi: %@";
-"Could not read Tendedero.app on disk. Quit and relaunch Tendedero before updating." = "Diskdəki Tendedero.app oxunmadı. Yeniləməzdən əvvəl Tendedero-nu bağlayıb yenidən açın.";
+"Could not read Clipline.app on disk. Quit and relaunch Clipline before updating." = "Diskdəki Clipline.app oxunmadı. Yeniləməzdən əvvəl Clipline-ı bağlayıb yenidən açın.";
 "Could not read disk image contents" = "Disk görüntüsünün məzmunu oxunmadı";
 "Could not restore previous version; please reinstall manually from DMG" = "Əvvəlki versiya bərpa edilə bilmədi; DMG-dən əl ilə yenidən quraşdırın";
 "Could not stage new version: %@" = "Yeni versiya hazırlana bilmədi: %@";
@@ -262,12 +262,12 @@
 "Download failed: %@" = "Yükləmə uğursuz oldu: %@";
 "Download for %@ has no official checksum; verification stopped" = "%@ yükləməsinin rəsmi yoxlama cəmi yoxdur; yoxlama dayandırıldı";
 "Downloading %d%%" = "Yüklənir %d%%";
-"Expected 1 Tendedero.app in image, found %d" = "Görüntüdə 1 Tendedero.app gözlənilirdi, %d tapıldı";
+"Expected 1 Clipline.app in image, found %d" = "Görüntüdə 1 Clipline.app gözlənilirdi, %d tapıldı";
 "GitHub returned HTTP %d" = "GitHub HTTP %d qaytardı";
 "GitHub returned no releases" = "GitHub heç bir buraxılış qaytarmadı";
 "Installation did not complete: %@" = "Quraşdırma tamamlanmadı: %@";
 "Installation failed: %@" = "Quraşdırma uğursuz oldu: %@";
-"Installing. Tendedero will relaunch automatically." = "Quraşdırılır. Tendedero avtomatik yenidən açılacaq.";
+"Installing. Clipline will relaunch automatically." = "Quraşdırılır. Clipline avtomatik yenidən açılacaq.";
 "Invalid download URL" = "Yanlış yükləmə URL-i";
 "Invalid package: %@" = "Yanlış paket: %@";
 "New version exited shortly after launch" = "Yeni versiya açıldıqdan az sonra bağlandı";
@@ -281,8 +281,8 @@
 "Open GitHub Repository" = "GitHub Repozitoriyasını Aç";
 "Package architectures %@ do not include %@" = "Paket arxitekturaları %@ daxilində %@ yoxdur";
 "Previous version restored and relaunched" = "Əvvəlki versiya bərpa edildi və yenidən açıldı";
-"Previous version restored, but could not relaunch; please open Tendedero manually" = "Əvvəlki versiya bərpa edildi, lakin yenidən açıla bilmədi; Tendedero-nu əl ilə açın";
-"Previous version restored, but launch could not be confirmed; please open Tendedero manually" = "Əvvəlki versiya bərpa edildi, lakin açılış təsdiqlənmədi; Tendedero-nu əl ilə açın";
+"Previous version restored, but could not relaunch; please open Clipline manually" = "Əvvəlki versiya bərpa edildi, lakin yenidən açıla bilmədi; Clipline-ı əl ilə açın";
+"Previous version restored, but launch could not be confirmed; please open Clipline manually" = "Əvvəlki versiya bərpa edildi, lakin açılış təsdiqlənmədi; Clipline-ı əl ilə açın";
 "Release Notes" = "Buraxılış Qeydləri";
 "Remind Me Later" = "Sonra Xatırlat";
 "Requires macOS %@ (running %@)" = "macOS %@ tələb olunur (cari %@)";
@@ -294,12 +294,12 @@
 "Staged version changed before installation; existing version kept intact" = "Quraşdırmadan əvvəl hazırlanmış versiya dəyişdi; mövcud versiya saxlanıldı";
 "Target is a symlink: %@" = "Hədəf simvolik keçiddir: %@";
 "Target is not a .app bundle: %@" = "Hədəf .app paketi deyil: %@";
-"Tendedero (Update Available)" = "Tendedero (Yeniləmə Mövcuddur)";
-"Tendedero Update Incomplete" = "Tendedero Yeniləməsi Tamamlanmadı";
-"Tendedero is still running; existing version kept intact" = "Tendedero hələ də işləyir; mövcud versiya saxlanıldı";
-"Tendedero.app on disk changed during update; relaunch Tendedero and try again" = "Yeniləmə zamanı diskdəki Tendedero.app dəyişdi; Tendedero-nu yenidən açıb cəhd edin";
-"Tendedero.app on disk differs from the running copy: %@" = "Diskdəki Tendedero.app işləyən nüsxədən fərqlənir: %@";
-"Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating." = "Tendedero.app açıldıqdan sonra əvəz edilib və ya yenidən qurulub. Yeniləməzdən əvvəl çıxıb yenidən açın.";
+"Clipline (Update Available)" = "Clipline (Yeniləmə Mövcuddur)";
+"Clipline Update Incomplete" = "Clipline Yeniləməsi Tamamlanmadı";
+"Clipline is still running; existing version kept intact" = "Clipline hələ də işləyir; mövcud versiya saxlanıldı";
+"Clipline.app on disk changed during update; relaunch Clipline and try again" = "Yeniləmə zamanı diskdəki Clipline.app dəyişdi; Clipline-ı yenidən açıb cəhd edin";
+"Clipline.app on disk differs from the running copy: %@" = "Diskdəki Clipline.app işləyən nüsxədən fərqlənir: %@";
+"Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating." = "Clipline.app açıldıqdan sonra əvəz edilib və ya yenidən qurulub. Yeniləməzdən əvvəl çıxıb yenidən açın.";
 "The app inside the image is a symlink" = "Görüntü daxilindəki tətbiq simvolik keçiddir";
 "Try Again" = "Yenidən Cəhd Et";
 "Unknown" = "Naməlum";

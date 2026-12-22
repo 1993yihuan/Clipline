@@ -86,7 +86,7 @@ struct SourcesSettingsPage: View {
                                 ) {
                                     Text(defaultFolderDisplayTitle).tag(LocationTag.defaultFolder)
                                     if currentLocationTag == .hiddenFolder {
-                                        Text(L("Tendedero’s hidden folder")).tag(LocationTag.hiddenFolder)
+                                        Text(L("Clipline’s hidden folder")).tag(LocationTag.hiddenFolder)
                                     }
                                     if let custom = store.snapshot.screenshotCustomFolder {
                                         Text(FileManager.default.displayName(atPath: custom.path))

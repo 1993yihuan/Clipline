@@ -389,6 +389,49 @@ final class DropChecks {
         try check(!delegate.isExternalDropActive && delegate.line.dropZone == nil
                   && !delegate.wanted && !delegate.isRevealed && delegate.panel.ignoresMouseEvents,
                   "Cancelled external drop cleans up drop state, restores pass-through, and hides empty line")
+
+        // overFinder skips self PID as well as Clipline/Tendedero owner names
+        let point = CGPoint(x: 100, y: 100)
+        let bounds: [String: CGFloat] = ["X": 0, "Y": 0, "Width": 300, "Height": 300]
+        let selfPID: pid_t = 4242
+        let finderWin: [String: Any] = [
+            kCGWindowBounds as String: bounds,
+            kCGWindowAlpha as String: CGFloat(1),
+            kCGWindowOwnerName as String: "Finder",
+            kCGWindowOwnerPID as String: Int32(999),
+        ]
+        let selfCustomOwnerWin: [String: Any] = [
+            kCGWindowBounds as String: bounds,
+            kCGWindowAlpha as String: CGFloat(1),
+            kCGWindowOwnerName as String: "AnyOtherDisplayName",
+            kCGWindowOwnerPID as String: selfPID,
+        ]
+        let cliplineOwnerWin: [String: Any] = [
+            kCGWindowBounds as String: bounds,
+            kCGWindowAlpha as String: CGFloat(1),
+            kCGWindowOwnerName as String: "Clipline",
+            kCGWindowOwnerPID as String: Int32(888),
+        ]
+        let tendederoOwnerWin: [String: Any] = [
+            kCGWindowBounds as String: bounds,
+            kCGWindowAlpha as String: CGFloat(1),
+            kCGWindowOwnerName as String: "Tendedero",
+            kCGWindowOwnerPID as String: Int32(777),
+        ]
+        let safariOwnerWin: [String: Any] = [
+            kCGWindowBounds as String: bounds,
+            kCGWindowAlpha as String: CGFloat(1),
+            kCGWindowOwnerName as String: "Safari",
+            kCGWindowOwnerPID as String: Int32(555),
+        ]
+        try check(SecretDragProvider.isOverFinder(point: point, windows: [selfCustomOwnerWin, finderWin], selfPID: selfPID),
+                  "overFinder ignores windows owned by the current process PID")
+        try check(SecretDragProvider.isOverFinder(point: point, windows: [cliplineOwnerWin, finderWin], selfPID: selfPID),
+                  "overFinder skips Clipline-named windows above Finder")
+        try check(SecretDragProvider.isOverFinder(point: point, windows: [tendederoOwnerWin, finderWin], selfPID: selfPID),
+                  "overFinder skips Tendedero-named windows above Finder")
+        try check(!SecretDragProvider.isOverFinder(point: point, windows: [safariOwnerWin, finderWin], selfPID: selfPID),
+                  "overFinder returns false when another app window is above Finder")
     }
 }
 

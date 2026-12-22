@@ -3,8 +3,8 @@
    swift scripts/check-strings.swift to check. */
 
 /* AppDelegate */
-"Let Tendedero handle your screenshots?" = "Let Tendedero handle your screenshots?";
-"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Tendedero quits." = "Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Tendedero quits.";
+"Let Clipline handle your screenshots?" = "Let Clipline handle your screenshots?";
+"Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Clipline quits." = "Screenshots will hang on the line the instant you take them, without the floating thumbnail, and will not pile up on your Desktop. Drag one to a folder to keep it, or discard it with the cross. You can turn this off from the menu bar, and your settings come back when Clipline quits.";
 "Turn on" = "Turn on";
 "Not now" = "Not now";
 "Hide line" = "Hide line";
@@ -20,9 +20,9 @@
 "Sounds" = "Sounds";
 "Open at login" = "Open at login";
 "Check for Updates…" = "Check for Updates…";
-"Quit Tendedero" = "Quit Tendedero";
+"Quit Clipline" = "Quit Clipline";
 "Could not change the login setting" = "Could not change the login setting";
-"Move Tendedero to the Applications folder and try again." = "Move Tendedero to the Applications folder and try again.";
+"Move Clipline to the Applications folder and try again." = "Move Clipline to the Applications folder and try again.";
 "Keep on line" = "Keep on line";
 "As many as fit" = "As many as fit";
 "Also watch folders" = "Also watch folders";
@@ -50,7 +50,7 @@
 "Text" = "Text";
 "Links" = "Links";
 "Images you copy hang on the line too" = "Images you copy hang on the line too";
-"Tendedero, hanging copied images" = "Tendedero, hanging copied images";
+"Clipline, hanging copied images" = "Clipline, hanging copied images";
 "The line is empty" = "The line is empty";
 "%d on the line" = "%d on the line";
 
@@ -94,8 +94,8 @@
 "Save to Desktop (inbox or Desktop only)" = "Save to Desktop (inbox or Desktop only)";
 
 /* Open at login, offered on each install and update */
-"Open Tendedero at login?" = "Open Tendedero at login?";
-"Tendedero does not open when you log in, so after a restart the line is gone until you open it again." = "Tendedero does not open when you log in, so after a restart the line is gone until you open it again.";
+"Open Clipline at login?" = "Open Clipline at login?";
+"Clipline does not open when you log in, so after a restart the line is gone until you open it again." = "Clipline does not open when you log in, so after a restart the line is gone until you open it again.";
 
 /* Copied text */
 "Text you copy hangs on the line too" = "Text you copy hangs on the line too";
@@ -111,7 +111,7 @@
 /* Screenshot location */
 "Screenshot location" = "Screenshot location";
 "Choose Folder…" = "Choose Folder…";
-"Tendedero’s hidden folder" = "Tendedero’s hidden folder";
+"Clipline’s hidden folder" = "Clipline’s hidden folder";
 "Screenshots saved in a folder you choose stay there when you take them off the line." = "Screenshots saved in a folder you choose stay there when you take them off the line.";
 "Could not use the screenshot folder" = "Could not use the screenshot folder";
 "Choose a writable folder and try again." = "Choose a writable folder and try again.";
@@ -123,7 +123,7 @@
 "Whole menu bar" = "Whole menu bar";
 "Top left corner" = "Top left corner";
 "Top right corner" = "Top right corner";
-"Tendedero icon only" = "Tendedero icon only";
+"Clipline icon only" = "Clipline icon only";
 "Nowhere (shortcut only)" = "Nowhere (shortcut only)";
 "Leave out the notch" = "Leave out the notch";
 "Delay" = "Delay";
@@ -171,7 +171,7 @@
 "Only on this desktop" = "Only on this desktop";
 
 /* Settings window */
-"Tendedero Settings" = "Tendedero Settings";
+"Clipline Settings" = "Clipline Settings";
 "Settings…" = "Settings…";
 "General" = "General";
 "Sources" = "Sources";
@@ -183,7 +183,7 @@
 "Choose how large items appear on the line" = "Choose how large items appear on the line";
 "Show a larger preview when pointing at a card" = "Show a larger preview when pointing at a card";
 "Play sound effects when hanging or taking items down" = "Play sound effects when hanging or taking items down";
-"Start Tendedero automatically when you log in" = "Start Tendedero automatically when you log in";
+"Start Clipline automatically when you log in" = "Start Clipline automatically when you log in";
 "Open at login needs approval in System Settings." = "Open at login needs approval in System Settings.";
 "Open System Settings" = "Open System Settings";
 "Choose where screenshots, watched folders, and copied items come from." = "Choose where screenshots, watched folders, and copied items come from.";
@@ -214,7 +214,7 @@
 "Screenshots, copied images, text, and links hung neatly at the top of your screen." = "Screenshots, copied images, text, and links hung neatly at the top of your screen.";
 "(no output)" = "(no output)";
 "; " = "; ";
-"A New Version of Tendedero is Available" = "A New Version of Tendedero is Available";
+"A New Version of Clipline is Available" = "A New Version of Clipline is Available";
 "Bundle failed signature verification" = "Bundle failed signature verification";
 "Bundle has no main executable" = "Bundle has no main executable";
 "Bundle identifier is %@, expected %@" = "Bundle identifier is %@, expected %@";
@@ -233,7 +233,7 @@
 "Could not mount disk image: %@" = "Could not mount disk image: %@";
 "Could not parse release metadata: %@" = "Could not parse release metadata: %@";
 "Could not prepare installer script: %@" = "Could not prepare installer script: %@";
-"Could not read Tendedero.app on disk. Quit and relaunch Tendedero before updating." = "Could not read Tendedero.app on disk. Quit and relaunch Tendedero before updating.";
+"Could not read Clipline.app on disk. Quit and relaunch Clipline before updating." = "Could not read Clipline.app on disk. Quit and relaunch Clipline before updating.";
 "Could not read disk image contents" = "Could not read disk image contents";
 "Could not restore previous version; please reinstall manually from DMG" = "Could not restore previous version; please reinstall manually from DMG";
 "Could not stage new version: %@" = "Could not stage new version: %@";
@@ -242,12 +242,12 @@
 "Download failed: %@" = "Download failed: %@";
 "Download for %@ has no official checksum; verification stopped" = "Download for %@ has no official checksum; verification stopped";
 "Downloading %d%%" = "Downloading %d%%";
-"Expected 1 Tendedero.app in image, found %d" = "Expected 1 Tendedero.app in image, found %d";
+"Expected 1 Clipline.app in image, found %d" = "Expected 1 Clipline.app in image, found %d";
 "GitHub returned HTTP %d" = "GitHub returned HTTP %d";
 "GitHub returned no releases" = "GitHub returned no releases";
 "Installation did not complete: %@" = "Installation did not complete: %@";
 "Installation failed: %@" = "Installation failed: %@";
-"Installing. Tendedero will relaunch automatically." = "Installing. Tendedero will relaunch automatically.";
+"Installing. Clipline will relaunch automatically." = "Installing. Clipline will relaunch automatically.";
 "Invalid download URL" = "Invalid download URL";
 "Invalid package: %@" = "Invalid package: %@";
 "New version exited shortly after launch" = "New version exited shortly after launch";
@@ -261,8 +261,8 @@
 "Open GitHub Repository" = "Open GitHub Repository";
 "Package architectures %@ do not include %@" = "Package architectures %@ do not include %@";
 "Previous version restored and relaunched" = "Previous version restored and relaunched";
-"Previous version restored, but could not relaunch; please open Tendedero manually" = "Previous version restored, but could not relaunch; please open Tendedero manually";
-"Previous version restored, but launch could not be confirmed; please open Tendedero manually" = "Previous version restored, but launch could not be confirmed; please open Tendedero manually";
+"Previous version restored, but could not relaunch; please open Clipline manually" = "Previous version restored, but could not relaunch; please open Clipline manually";
+"Previous version restored, but launch could not be confirmed; please open Clipline manually" = "Previous version restored, but launch could not be confirmed; please open Clipline manually";
 "Release Notes" = "Release Notes";
 "Remind Me Later" = "Remind Me Later";
 "Requires macOS %@ (running %@)" = "Requires macOS %@ (running %@)";
@@ -274,12 +274,12 @@
 "Staged version changed before installation; existing version kept intact" = "Staged version changed before installation; existing version kept intact";
 "Target is a symlink: %@" = "Target is a symlink: %@";
 "Target is not a .app bundle: %@" = "Target is not a .app bundle: %@";
-"Tendedero (Update Available)" = "Tendedero (Update Available)";
-"Tendedero Update Incomplete" = "Tendedero Update Incomplete";
-"Tendedero is still running; existing version kept intact" = "Tendedero is still running; existing version kept intact";
-"Tendedero.app on disk changed during update; relaunch Tendedero and try again" = "Tendedero.app on disk changed during update; relaunch Tendedero and try again";
-"Tendedero.app on disk differs from the running copy: %@" = "Tendedero.app on disk differs from the running copy: %@";
-"Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating." = "Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating.";
+"Clipline (Update Available)" = "Clipline (Update Available)";
+"Clipline Update Incomplete" = "Clipline Update Incomplete";
+"Clipline is still running; existing version kept intact" = "Clipline is still running; existing version kept intact";
+"Clipline.app on disk changed during update; relaunch Clipline and try again" = "Clipline.app on disk changed during update; relaunch Clipline and try again";
+"Clipline.app on disk differs from the running copy: %@" = "Clipline.app on disk differs from the running copy: %@";
+"Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating." = "Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating.";
 "The app inside the image is a symlink" = "The app inside the image is a symlink";
 "Try Again" = "Try Again";
 "Unknown" = "Unknown";
@@ -297,22 +297,22 @@
 "none" = "none";
 
 /* ApplicationsInstaller */
-"Move Tendedero to Applications?" = "Move Tendedero to Applications?";
-"Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Tendedero works best in the Applications folder so automatic updates and Open at Login stay reliable.";
+"Move Clipline to Applications?" = "Move Clipline to Applications?";
+"Clipline works best in the Applications folder so automatic updates and Open at Login stay reliable." = "Clipline works best in the Applications folder so automatic updates and Open at Login stay reliable.";
 "Move to Applications" = "Move to Applications";
-"Tendedero is already in Applications" = "Tendedero is already in Applications";
+"Clipline is already in Applications" = "Clipline is already in Applications";
 "Version %@ is currently running in Applications. Quit and replace it?" = "Version %@ is currently running in Applications. Quit and replace it?";
 "Replace the existing version (%@) in Applications?" = "Replace the existing version (%@) in Applications?";
-"Another copy of Tendedero is currently running in Applications. Quit and replace it?" = "Another copy of Tendedero is currently running in Applications. Quit and replace it?";
-"Replace the existing Tendedero.app in Applications?" = "Replace the existing Tendedero.app in Applications?";
+"Another copy of Clipline is currently running in Applications. Quit and replace it?" = "Another copy of Clipline is currently running in Applications. Quit and replace it?";
+"Replace the existing Clipline.app in Applications?" = "Replace the existing Clipline.app in Applications?";
 "Replace" = "Replace";
-"Could not move Tendedero to Applications" = "Could not move Tendedero to Applications";
-"You can drag Tendedero.app into the Applications folder manually." = "You can drag Tendedero.app into the Applications folder manually.";
+"Could not move Clipline to Applications" = "Could not move Clipline to Applications";
+"You can drag Clipline.app into the Applications folder manually." = "You can drag Clipline.app into the Applications folder manually.";
 "Continue" = "Continue";
-"The current Tendedero.app bundle is incomplete." = "The current Tendedero.app bundle is incomplete.";
-"Could not quit the existing Tendedero copy in Applications. Quit it manually and try again." = "Could not quit the existing Tendedero copy in Applications. Quit it manually and try again.";
+"The current Clipline.app bundle is incomplete." = "The current Clipline.app bundle is incomplete.";
+"Could not quit the existing Clipline copy in Applications. Quit it manually and try again." = "Could not quit the existing Clipline copy in Applications. Quit it manually and try again.";
 "Administrator authorization failed." = "Administrator authorization failed.";
-"Moved Tendedero to Applications, but could not relaunch it automatically." = "Moved Tendedero to Applications, but could not relaunch it automatically.";
+"Moved Clipline to Applications, but could not relaunch it automatically." = "Moved Clipline to Applications, but could not relaunch it automatically.";
 "Copied app bundle is missing its executable." = "Copied app bundle is missing its executable.";
 "Do not ask again" = "Do not ask again";
 

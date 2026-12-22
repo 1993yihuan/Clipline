@@ -9,7 +9,7 @@ extension AppDelegate {
         case .whole: return L("Whole menu bar")
         case .topLeft: return L("Top left corner")
         case .topRight: return L("Top right corner")
-        case .icon: return L("Tendedero icon only")
+        case .icon: return L("Clipline icon only")
         case .custom: return L("Custom…")
         }
     }
@@ -179,7 +179,7 @@ extension AppDelegate {
     func updateStatusIcon() {
         let on = ClipboardWatcher.isEnabled
         let count = line.liveCount
-        let description = on ? L("Tendedero, hanging copied images") : "Tendedero"
+        let description = on ? L("Clipline, hanging copied images") : "Clipline"
         let state = count == 0 ? L("The line is empty") : String(format: L("%d on the line"), count)
         applyUpdateStatusPresentation(
             symbolName: on ? "tshirt.fill" : "tshirt",
@@ -275,7 +275,7 @@ extension AppDelegate {
         ownItem.toolTip = Inbox.defaultFolder.path
         locations.addItem(ownItem)
         if Inbox.folder.standardizedFileURL == Inbox.privateFolder.standardizedFileURL {
-            let hidden = NSMenuItem(title: L("Tendedero’s hidden folder"), action: nil, keyEquivalent: "")
+            let hidden = NSMenuItem(title: L("Clipline’s hidden folder"), action: nil, keyEquivalent: "")
             hidden.state = .on
             hidden.toolTip = Inbox.privateFolder.path
             locations.addItem(hidden)
@@ -577,7 +577,7 @@ extension AppDelegate {
         })
 
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(L("Quit Tendedero"), key: "q") {
+        menu.addItem(ClosureMenuItem(L("Quit Clipline"), key: "q") {
             NSApp.terminate(nil)
         })
     }
@@ -592,7 +592,7 @@ extension AppDelegate {
         } catch {
             let alert = NSAlert()
             alert.messageText = L("Could not change the login setting")
-            alert.informativeText = L("Move Tendedero to the Applications folder and try again.")
+            alert.informativeText = L("Move Clipline to the Applications folder and try again.")
             NSApp.activate(ignoringOtherApps: true)
             alert.runModal()
         }

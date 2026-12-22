@@ -104,9 +104,9 @@ enum UpdateTargetCheck {
         case .sameBundle:
             return nil
         case .replacedSinceLaunch:
-            return .targetChanged(L("Tendedero.app was replaced or rebuilt after launch. Quit and relaunch Tendedero before updating."))
+            return .targetChanged(L("Clipline.app was replaced or rebuilt after launch. Quit and relaunch Clipline before updating."))
         case .unreadable:
-            return .targetChanged(L("Could not read Tendedero.app on disk. Quit and relaunch Tendedero before updating."))
+            return .targetChanged(L("Could not read Clipline.app on disk. Quit and relaunch Clipline before updating."))
         }
     }
 }

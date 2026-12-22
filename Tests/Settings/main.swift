@@ -421,7 +421,7 @@ struct SettingsChecks {
             L("Sounds"),
             L("Open at login"),
             L("Check for Updates…"),
-            L("Quit Tendedero"),
+            L("Quit Clipline"),
         ]
         for title in requiredLegacyTitles {
             try require(titles.contains(title), "Menu bar preserves existing item: \(title)")
