@@ -118,12 +118,13 @@ struct WashiPalette {
         dark ? Color(red: 0.851, green: 0.533, blue: 0.357) : Color(red: 0.761, green: 0.431, blue: 0.263)
     }
 
-    var shimmerCore: Color {
-        dark ? Color(red: 0.996, green: 0.933, blue: 0.808) : Color(red: 1.000, green: 0.980, blue: 0.922)
+    var stampInk: Color {
+        dark ? Color(red: 0.90, green: 0.43, blue: 0.34) : Color(red: 0.75, green: 0.26, blue: 0.19)
     }
 
-    var shimmerEdge: Color {
-        dark ? Color(red: 0.922, green: 0.773, blue: 0.549) : Color(red: 0.945, green: 0.788, blue: 0.514)
+    var stampPaperFill: Color {
+        dark ? Color(red: 0.165, green: 0.137, blue: 0.118).opacity(0.94)
+             : Color(red: 0.988, green: 0.969, blue: 0.933).opacity(0.95)
     }
 
     var dashedDivider: Color {

@@ -22,6 +22,7 @@ struct PeggedView: View, Equatable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swing: Double = 0
     @State private var arrived: Bool
+    @State private var copyPressScale: CGFloat = 1
 
     init(
         item: Pegged,
@@ -140,7 +141,23 @@ struct PeggedView: View, Equatable {
         .onChange(of: gust) { _, _ in breeze() }
         .onChange(of: activeCopyKey) { _, key in
             if key > 0, !reduceMotion {
-                nudge(3)
+                nudge(3.5)
+            }
+        }
+        .task(id: activeCopyKey) {
+            var reset = Transaction()
+            reset.disablesAnimations = true
+            withTransaction(reset) { copyPressScale = 1.0 }
+            guard activeCopyKey > 0, !reduceMotion else { return }
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.055)) {
+                copyPressScale = 0.955
+            }
+            try? await Task.sleep(for: .milliseconds(55))
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.12, dampingFraction: 0.62)) {
+                copyPressScale = 1.0
             }
         }
     }
@@ -228,15 +245,6 @@ struct PeggedView: View, Equatable {
                 .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
                 .overlay {
                     if !isPaperCard {
-                        CopiedPhotoShimmerOverlay(
-                            trigger: activeCopyKey,
-                            cornerRadius: innerRadius,
-                            reduceMotion: reduceMotion
-                        )
-                    }
-                }
-                .overlay {
-                    if !isPaperCard {
                         RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
                             .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
                     }
@@ -265,22 +273,6 @@ struct PeggedView: View, Equatable {
         }
         .padding(Frame.inset)
         .washiCardFrame(paper: paper, cornerRadius: cornerRadius)
-            .overlay {
-                if isPaperCard {
-                    CopiedPhotoShimmerOverlay(
-                        trigger: activeCopyKey,
-                        cornerRadius: cornerRadius,
-                        reduceMotion: reduceMotion
-                    )
-                }
-            }
-            .overlay {
-                CopiedRimGlowOverlay(
-                    trigger: activeCopyKey,
-                    cornerRadius: cornerRadius,
-                    reduceMotion: reduceMotion
-                )
-            }
             .overlay {
                 if selected {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -315,6 +307,7 @@ struct PeggedView: View, Equatable {
             // it is building up to something.
             .scaleEffect(pressed ? 0.95 : (lifted ? 1.035 : 1), anchor: .top)
             .animation(pressed ? .easeInOut(duration: 0.45) : .spring(response: 0.3, dampingFraction: 0.6), value: pressed)
+            .scaleEffect(copyPressScale, anchor: .top)
             .opacity(dragging ? 0.45 : 1)
             .overlay(alignment: .topLeading) {
                 // Drawn here, clicked through GrabView, which sits on top. A
@@ -341,9 +334,9 @@ struct PeggedView: View, Equatable {
             }
             .overlay(alignment: .bottom) {
                 if copied {
-                    CopiedTagBadge(copyTrigger: activeCopyKey, reduceMotion: reduceMotion)
-                        .offset(y: 16)
-                        .transition(copiedBadgeTransition)
+                    CopiedStampBadge(copyTrigger: activeCopyKey, reduceMotion: reduceMotion)
+                        .offset(y: 12)
+                        .transition(.opacity)
                         .allowsHitTesting(false)
                 }
             }
@@ -367,23 +360,10 @@ struct PeggedView: View, Equatable {
             .animation(.easeOut(duration: 0.18), value: lifted)
             .animation(
                 copied
-                    ? (reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.22, dampingFraction: 0.78))
+                    ? (reduceMotion ? .easeOut(duration: 0.16) : nil)
                     : .easeOut(duration: 0.18),
                 value: copied
             )
-    }
-
-    private var copiedBadgeTransition: AnyTransition {
-        if reduceMotion {
-            return .opacity
-        }
-        return .asymmetric(
-            insertion: .opacity
-                .combined(with: .offset(y: -14))
-                .combined(with: .scale(scale: 0.88, anchor: .top)),
-            removal: .opacity
-                .combined(with: .offset(y: -4))
-        )
     }
 
     private func arrive() {
