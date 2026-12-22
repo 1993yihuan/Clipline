@@ -1,5 +1,5 @@
 #!/bin/bash
-# Verifies built universal Tendedero.app and versioned DMG artifacts.
+# Verifies built universal Clipline.app and versioned DMG artifacts.
 # Shared by .github/workflows/ci.yml and .github/workflows/release.yml.
 # Usage: scripts/verify-artifacts.sh [--expected-version <X.Y.Z>]
 set -euo pipefail
@@ -19,7 +19,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-APP="build/Tendedero.app"
+APP="build/Clipline.app"
 test -d "$APP"
 test -s "$APP/Contents/MacOS/Tendedero"
 test -s "$APP/Contents/Info.plist"
@@ -31,10 +31,10 @@ if [ -n "$EXPECTED_VERSION" ] && [ "$APP_VERSION" != "$EXPECTED_VERSION" ]; then
   exit 1
 fi
 VERSION="${EXPECTED_VERSION:-$APP_VERSION}"
-VERSIONED_DMG="build/Tendedero-${VERSION}.dmg"
+VERSIONED_DMG="build/Clipline-${VERSION}.dmg"
 
 test -s "$VERSIONED_DMG"
-test ! -e "build/Tendedero.dmg"
+test ! -e "build/Clipline.dmg"
 
 LIPO_OUT="$(lipo -info "$APP/Contents/MacOS/Tendedero")"
 echo "$LIPO_OUT"
@@ -56,19 +56,19 @@ trap cleanup_mount EXIT
 
 MOUNT_DIR="$(hdiutil attach -readonly -nobrowse -noverify -noautoopen "$VERSIONED_DMG" | awk -F'\t' '/\/Volumes\//{print $NF; exit}')"
 test -n "$MOUNT_DIR"
-test -d "$MOUNT_DIR/Tendedero.app"
+test -d "$MOUNT_DIR/Clipline.app"
 python3 scripts/make-dmg-dsstore.py verify "$MOUNT_DIR"
 
-MOUNT_VER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$MOUNT_DIR/Tendedero.app/Contents/Info.plist")"
+MOUNT_VER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$MOUNT_DIR/Clipline.app/Contents/Info.plist")"
 echo "Mounted app version: $MOUNT_VER"
 test "$MOUNT_VER" = "$VERSION"
 
-MOUNT_LIPO="$(lipo -info "$MOUNT_DIR/Tendedero.app/Contents/MacOS/Tendedero")"
+MOUNT_LIPO="$(lipo -info "$MOUNT_DIR/Clipline.app/Contents/MacOS/Tendedero")"
 echo "$MOUNT_LIPO"
 grep -q 'arm64' <<< "$MOUNT_LIPO"
 grep -q 'x86_64' <<< "$MOUNT_LIPO"
 
-codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Tendedero.app"
+codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Clipline.app"
 
 detached=0
 for attempt in 1 2 3; do
