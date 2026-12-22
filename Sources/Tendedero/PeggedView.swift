@@ -207,9 +207,6 @@ struct PeggedView: View, Equatable {
         let paper: WashiPalette.PaperKind = (item.isGenericFile && !item.hasContentThumbnail)
             ? .kraft
             : (isPaperCard ? .note : .photo)
-        let tapeTone: WashiPalette.TapeTone? = item.isText
-            ? (Note.cached(item.url)?.link != nil ? .sage : .peach)
-            : nil
 
         return content
             .frame(width: photoSize.width, height: photoSize.height)
@@ -236,12 +233,6 @@ struct PeggedView: View, Equatable {
             }
             .padding(Frame.inset)
             .washiCardFrame(paper: paper, cornerRadius: cornerRadius)
-            .overlay(alignment: .top) {
-                if let tapeTone {
-                    WashiTapeView(tone: tapeTone, scale: photoSize.width / 136)
-                        .offset(y: -4.5 * (photoSize.width / 136))
-                }
-            }
             .overlay {
                 if selected {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

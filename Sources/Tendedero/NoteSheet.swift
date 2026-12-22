@@ -551,21 +551,6 @@ struct HeldNote: View {
             let dark = scheme == .dark
             let palette = WashiPalette(dark: dark)
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Spacer(minLength: 0)
-                    WashiTapeView(tone: note.link != nil ? .sage : .peach, scale: min(1.5, u * 0.72))
-                    Spacer(minLength: 0)
-                }
-                .padding(.top, 5 * u)
-                Path { p in
-                    p.move(to: CGPoint(x: 0, y: 0.65 * u))
-                    p.addLine(to: CGPoint(x: max(1, geo.size.width - 18 * u), y: 0.65 * u))
-                }
-                .stroke(palette.dashedDivider,
-                        style: StrokeStyle(lineWidth: 1.15 * u, lineCap: .round, dash: [0, 3.0 * u]))
-                .frame(height: 1.2 * u)
-                .padding(.horizontal, 9 * u)
-                .padding(.top, 4 * u)
                 Group {
                     if note.code {
                         NoteText(note: note, u: u, dark: dark)
@@ -582,7 +567,7 @@ struct HeldNote: View {
                         NoteText(note: note, u: u, dark: dark)
                     }
                 }
-                .padding(.top, 5 * u)
+                .padding(.top, 9 * u)
                 .padding(.horizontal, 9 * u)
                 Text(note.dateText)
                     .font(.system(size: 7.5 * u))

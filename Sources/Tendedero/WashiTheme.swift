@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Visual tokens and hand-crafted paper, jute, washi-tape, and wood-clothespin
+/// Visual tokens and hand-crafted paper, jute, and wood-clothespin
 /// primitives for the Washi & Jute ("日式手账淡彩") theme.
 struct WashiPalette {
     enum PaperKind {
@@ -9,11 +9,6 @@ struct WashiPalette {
         case note
         case kraft
         case capsule
-    }
-
-    enum TapeTone {
-        case peach
-        case sage
     }
 
     let dark: Bool
@@ -161,40 +156,6 @@ struct WashiPalette {
         dark ? NSColor(red: 0.047, green: 0.031, blue: 0.016, alpha: 1).cgColor
              : NSColor(red: 0.322, green: 0.235, blue: 0.149, alpha: 1).cgColor
     }
-
-    // MARK: - Washi tape
-
-    func tapeColors(_ tone: TapeTone) -> [Color] {
-        switch tone {
-        case .peach:
-            return dark
-                ? [Color(red: 0.965, green: 0.745, blue: 0.663).opacity(0.66),
-                   Color(red: 0.925, green: 0.675, blue: 0.588).opacity(0.60),
-                   Color(red: 0.980, green: 0.784, blue: 0.710).opacity(0.64)]
-                : [Color(red: 0.969, green: 0.776, blue: 0.702).opacity(0.74),
-                   Color(red: 0.949, green: 0.706, blue: 0.620).opacity(0.70),
-                   Color(red: 0.976, green: 0.820, blue: 0.757).opacity(0.72)]
-        case .sage:
-            return dark
-                ? [Color(red: 0.686, green: 0.816, blue: 0.678).opacity(0.66),
-                   Color(red: 0.608, green: 0.753, blue: 0.604).opacity(0.60),
-                   Color(red: 0.745, green: 0.859, blue: 0.737).opacity(0.64)]
-                : [Color(red: 0.761, green: 0.847, blue: 0.753).opacity(0.74),
-                   Color(red: 0.675, green: 0.784, blue: 0.667).opacity(0.70),
-                   Color(red: 0.820, green: 0.890, blue: 0.812).opacity(0.72)]
-        }
-    }
-
-    func tapeBorder(_ tone: TapeTone) -> Color {
-        switch tone {
-        case .peach:
-            return dark ? Color(red: 0.96, green: 0.78, blue: 0.70).opacity(0.20)
-                        : Color(red: 0.74, green: 0.48, blue: 0.40).opacity(0.22)
-        case .sage:
-            return dark ? Color(red: 0.78, green: 0.89, blue: 0.78).opacity(0.20)
-                        : Color(red: 0.44, green: 0.58, blue: 0.44).opacity(0.24)
-        }
-    }
 }
 
 // MARK: - Paper frame modifiers
@@ -254,67 +215,6 @@ private struct WashiPillModifier: ViewModifier {
                 in: shape
             )
             .overlay(shape.stroke(palette.paperBorder, lineWidth: 0.8))
-    }
-}
-
-// MARK: - Hand-torn watercolor washi tape
-
-struct WashiTapeView: View {
-    let tone: WashiPalette.TapeTone
-    var scale: CGFloat = 1
-
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let palette = WashiPalette(scheme: scheme)
-        let shape = WashiTapeShape()
-        ZStack {
-            shape
-                .fill(
-                    LinearGradient(
-                        colors: palette.tapeColors(tone),
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-            // Soft horizontal paper-fiber highlight across the center of the tape.
-            shape
-                .fill(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.0), Color.white.opacity(scheme == .dark ? 0.14 : 0.22), Color.white.opacity(0.0)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            shape
-                .stroke(palette.tapeBorder(tone), lineWidth: 0.5)
-        }
-        .frame(width: 52 * scale, height: 12.5 * scale)
-        .rotationEffect(.degrees(-0.8))
-        .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.25 : 0.10), radius: 1.5, y: 1)
-        .allowsHitTesting(false)
-    }
-}
-
-private struct WashiTapeShape: Shape {
-    private static let leftOffsets: [CGFloat] = [0.0, 1.5, 0.4, 1.8, 0.3, 1.6, 0.2]
-    private static let rightOffsets: [CGFloat] = [0.2, 1.7, 0.3, 1.9, 0.5, 1.4, 0.0]
-
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let steps = Self.leftOffsets.count - 1
-        p.move(to: CGPoint(x: rect.minX + Self.leftOffsets[0], y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - Self.rightOffsets[0], y: rect.minY))
-        for i in 1...steps {
-            let y = rect.minY + rect.height * CGFloat(i) / CGFloat(steps)
-            p.addLine(to: CGPoint(x: rect.maxX - Self.rightOffsets[i], y: y))
-        }
-        for i in stride(from: steps, through: 0, by: -1) {
-            let y = rect.minY + rect.height * CGFloat(i) / CGFloat(steps)
-            p.addLine(to: CGPoint(x: rect.minX + Self.leftOffsets[i], y: y))
-        }
-        p.closeSubpath()
-        return p
     }
 }
 
