@@ -1,169 +1,275 @@
 > Forked from [alejandrobujan/tendedero](https://github.com/alejandrobujan/tendedero)
 
+<div align="center">
+
+<br>
+
+# 🧺 Clipline
+
+### **Capture it. Copy it. Drop it. Hang it all out to dry.**
+
+*A cozy little clothesline tucked just above your macOS screen — so screenshots, notes, links, and files stay within arm's reach without turning your Desktop into a parking lot.*
+
+<br>
+
+**macOS 14+ Universal (`Apple Silicon` & `Intel`)** · **Free & Open Source** · **100% On-Device Privacy**
+
+<br>
+
+[**⬇️ Download Latest**](https://github.com/1993yihuan/tendedero/releases/latest) &nbsp;·&nbsp; [**✨ See What It Does**](#features) &nbsp;·&nbsp; [**🕹️ Gestures & Shortcuts**](#gestures) &nbsp;·&nbsp; [**🚀 Install**](#install)
+
+<br>
+
+**English** &nbsp;·&nbsp; [简体中文](docs/i18n/README.zh-Hans.md)
+
+</div>
+
+<br>
+
+<!-- 🖼️ IMAGE PLACEHOLDER 1/4: Hero Banner
+Replace this placeholder block with your artwork once ready (recommended: 1600×900, Light + Dark):
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
-  <img src="docs/images/hero-light.png" alt="Tendedero. Capture it. Copy it. Hang it all out to dry. A note and two screenshots in glass frames hang from a thin line under the macOS menu bar.">
+  <img src="docs/images/hero-light.png" alt="Clipline gliding down below the macOS menu bar with screenshots, a note card, and a file card hanging from a thin line.">
 </picture>
+-->
 
-<h3 align="center"><a href="https://tendedero.app/?lang=en">Try it in your browser at tendedero.app&nbsp;&rsaquo;</a></h3>
-
-<p align="center">
-  Free and open source. For macOS 14 and later.
-  <br>
-  <a href="https://github.com/1993yihuan/tendedero/releases/latest">Download&nbsp;&rsaquo;</a>
-  &nbsp;&nbsp;
-  <a href="#build-from-source">Build from source&nbsp;&rsaquo;</a>
-  <br><br>
-  English&nbsp;·&nbsp;<a href="docs/i18n/README.es.md">Español</a>&nbsp;·&nbsp;<a href="docs/i18n/README.gl.md">Galego</a>&nbsp;·&nbsp;<a href="docs/i18n/README.fr.md">Français</a>&nbsp;·&nbsp;<a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a>&nbsp;·&nbsp;<a href="docs/i18n/README.it.md">Italiano</a>&nbsp;·&nbsp;<a href="docs/i18n/README.ja.md">日本語</a>&nbsp;·&nbsp;<a href="docs/i18n/README.ko.md">한국어</a>&nbsp;·&nbsp;<a href="docs/i18n/README.zh-Hans.md">简体中文</a>&nbsp;·&nbsp;<a href="docs/i18n/README.tr.md">Türkçe</a>&nbsp;·&nbsp;<a href="docs/i18n/README.az.md">Azərbaycanca</a>&nbsp;·&nbsp;<a href="docs/i18n/README.hi.md">हिन्दी</a>&nbsp;·&nbsp;<a href="docs/i18n/README.vi.md">Tiếng Việt</a>&nbsp;·&nbsp;<a href="docs/i18n/README.el.md">Ελληνικά</a>&nbsp;·&nbsp;<a href="docs/i18n/README.ru.md">Русский</a>
-</p>
+> **🖼️ [ Reserved Visual Slot 1 · Hero Banner ]**
+> *Placeholder for the main cover artwork (`docs/images/hero-light.png` & `docs/images/hero-dark.png`, recommended `1600×900`): Clipline peeking beneath the macOS menu bar with screenshots, a styled note, and a file card.*
 
 <br>
 
-## Out of sight. Within reach.
+---
 
-Every screenshot you take, and anything you copy, hangs on a line just above your screen.
-Rest the pointer in the middle of the menu bar and it glides down. Move away and it's gone.
-Cards gently tilt in 3D toward your cursor and sway in a light breeze, with an in-app toggle in Behavior settings (and automatic respect for macOS Reduce Motion).
+## ✨ Why You'll Love It
 
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🌤️ Out of Sight, Right Above You</h3>
+      <p>Your screenshots, copied snippets, and temporary files hang invisibly above the top edge of your screen. Glide your pointer up to the menu bar — or tap a shortcut — and the line slides smoothly down. Move away and it vanishes.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>⚡ Zero-Delay Click to Copy</h3>
+      <p>Click any card and it's on your clipboard <strong>instantly</strong> — even while the line is still sliding down or swaying in a gentle breeze. Large images and rich notes prepare quietly in the background so your workflow never stutters.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>📎 Not Just Screenshots</h3>
+      <p>Hang screenshots, screen recordings, copied text, links, images, PDFs, archives, or whole folders. Drag anything straight to the top edge of your screen to clip it up — even when the line is empty.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔒 Private by Default</h3>
+      <p>No account, no cloud sync, no analytics. OCR search, thumbnails, and notes all run locally on your Mac. Nothing you capture or copy ever leaves your machine.</p>
+    </td>
+  </tr>
+</table>
+
+<br>
+
+---
+
+## 🎐 Out of Sight. Within Reach.
+
+Rest your pointer near the middle of the menu bar and Clipline glides down onto that display. Move away and it tucks right back up.
+
+```text
+  ╭────────────────────────────────────────────────────────────────────╮
+  │     File   Edit   View        [ Rest pointer here ]        10:24  │
+  ╰────────────────────────────────────────────────────────────────────╯
+           │                        │                        │
+     ╭─────┴─────╮            ╭─────┴─────╮            ╭─────┴─────╮
+     │ 📌 Pinned │     🪢     │ 🖼️ Shot   │            │ 📝 Note   │
+     │  Receipt  │            │  2s ago   │            │  # Ideas  │
+     ╰───────────╯            ╰───────────╯            ╰───────────╯
+       Pinned zone               Loose zone — click to copy, drag out
+```
+
+- **Tactile little details**: Cards gently tilt in 3D toward your pointer and sway in a light breeze (you can toggle this anytime in **Settings → Behavior**, and it automatically pauses when macOS **Reduce Motion** is on).
+- **Crisp hover feedback**: Your pointer turns into a pointing hand over cards and lights up corner buttons with a subtle accent ring — even when Clipline is sitting quietly in the background.
+- **Snappy cleanup**: Toss a card away and it drops off the line with a quick fall animation while the remaining cards slide right over to close the gap.
+
+<!-- 🖼️ IMAGE PLACEHOLDER 2/4: Live Demo GIF
+Replace this placeholder block with your animation once ready (recommended: 1280×720, Light + Dark):
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.gif">
-  <img src="docs/images/demo-light.gif" alt="The pointer rests against the top edge, the line slides down with a note and two screenshots swinging gently, a click copies a screenshot, and the line tucks away when the pointer leaves.">
+  <img src="docs/images/demo-light.gif" alt="Pointer rests at the top edge, Clipline glides down with swaying cards, a single click copies immediately, and the line hides when the pointer leaves.">
 </picture>
+-->
+
+> **🖼️ [ Reserved Visual Slot 2 · Live Interaction Demo (GIF) ]**
+> *Placeholder for the motion walkthrough (`docs/images/demo-light.gif` & `docs/images/demo-dark.gif`, recommended `1280×720`): hover reveal → 3D tilt & breeze → instant click-to-copy → drop-off reflow.*
 
 <br>
+
+---
+
+<a id="features"></a>
+
+## 🧺 What's Hanging on the Line?
+
+### 📸 Screenshots & Screen Recordings — Without Desktop Clutter
+Let Clipline catch your screenshots<sup>1</sup> and they skip the Desktop completely. No floating corner thumbnail. No five-second wait. Every capture hangs the instant you snap it, and only the ones you drag out stay on disk.
+- Screen recordings hang with a play button — **press and hold** one to trim it right away.
+- Want every screenshot copied automatically the moment it hangs? Flip on **Copy each screenshot** in Settings.
+- Want to watch extra folders (like Downloads or an export folder)? Add them under **Also watch folders**.
+
+### 📝 Copied Text, Links, Images & Optional Passwords
+Turn on exactly what you want in **Settings → Sources** (one toggle per type):
+- **Text** hangs as a tidy glass-framed note: the first line becomes the title, Markdown renders cleanly, code keeps its indentation, and messy web HTML/RTF gets scrubbed into clean light paper in the background.
+- **Links** hang with their site and path — double-click to pop them straight into your browser.
+- **Images** copied from Preview, browsers, or <kbd>⌃</kbd>-screenshots hang right alongside regular captures.
+- **Passwords (optional, Off by default)** — if you turn on the timer in Sources, passwords from password managers hang masked and disappear automatically after a short moment. Otherwise, password fields and Universal Clipboard items from other devices are never kept.
+
+### 📁 Any File or Folder — Drag Up to Hang
+Grab a PDF, ZIP, source file, image, URL, selected text, or an entire folder from Finder or any app and drag it to the top edge of your screen:
+- The line slides out automatically to catch it — **even when empty**.
+- Drop on the right for quick temporary staging, or drop on the **left pinned zone** (or hold <kbd>⌥</kbd>) to pin it right away.
+- Dropping the same file twice won't clutter your line with duplicates.
+- Taking a dropped file off the loose zone leaves your original file untouched in Finder — never trashed.
+- Prefer right-clicking? Use **Finder → Services → Hang on Clipline** on any file or folder.
+
 <br>
 
-## A gesture for everything.
+---
 
+<a id="gestures"></a>
+
+## 🕹️ Gestures That Just Click
+
+<!-- 🖼️ IMAGE PLACEHOLDER 3/4: Bento Feature Grid / Gesture Showcase
+Replace this placeholder block with your visual grid once ready (recommended: 1600×1000, Light + Dark):
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/bento-dark.png">
-  <img src="docs/images/bento-light.png" alt="Click to copy. Hold to mark up. Drag to share. Let it go. Copy any text. Search the line.">
+  <img src="docs/images/bento-light.png" alt="Visual overview of Clipline gestures: instant click-to-copy, pin button, drag-to-hang, floating Hold card, and OCR search.">
 </picture>
+-->
+
+> **🖼️ [ Reserved Visual Slot 3 · Gestures & Features Bento ]**
+> *Placeholder for the feature showcase collage (`docs/images/bento-light.png` & `docs/images/bento-dark.png`, recommended `1600×1000`): click to copy, one-click pin, drag to share/hang, floating Hold card, and instant OCR search.*
+
+### Everyday Moves
+
+| Action | What Happens |
+|:--|:--|
+| **Click** | Copy immediately — zero delay, even mid-animation. Notes preserve their styling. |
+| **Double-click** | Open in Preview or default app. Links open in your browser. |
+| **Press & hold** | Open images in **Markup**, trim screen recordings, or edit notes. |
+| **Force click** or <kbd>Space</kbd> | Pop open **Quick Look** for a closer peek. |
+| **Top-right pin button** | One-click **Pin / Unpin**. Pinned cards move left of the knot, stay protected from overflow, and hide their delete button so you can't lose them by accident. |
+| **Top-left `×` button** or <kbd>⌫</kbd> | Drop it off the line (other cards immediately close the gap). |
+| **Drag left / right on the line** | Smoothly pan across cards when the line overflows — works on both cards **and** the gaps between them (or use trackpad swipe / scroll wheel). |
+| **Drag down into an app** | Hand off a copy — the card stays right on the line. |
+| **Drag down into a folder** | Keep it there — the card leaves the line. |
+| **Drag to the Trash** | Let it go. |
+| <kbd>⌘</kbd> <kbd>Z</kbd> *(pointer on line)* | Undo your last discard, pin/unpin, or save to Desktop — including multi-selections! |
+
+<details>
+<summary><b>⚡ Power moves: Multi-select, Floating Hold, Hover Zoom & Right-click menu</b></summary>
 
 <br>
+
+| Action | What Happens |
+|:--|:--|
+| <kbd>⇧</kbd> **+ Click** | Select multiple cards at once. <kbd>⌘</kbd> <kbd>C</kbd>, <kbd>⌫</kbd>, right-click menu, and dragging act on the whole batch. Press <kbd>Esc</kbd> or click anywhere to clear. |
+| **Right-click → Hold** | Lift a card off the line and float it in front of your windows while you work. Held notes have selectable text! |
+| **Right-click → Share** | Send via AirDrop, Messages, Mail, and more — card stays on the line. |
+| **Right-click → Copy Path / Show in Finder** | Handy shortcuts for files and screenshots. |
+| **Right-click → Take down left / right** | Sweep away a whole side of the line in one click. |
+| **Hover over a card** *(with Zoom on hover)* | See a crisp, larger preview right in the center of your screen. |
+
+</details>
+
 <br>
+
+---
+
+## 🔍 Search Everything & Fly by Keyboard
+
+Can't remember where that receipt, error screenshot, or snippet went?
+
+Press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>F</kbd> and start typing. Clipline filters the line live across:
+- **Text inside screenshots** (read locally via on-device OCR the moment they hang)
+- **Notes & links** (titles, body text, domains, and paths)
+- **Files & folders** (file names, extensions, and types)
+
+Hit <kbd>↩</kbd> to copy the newest match right away.
+
+### ⌨️ Global Shortcuts — Zero Accessibility Permissions Needed
+
+Customize all **3 shortcut slots** in **Settings → Shortcut**. Pick a classic key combo, or assign a super-fast **double-tap <kbd>⌥</kbd> <kbd>⌥</kbd>** or **double-tap <kbd>⌘</kbd> <kbd>⌘</kbd>**!
+
+| Shortcut | Action |
+|:--|:--|
+| <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>T</kbd> *(default)* | Show or hide the line from any app |
+| <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>F</kbd> *(default)* | Lower the line and jump straight into Search |
+| *(Optional 3rd slot)* | Take everything down in one press |
+| <kbd>←</kbd> <kbd>→</kbd> *(after shortcut)* | Glide across cards (pinned items included), <kbd>↩</kbd> copies the highlighted one |
+| <kbd>⌘</kbd> <kbd>1</kbd> – <kbd>9</kbd> *(after shortcut)* | Copy any of the 9 newest items (`1` = newest). Hold <kbd>⌘</kbd> to peek the numbers |
+
+<br>
+
+---
+
+## 🎨 Make It Yours
+
+- **Left-click** the menu bar icon to open the native **Settings** window (**General**, **Sources**, **Behavior**, **Shortcut**, **About**).
+- **Right-click** (or <kbd>⌃</kbd>-click) the menu bar icon for the quick menu.
+- Tune **card size** (Small / Medium / Large), **trigger area & delay** (even dodge the MacBook notch or switch to shortcut-only), **how many items / how long they stay**, **hover zoom**, **sounds**, and **3D tilt & breeze**.
+- **Built-in updates**: Checks GitHub Releases every 24 hours (can be turned off anytime in **Settings → About**), verifies SHA-256 checksums before staging, and automatically rolls back if a new version fails launch verification.
+
+<!-- 🖼️ IMAGE PLACEHOLDER 4/4: Settings & Shortcuts Preview
+Replace this placeholder block with your screenshot once ready (recommended: 1400×900, Light + Dark):
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
+  <img src="docs/images/settings-light.png" alt="Clipline native Settings window showing General, Sources, Behavior, Shortcut with double-tap Option/Command, and About pages.">
+</picture>
+-->
+
+> **🖼️ [ Reserved Visual Slot 4 · Settings & Shortcuts Preview ]**
+> *Placeholder for the Settings window showcase (`docs/images/settings-light.png` & `docs/images/settings-dark.png`, recommended `1400×900`): clean 5-tab native Settings UI & 3-slot shortcut configuration.*
+
+<br>
+
+---
+
+<a id="install"></a>
+
+## 🚀 Install in 30 Seconds
+
+1. Grab the latest `.dmg` from [**GitHub Releases**](https://github.com/1993yihuan/tendedero/releases/latest).
+2. Open the disk image and drag the app into your **Applications** folder *(if you launch it elsewhere first, Clipline will also politely offer to move itself into `/Applications` for you)*.
+3. Open it, rest your pointer at the top of your screen, and snap a screenshot!
+
+> [!NOTE]
+> **First-launch macOS Gatekeeper tip**
+> Prebuilt releases from this fork are currently **ad-hoc signed** (not notarized with an Apple Developer ID). If macOS asks on first launch, head to **System Settings → Privacy & Security** and click **Open Anyway**. Because ad-hoc builds don't carry a fixed Team ID, macOS may occasionally re-confirm folder permissions after an update.
+
+> [!TIP]
+> **Privacy & network transparency**
+> Clipline runs **100% locally** — zero accounts, zero analytics, zero uploads. The only optional network request is a read-only check against GitHub Releases for in-app updates, which you can disable anytime in **Settings → About**.
+
+<br>
+
+---
+
+## 📋 Quick Specs
 
 | | |
 |:--|:--|
-| Click | Copy immediately (zero-delay feedback; large images encode lazily in the background). A note copies its text, styled as it was. |
-| Press and hold | Open it in Markup. A note opens to edit. |
-| Double click | Open it in Preview. A link opens in your browser. |
-| Force click | Take a quick look. |
-| Drag horizontally on the line | Reorder cards within the pinned or unpinned zone, with <kbd>⌘</kbd>&thinsp;<kbd>Z</kbd> undo support. |
-| Drag into an app | Send a copy. It stays on the line. |
-| Drag into a folder | Keep it there. It leaves the line. |
-| Drag to the Trash, or click the cross | Let it go. |
-| Shift-click | Select several. Their menu, <kbd>⌘</kbd>&thinsp;<kbd>C</kbd>, <kbd>⌫</kbd> and a drag act on them all. <kbd>Esc</kbd> or a plain click clears it. |
-| <kbd>⌘</kbd>&thinsp;<kbd>Z</kbd> with the pointer on the line | Undo what you just did: discard, pin, reorder or save to the Desktop, a whole selection included. |
-| <kbd>Space</kbd> with the pointer on a photo | Take a quick look. |
-| <kbd>⌫</kbd> with the pointer on a photo | Let it go, as its corner button does. |
-| Right click card, then Share | Send it with AirDrop, Messages, Mail and more. It stays on the line. |
-| Right click card, then Pin | Keep it: it hangs left of the knot on a space grey clip, and no new screenshot pushes it off. |
-| Right click card, then Hold | Take it off the line and keep it in front of you while you work. A held note is text you can select. |
-| In Finder, right click an image or a text file, then Hang on Tendedero | Hang it on the line, pinned. |
-| Rest the pointer on a photo, with Zoom on hover on | See it larger in the middle of the screen. |
-| Rest the pointer in the middle of the menu bar | Bring the line down on that screen. Choose where, and how long it waits, in Settings → Behavior or the menu. |
-| Left click the menu bar icon | Open the Settings window (General, Sources, Behavior, Shortcut, About). |
-| Right click (or <kbd>⌃</kbd>&thinsp;click) the menu bar icon | Open the quick menu. |
-| <kbd>⌃</kbd>&thinsp;<kbd>⌥</kbd>&thinsp;<kbd>T</kbd> | Show or hide the line. Customize all 3 global shortcut slots (including double-tap <kbd>⌥</kbd>&thinsp;<kbd>⌥</kbd> or <kbd>⌘</kbd>&thinsp;<kbd>⌘</kbd>) in Settings → Shortcut. |
-| <kbd>⌃</kbd>&thinsp;<kbd>⌥</kbd>&thinsp;<kbd>F</kbd> | Search the line. |
-| <kbd>←</kbd>&thinsp;<kbd>→</kbd> after either shortcut | Move along the line, pinned photos included. <kbd>↩</kbd> copies the highlighted one. |
-| <kbd>⌘</kbd>&thinsp;<kbd>1</kbd> to <kbd>9</kbd> after either shortcut | Copy one of the newest: 1 is the last to arrive. Hold <kbd>⌘</kbd> to see the numbers. |
+| **Compatibility** | macOS 14 Sonoma or later · Universal binary (`arm64` + `x86_64`) |
+| **Languages** | Full coverage in English & Simplified Chinese (+ 13 community localizations) |
+| **Built With** | Native Swift, AppKit & SwiftUI |
+| **Network** | Optional GitHub Releases update check only (zero user content uploaded) |
+| **License** | MIT for the code (see [LICENSE](LICENSE)) |
 
 <br>
 
-## Your Desktop. Finally clear.
-
-Hand Tendedero your screenshots<sup>1</sup> and they skip the Desktop
-entirely. No floating thumbnail. No five-second wait. Each capture hangs
-the instant you take it, and only what you drag out is kept.
-
-Screen recordings hang there too, with a play button over them.
-Press and hold one to trim it.
-
-Same shortcuts. Same muscle memory. Just less mess.
+<details>
+<summary><b>🛠️ For Developers: Build from source & project layout</b></summary>
 
 <br>
-
-## Copied text, links and images too.
-
-Turn them on one by one in Settings → Sources (or under Hang what you copy
-in the menu), and the shirt icon fills in while any is on.
-
-Copied text hangs as a note, a sheet from Notes in the same glass frame:
-the first line is its title, Markdown shows formatted and code keeps its
-lines. Rich text and HTML copied from web pages are cleaned off the main
-thread for light paper without stalling the UI. A web address hangs as a
-link, with its site and path. Take a screenshot with <kbd>⌃</kbd> held, or
-copy an image in Preview, and it hangs like any other.
-
-Nothing is kept from a password field, from what a password manager marks
-as private, or from another device through Universal Clipboard.
-
-<br>
-
-## Find anything on the line.
-
-Press <kbd>⌃</kbd>&thinsp;<kbd>⌥</kbd>&thinsp;<kbd>F</kbd> and type. Only what
-matches stays on the line: the words in a screenshot, read on your Mac
-the moment it hangs, and the words of every note and link.
-<kbd>Return</kbd> copies the newest match.
-
-<br>
-
-## Settings & In-App Updates.
-
-- **Settings window**: Configure General, Sources, Behavior (including the
-  independent **Card 3D tilt & breeze** switch), 3-slot Shortcuts (with
-  optional double-tap Option/Command triggers), and About/Updates.
-- **First-launch Applications guide**: When launched outside `/Applications`,
-  Tendedero offers to move or copy itself into `/Applications` so updates
-  and login items stay reliable, with a **Do not ask again** option.
-- **In-app updates**: Checks `1993yihuan/tendedero` GitHub Releases every
-  24 hours (can be toggled off in Settings → About), verifies the official
-  SHA-256 checksum, stages and verifies the downloaded `.app` bundle, and
-  automatically rolls back if launch verification fails.
-
-<br>
-
-## Private by design.
-
-No account. No telemetry.
-OCR, thumbnails, notes, and search run locally on your Mac—nothing you
-capture or copy ever leaves it. The only network requests are optional
-read-only checks and downloads from GitHub Releases for in-app updates,
-which you can disable anytime in Settings → About.
-
-<br>
-
-## Tech Specs
-
-| | |
-|:--|:--|
-| **Compatibility** | macOS 14 Sonoma or later, universal binary (`arm64` + `x86_64`). |
-| **Languages** | Full coverage in English & Simplified Chinese; additional community translations in 13 languages |
-| **Built with** | Swift, AppKit and SwiftUI |
-| **Network access** | GitHub Releases API & asset download only (for optional in-app updates; zero content upload) |
-| **Price** | Free |
-| **License** | MIT for the code. The name and icon are not included. |
-
-<br>
-
-## Install
-
-Download `Tendedero-<VERSION>.dmg` from the [latest release](https://github.com/1993yihuan/tendedero/releases/latest),
-open it, and drag `Tendedero.app` to Applications.
-
-> **Code signing note**: Prebuilt releases from this fork are currently
-> **ad-hoc signed** (not notarized with an Apple Developer ID). On first
-> launch, macOS Gatekeeper may ask you to allow opening it under
-> **System Settings → Privacy & Security → Open Anyway**. Because ad-hoc
-> builds have no fixed Team ID, macOS may also ask again for Desktop/folder
-> permissions after an update.
-
-<br>
-
-## Build from source
 
 ```sh
 git clone https://github.com/1993yihuan/tendedero.git
@@ -172,43 +278,10 @@ scripts/build-app.sh
 open build/Tendedero.app
 ```
 
-Requires the Swift toolchain. Xcode is optional. With the Command Line Tools
-for macOS 27, the script falls back to the macOS 26 SDK they install
-alongside, because the new SDK needs a SwiftUI macro plugin only Xcode
-includes. Local builds are signed ad hoc, so macOS may ask again for
-folder access after each rebuild.
-
-Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
-
-<details>
-<summary>Inside the app</summary>
-<br>
-
-| File | Role |
-|:--|:--|
-| `Sources/TendederoApp/main.swift`, `TendederoMain.swift` | Thin executable entry point delegating into `TendederoCore` |
-| `AppDelegate.swift`, `AppDelegate+MenuBar.swift`, `AppDelegate+RevealLoop.swift`, `AppDelegate+Shortcuts.swift`, `AppDelegate+Settings.swift`, `AppDelegate+Updates.swift` | App lifecycle, status bar menu & left-click settings, reveal loop, global shortcuts, settings bridge, and update presentation |
-| `RevealArea.swift`, `RevealOverlay.swift` | Where in the menu bar the line comes down from, lit up while you choose, and drawing one of your own |
-| `LinePanel.swift`, `LineView.swift`, `PeggedView.swift` | Transparent top strip, catenary line layout, glass frame, clip, swing and breeze |
-| `CardMotion.swift` | 3D pointer tilt, 2D swipe breeze physics, and in-app motion preference |
-| `GrabArea.swift` | Single-click copy, long press, drag-to-reorder, and drag-out |
-| `ScreenshotWatcher.swift`, `Inbox.swift`, `InboxSettings.swift` | Notices new screenshots, manages watched folders, and safely snapshots/restores macOS screenshot settings |
-| `ClipboardWatcher.swift`, `ClipboardPhotoProvider.swift` | Notices copied images/text/links, offloads HTML/RTF parsing off the main thread, and provides lazy pasteboard image encoding |
-| `NoteSheet.swift`, `Markdown.swift` | Copied text and links drawn as Notes sheets with Markdown rendering |
-| `Markup.swift`, `Trim.swift`, `FullScreen.swift`, `CaptureFlight.swift` | System Markup, video trimming, full-screen/Space detection, and flight animations |
-| `Line.swift`, `Line+Reorder.swift`, `Line+Undo.swift`, `Line+Persistence.swift`, `ThumbnailCache.swift` | Core line model, in-line reorder state machine, `⌘Z` undo stack, persistence, and disk thumbnail cache |
-| `Held.swift`, `SearchIndex.swift`, `SearchBar.swift`, `Zoom.swift`, `Share.swift` | Floating held cards, local OCR search index, search bar, hover zoom, and share menu |
-| `HotKey.swift`, `DoubleTapMonitor.swift` | 3-slot Carbon global shortcuts and double-tap modifier detection (`⌥⌥` / `⌘⌘`) |
-| `SettingsWindowController.swift`, `SettingsModel.swift`, `SettingsRootView.swift`, `SettingsTheme.swift`, `Settings*Page.swift` | Native SwiftUI Settings window and its 5 pages (General, Sources, Behavior, Shortcuts, About) |
-| `UpdatePolicy.swift`, `UpdateClient.swift`, `UpdateInstaller.swift`, `UpdateHelperScript.swift`, `UpdateModel.swift`, `UpdateCoordinator.swift`, `UpdatePromptView.swift`, `UpdateReminderPolicy.swift`, `UpdateDownloadLifecycle.swift`, `BundleOnDisk.swift` | GitHub Releases checker, SHA-256 verified downloader, atomic staged installer with rollback, and reminder policy |
-| `ApplicationsInstaller.swift` | First-launch `/Applications` move/copy guide with suppression preference |
-
-Images and icons are generated in code by `scripts/make-icon.swift`,
-`scripts/make-dmg-background.swift`, and `scripts/make-readme-art.swift`.
-`scripts/make-dmg.sh` builds the universal versioned disk image (`build/Tendedero-<VERSION>.dmg`).
-
-Translations live in `Sources/Tendedero/Resources`, one `.lproj` folder per
-language. `swift scripts/check-strings.swift` checks string keys across localizations.
+- Requires the Swift toolchain (Xcode is optional).
+- `scripts/make-dmg.sh` builds the universal versioned `.dmg`.
+- `swift scripts/check-strings.swift` verifies localization keys across `Sources/Tendedero/Resources/*.lproj`.
+- Want to contribute? Check [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 </details>
 
@@ -217,16 +290,19 @@ language. `swift scripts/check-strings.swift` checks string keys across localiza
 ---
 
 <sub>
-1. On first launch, Tendedero offers to handle your screenshots. If you accept, it turns off the floating thumbnail and saves new screenshots to Pictures › Tendedero, or to a folder you choose under Screenshot location in Settings → Sources or the menu bar, two settings also found under Options in Cmd+Shift+5. Your previous settings are saved and restored when Tendedero quits or the option is turned off. Tendedero hides automatically while an app is in full screen.
+<sup>1</sup> On first launch, Clipline offers to handle your screenshots. If you accept, it turns off the floating thumbnail and routes new captures to its screenshot folder (or any folder you choose in <b>Settings → Sources</b>). Your original macOS screenshot settings are saved and restored automatically if you turn it off or quit.
 </sub>
 
 <br>
-<br>
 
-<p align="center">
-  <img src="docs/images/icon.png" width="64" height="64" alt="">
-  <br>
-  <sub>The code is MIT licensed. The Tendedero name and icon are not, so forks need their own. See <a href="LICENSE">LICENSE</a>.</sub>
-  <br>
-  <sub>Originally designed and built by <a href="https://alejandrobujan.com">Alejandro Buján</a>; forked and maintained at <a href="https://github.com/1993yihuan/tendedero">1993yihuan/tendedero</a>.</sub>
-</p>
+<div align="center">
+
+<!-- 🖼️ OPTIONAL FOOTER ICON PLACEHOLDER
+<img src="docs/images/icon.png" width="56" height="56" alt="Clipline app icon">
+-->
+
+<sub>Code licensed under <a href="LICENSE">MIT</a>. Original Tendedero name and icon are not included in the MIT license.</sub>
+<br>
+<sub>Originally created by <a href="https://alejandrobujan.com">Alejandro Buján</a> · Forked and actively evolved at <a href="https://github.com/1993yihuan/tendedero">1993yihuan/tendedero</a>.</sub>
+
+</div>
