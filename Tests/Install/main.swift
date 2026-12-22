@@ -80,7 +80,7 @@ final class InstallChecks {
         // Installed in /Applications or ~/Applications (including subfolder)
         try check(
             ApplicationsInstaller.assessLocation(
-                bundleURL: systemApps.appendingPathComponent("Tendedero.app"),
+                bundleURL: systemApps.appendingPathComponent("Clipline.app"),
                 applicationsDirectory: systemApps,
                 userApplicationsDirectory: userApps
             ) == .alreadyInstalled,
@@ -88,7 +88,7 @@ final class InstallChecks {
         )
         try check(
             ApplicationsInstaller.assessLocation(
-                bundleURL: userApps.appendingPathComponent("Utilities/Tendedero.app"),
+                bundleURL: userApps.appendingPathComponent("Utilities/Clipline.app"),
                 applicationsDirectory: systemApps,
                 userApplicationsDirectory: userApps
             ) == .alreadyInstalled,
@@ -97,7 +97,7 @@ final class InstallChecks {
         // Prefix boundary check: SysAppsExtra must NOT match SysApps
         try check(
             ApplicationsInstaller.assessLocation(
-                bundleURL: extraApps.appendingPathComponent("Tendedero.app"),
+                bundleURL: extraApps.appendingPathComponent("Clipline.app"),
                 applicationsDirectory: systemApps,
                 userApplicationsDirectory: userApps,
                 isWritable: { _ in true },
@@ -109,7 +109,7 @@ final class InstallChecks {
         // DMG / Volumes and AppTranslocation
         try check(
             ApplicationsInstaller.assessLocation(
-                bundleURL: URL(fileURLWithPath: "/Volumes/Tendedero/Tendedero.app"),
+                bundleURL: URL(fileURLWithPath: "/Volumes/Clipline/Clipline.app"),
                 applicationsDirectory: systemApps,
                 userApplicationsDirectory: userApps,
                 isWritable: { _ in true },
@@ -119,7 +119,7 @@ final class InstallChecks {
         )
         try check(
             ApplicationsInstaller.assessLocation(
-                bundleURL: URL(fileURLWithPath: "/private/var/folders/xx/T/AppTranslocation/ABC/d/Tendedero.app"),
+                bundleURL: URL(fileURLWithPath: "/private/var/folders/xx/T/AppTranslocation/ABC/d/Clipline.app"),
                 applicationsDirectory: systemApps,
                 userApplicationsDirectory: userApps,
                 isWritable: { _ in true },
@@ -131,7 +131,7 @@ final class InstallChecks {
         // Non-writable parent directory
         try check(
             ApplicationsInstaller.assessLocation(
-                bundleURL: root.appendingPathComponent("Locked/Tendedero.app"),
+                bundleURL: root.appendingPathComponent("Locked/Clipline.app"),
                 applicationsDirectory: systemApps,
                 userApplicationsDirectory: userApps,
                 isWritable: { _ in false },
@@ -141,7 +141,7 @@ final class InstallChecks {
         )
 
         // Writable Downloads/Desktop
-        let downloadsApp = root.appendingPathComponent("Downloads/Tendedero.app")
+        let downloadsApp = root.appendingPathComponent("Downloads/Clipline.app")
         try check(
             ApplicationsInstaller.assessLocation(
                 bundleURL: downloadsApp,
@@ -153,10 +153,10 @@ final class InstallChecks {
             "Writable Downloads path is classified as writableDirectory"
         )
 
-        // Development builds: .build, DerivedData, repo build/Tendedero.app, non-.app
+        // Development builds: .build, DerivedData, repo build/Clipline.app, non-.app
         try check(
             ApplicationsInstaller.assessLocation(
-                bundleURL: root.appendingPathComponent(".build/release/Tendedero.app"),
+                bundleURL: root.appendingPathComponent(".build/release/Clipline.app"),
                 applicationsDirectory: systemApps,
                 userApplicationsDirectory: userApps
             ) == .developmentBuild,
@@ -164,7 +164,7 @@ final class InstallChecks {
         )
         try check(
             ApplicationsInstaller.assessLocation(
-                bundleURL: root.appendingPathComponent("Xcode/DerivedData/Tendedero/Build/Products/Debug/Tendedero.app"),
+                bundleURL: root.appendingPathComponent("Xcode/DerivedData/Clipline/Build/Products/Debug/Clipline.app"),
                 applicationsDirectory: systemApps,
                 userApplicationsDirectory: userApps
             ) == .developmentBuild,
@@ -182,7 +182,7 @@ final class InstallChecks {
         let checkout = root.appendingPathComponent("checkout", isDirectory: true)
         try fm.createDirectory(at: checkout.appendingPathComponent("Sources/Tendedero"), withIntermediateDirectories: true)
         try "// swift-tools-version:5.9".write(to: checkout.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
-        let repoBuildApp = checkout.appendingPathComponent("build/Tendedero.app")
+        let repoBuildApp = checkout.appendingPathComponent("build/Clipline.app")
         try check(
             ApplicationsInstaller.assessLocation(
                 bundleURL: repoBuildApp,
@@ -191,7 +191,7 @@ final class InstallChecks {
                 isWritable: { _ in true },
                 isReadOnlyVolume: { _ in false }
             ) == .developmentBuild,
-            "Source checkout build/Tendedero.app is classified as developmentBuild"
+            "Source checkout build/Clipline.app is classified as developmentBuild"
         )
 
         // Environment overrides
@@ -225,10 +225,10 @@ final class InstallChecks {
 
         try check(
             ApplicationsInstaller.inspectTarget(targetDirectory: targetDir) == nil,
-            "inspectTarget returns nil when Applications has no Tendedero.app"
+            "inspectTarget returns nil when Applications has no Clipline.app"
         )
 
-        let existingApp = targetDir.appendingPathComponent("Tendedero.app")
+        let existingApp = targetDir.appendingPathComponent("Clipline.app")
         try makeBundle(at: existingApp, version: "0.0.1")
         let conflict = ApplicationsInstaller.inspectTarget(
             targetDirectory: targetDir,
@@ -273,7 +273,7 @@ final class InstallChecks {
         let fm = FileManager.default
 
         // Copy mode (readOnlyVolume): source preserved
-        let roSource = try makeBundle(at: root.appendingPathComponent("RO/Tendedero.app"), version: "0.0.2")
+        let roSource = try makeBundle(at: root.appendingPathComponent("RO/Clipline.app"), version: "0.0.2")
         let roTargetDir = root.appendingPathComponent("ROApps", isDirectory: true)
         try fm.createDirectory(at: roTargetDir, withIntermediateDirectories: true)
         var trashed: [URL] = []
@@ -290,7 +290,7 @@ final class InstallChecks {
                 return true
             }
         )
-        let expectedROTarget = roTargetDir.appendingPathComponent("Tendedero.app")
+        let expectedROTarget = roTargetDir.appendingPathComponent("Clipline.app")
         try check(copyResult == .success(expectedROTarget), "readOnlyVolume install succeeds")
         try check(fm.fileExists(atPath: roSource.path), "readOnlyVolume keeps source app intact")
         try check(trashed.isEmpty, "readOnlyVolume never trashes source app")
@@ -298,7 +298,7 @@ final class InstallChecks {
         try check(relaunched.count == 1 && relaunched[0].0 == expectedROTarget && relaunched[0].1 == 4242, "Relaunch helper invoked with target and PID")
 
         // Move mode (writableDirectory): source trashed after successful copy
-        let rwSource = try makeBundle(at: root.appendingPathComponent("DownloadsSrc/Tendedero.app"), version: "0.0.2")
+        let rwSource = try makeBundle(at: root.appendingPathComponent("DownloadsSrc/Clipline.app"), version: "0.0.2")
         let rwTargetDir = root.appendingPathComponent("RWApps", isDirectory: true)
         let tempTrash = root.appendingPathComponent("MockTrash", isDirectory: true)
         try fm.createDirectory(at: rwTargetDir, withIntermediateDirectories: true)
@@ -314,10 +314,10 @@ final class InstallChecks {
             },
             relaunchHelper: { _, _, _ in true }
         )
-        let expectedRWTarget = rwTargetDir.appendingPathComponent("Tendedero.app")
+        let expectedRWTarget = rwTargetDir.appendingPathComponent("Clipline.app")
         try check(moveResult == .success(expectedRWTarget), "writableDirectory install succeeds")
         try check(!fm.fileExists(atPath: rwSource.path), "writableDirectory removes original source via trashItem")
-        try check(fm.fileExists(atPath: tempTrash.appendingPathComponent("Tendedero.app").path), "Source app moved to trash destination")
+        try check(fm.fileExists(atPath: tempTrash.appendingPathComponent("Clipline.app").path), "Source app moved to trash destination")
         try check(fm.isExecutableFile(atPath: BundleOnDisk.executable(of: expectedRWTarget).path), "Installed app executable is present")
     }
 
@@ -325,8 +325,8 @@ final class InstallChecks {
         let fm = FileManager.default
         let appsDir = root.appendingPathComponent("ConflictApps", isDirectory: true)
         try fm.createDirectory(at: appsDir, withIntermediateDirectories: true)
-        let existingTarget = try makeBundle(at: appsDir.appendingPathComponent("Tendedero.app", isDirectory: true), version: "0.0.1")
-        let newSource = try makeBundle(at: root.appendingPathComponent("NewSrc/Tendedero.app", isDirectory: true), version: "0.0.2")
+        let existingTarget = try makeBundle(at: appsDir.appendingPathComponent("Clipline.app", isDirectory: true), version: "0.0.1")
+        let newSource = try makeBundle(at: root.appendingPathComponent("NewSrc/Clipline.app", isDirectory: true), version: "0.0.2")
 
         // Running target cannot be quit -> abort without touching target
         var terminatedCalls: [[pid_t]] = []
@@ -396,7 +396,7 @@ final class InstallChecks {
 
     private func testAdminPathAndShellEscaping() throws {
         let fm = FileManager.default
-        let source = try makeBundle(at: root.appendingPathComponent("AdminSrc/Tendedero.app"), version: "0.0.2")
+        let source = try makeBundle(at: root.appendingPathComponent("AdminSrc/Clipline.app"), version: "0.0.2")
         let targetDir = root.appendingPathComponent("ProtectedApps", isDirectory: true)
         try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
 
@@ -419,10 +419,10 @@ final class InstallChecks {
 
         // Injection-resistant shell command test with spaces, single quote, $HOME, backticks, semicolon
         let trickyBase = root.appendingPathComponent("dir with 'quote' and $HOME `id`;echo", isDirectory: true)
-        let trickySource = try makeBundle(at: trickyBase.appendingPathComponent("src/Tendedero.app"), version: "0.0.9")
+        let trickySource = try makeBundle(at: trickyBase.appendingPathComponent("src/Clipline.app"), version: "0.0.9")
         let trickyTargetDir = trickyBase.appendingPathComponent("dst", isDirectory: true)
         try fm.createDirectory(at: trickyTargetDir, withIntermediateDirectories: true)
-        let trickyTarget = trickyTargetDir.appendingPathComponent("Tendedero.app")
+        let trickyTarget = trickyTargetDir.appendingPathComponent("Clipline.app")
         let oldTarget = try makeBundle(at: trickyTarget, version: "0.0.1")
         _ = oldTarget
 
@@ -445,7 +445,7 @@ final class InstallChecks {
 
     private func testDetachedRelaunchHelperEndToEnd() throws {
         let fm = FileManager.default
-        let targetApp = root.appendingPathComponent("RelaunchTarget/Tendedero.app")
+        let targetApp = root.appendingPathComponent("RelaunchTarget/Clipline.app")
         try makeBundle(at: targetApp, version: "0.0.2")
 
         let markerFile = root.appendingPathComponent("relaunch-marker.txt")
@@ -491,7 +491,7 @@ final class InstallChecks {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
 
-        let downloadsApp = root.appendingPathComponent("PromptSuppression/Downloads/Tendedero.app", isDirectory: true)
+        let downloadsApp = root.appendingPathComponent("PromptSuppression/Downloads/Clipline.app", isDirectory: true)
         let targetApps = root.appendingPathComponent("PromptSuppression/Applications", isDirectory: true)
         try makeBundle(at: downloadsApp, version: "0.0.2")
         try FileManager.default.createDirectory(at: targetApps, withIntermediateDirectories: true)

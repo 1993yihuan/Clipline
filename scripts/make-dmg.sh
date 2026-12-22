@@ -1,13 +1,13 @@
 #!/bin/bash
-# Builds Tendedero.app and packs it into a disk image for releases.
+# Builds Clipline.app and packs it into a disk image for releases.
 # Usage: scripts/make-dmg.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 scripts/build-app.sh release
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' build/Tendedero.app/Contents/Info.plist)"
-DMG="build/Tendedero-$VERSION.dmg"
-NAME="Tendedero"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' build/Clipline.app/Contents/Info.plist)"
+DMG="build/Clipline-$VERSION.dmg"
+NAME="Clipline"
 
 WORK="$(mktemp -d)"
 MOUNT=""
@@ -26,7 +26,7 @@ trap cleanup EXIT
 
 STAGE="$WORK/stage"
 mkdir -p "$STAGE/.background"
-cp -R build/Tendedero.app "$STAGE/"
+cp -R build/Clipline.app "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 swift scripts/make-dmg-background.swift "$WORK/bg1x.png" 1
 swift scripts/make-dmg-background.swift "$WORK/bg2x.png" 2

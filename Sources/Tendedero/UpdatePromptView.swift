@@ -15,9 +15,12 @@ enum AppIconLoader {
                 return img
             }
         }
-        let candidateApp = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Tendedero.app").path
-        if FileManager.default.fileExists(atPath: candidateApp) {
-            return NSWorkspace.shared.icon(forFile: candidateApp)
+        let parentDir = Bundle.main.bundleURL.deletingLastPathComponent()
+        for candidateName in ["Clipline.app", "Tendedero.app"] {
+            let candidateApp = parentDir.appendingPathComponent(candidateName).path
+            if FileManager.default.fileExists(atPath: candidateApp) {
+                return NSWorkspace.shared.icon(forFile: candidateApp)
+            }
         }
         if let named = NSImage(named: "Tendedero"), named.isValid {
             return named

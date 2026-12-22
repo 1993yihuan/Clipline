@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds Tendedero.app into ./build without needing Xcode.
+# Builds Clipline.app into ./build without needing Xcode.
 # Usage: scripts/build-app.sh [debug|release]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
-APP="build/Tendedero.app"
+APP="build/Clipline.app"
 if [ -z "${VERSION:-}" ]; then
   VERSION_FILE="VERSION"
   if [ ! -f "$VERSION_FILE" ]; then

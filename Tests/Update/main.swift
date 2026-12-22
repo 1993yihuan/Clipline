@@ -155,10 +155,10 @@ struct UpdateChecks {
                         body: String? = nil,
                         assets: [(String, String?)]? = nil) -> ReleaseInfo {
         let defaultDigest = "sha256:" + String(repeating: "a", count: 64)
-        let resolved = assets ?? [("Tendedero-\(tag.trimmingCharacters(in: CharacterSet(charactersIn: "v"))).dmg", defaultDigest)]
+        let resolved = assets ?? [("Clipline-\(tag.trimmingCharacters(in: CharacterSet(charactersIn: "v"))).dmg", defaultDigest)]
         return ReleaseInfo(
             tagName: tag,
-            name: "Tendedero \(tag)",
+            name: "Clipline \(tag)",
             body: body ?? "Notes \(tag)",
             draft: draft,
             prerelease: prerelease,
@@ -243,10 +243,10 @@ struct UpdateChecks {
         defer { try? FileManager.default.removeItem(at: root) }
 
         // 1. UpdatePolicy URLs, SemanticVersion & release filtering
-        try require(UpdatePolicy.repositoryURL.absoluteString == "https://github.com/1993yihuan/tendedero",
-                    "UpdatePolicy.repositoryURL points to 1993yihuan/tendedero")
-        try require(UpdatePolicy.releasesURL.absoluteString == "https://api.github.com/repos/1993yihuan/tendedero/releases?per_page=30",
-                    "UpdatePolicy.releasesURL points to 1993yihuan/tendedero releases API")
+        try require(UpdatePolicy.repositoryURL.absoluteString == "https://github.com/1993yihuan/Clipline",
+                    "UpdatePolicy.repositoryURL points to 1993yihuan/Clipline")
+        try require(UpdatePolicy.releasesURL.absoluteString == "https://api.github.com/repos/1993yihuan/Clipline/releases?per_page=30",
+                    "UpdatePolicy.releasesURL points to 1993yihuan/Clipline releases API")
         try require(UpdatePolicy.expectedBundleIdentifier == "app.tendedero.Tendedero",
                     "UpdatePolicy.expectedBundleIdentifier matches app.tendedero.Tendedero")
 
@@ -308,8 +308,9 @@ struct UpdateChecks {
         let digestC = "sha256:" + String(repeating: "c", count: 64)
 
         let universalBoth = release("v0.0.2", assets: [
-            ("Tendedero.dmg", digestA),
-            ("Tendedero-0.0.2.dmg", digestB),
+            ("Clipline.dmg", digestA),
+            ("Tendedero-0.0.2.dmg", digestC),
+            ("Clipline-0.0.2.dmg", digestB),
             ("SHA256SUMS.txt", digestC)
         ])
         for arch in [UpdatePolicy.Architecture.arm64, .x86_64] {
@@ -317,38 +318,63 @@ struct UpdateChecks {
                                           releases: [universalBoth],
                                           architecture: arch)
             guard case .success(.available(let cand)) = sel,
-                  cand.asset.name == "Tendedero-0.0.2.dmg" else {
-                throw CheckFailed(message: "Universal release should prefer versioned Tendedero-0.0.2.dmg for \(arch)")
+                  cand.asset.name == "Clipline-0.0.2.dmg" else {
+                throw CheckFailed(message: "Universal release should prefer versioned Clipline-0.0.2.dmg for \(arch)")
             }
         }
-        try require(true, "Universal DMG prefers Tendedero-<version>.dmg over Tendedero.dmg for both arm64 and x86_64")
+        try require(true, "Universal DMG prefers Clipline-<version>.dmg over Tendedero-<version>.dmg and Clipline.dmg for both arm64 and x86_64")
 
-        let genericOnly = release("v0.0.2", assets: [("Tendedero.dmg", digestA)])
+        let legacyVersioned = release("v0.0.2", assets: [
+            ("Clipline.dmg", digestA),
+            ("Tendedero-0.0.2.dmg", digestB)
+        ])
+        for arch in [UpdatePolicy.Architecture.arm64, .x86_64] {
+            let sel = UpdatePolicy.select(current: SemanticVersion(major: 0, minor: 0, patch: 1),
+                                          releases: [legacyVersioned],
+                                          architecture: arch)
+            guard case .success(.available(let cand)) = sel,
+                  cand.asset.name == "Tendedero-0.0.2.dmg" else {
+                throw CheckFailed(message: "Universal release should fall back to legacy Tendedero-0.0.2.dmg for \(arch)")
+            }
+        }
+        try require(true, "Universal DMG falls back to legacy Tendedero-<version>.dmg when Clipline-<version>.dmg is absent")
+
+        let genericBoth = release("v0.0.2", assets: [("Tendedero.dmg", digestB), ("Clipline.dmg", digestA)])
+        guard case .success(.available(let genericCliplineCand)) = UpdatePolicy.select(
+            current: SemanticVersion(major: 0, minor: 0, patch: 1),
+            releases: [genericBoth],
+            architecture: .x86_64
+        ), genericCliplineCand.asset.name == "Clipline.dmg" else {
+            throw CheckFailed(message: "Generic Clipline.dmg priority over Tendedero.dmg failed")
+        }
+        try require(true, "Universal DMG prefers generic Clipline.dmg over Tendedero.dmg")
+
+        let genericLegacyOnly = release("v0.0.2", assets: [("Tendedero.dmg", digestA)])
         guard case .success(.available(let genericCand)) = UpdatePolicy.select(
             current: SemanticVersion(major: 0, minor: 0, patch: 1),
-            releases: [genericOnly],
+            releases: [genericLegacyOnly],
             architecture: .x86_64
         ), genericCand.asset.name == "Tendedero.dmg" else {
-            throw CheckFailed(message: "Generic Tendedero.dmg fallback failed")
+            throw CheckFailed(message: "Generic legacy Tendedero.dmg fallback failed")
         }
-        try require(true, "Universal DMG falls back to Tendedero.dmg")
+        try require(true, "Universal DMG falls back to legacy Tendedero.dmg")
 
         let archSpecific = release("v0.0.2", assets: [
-            ("Tendedero-0.0.2.dmg", digestA),
-            ("Tendedero-0.0.2-apple-silicon.dmg", digestB),
-            ("Tendedero-0.0.2-intel.dmg", digestC)
+            ("Clipline-0.0.2.dmg", digestA),
+            ("Clipline-0.0.2-apple-silicon.dmg", digestB),
+            ("Clipline-0.0.2-intel.dmg", digestC)
         ])
         guard case .success(.available(let armCand)) = UpdatePolicy.select(
             current: SemanticVersion(major: 0, minor: 0, patch: 1), releases: [archSpecific], architecture: .arm64
-        ), armCand.asset.name == "Tendedero-0.0.2-apple-silicon.dmg",
+        ), armCand.asset.name == "Clipline-0.0.2-apple-silicon.dmg",
               case .success(.available(let intelCand)) = UpdatePolicy.select(
                   current: SemanticVersion(major: 0, minor: 0, patch: 1), releases: [archSpecific], architecture: .x86_64
-              ), intelCand.asset.name == "Tendedero-0.0.2-intel.dmg" else {
+              ), intelCand.asset.name == "Clipline-0.0.2-intel.dmg" else {
             throw CheckFailed(message: "Architecture-specific DMG must take precedence over generic DMG")
         }
         try require(true, "Architecture-specific DMG wins when present")
 
-        let wrongArchOnly = release("v0.0.2", assets: [("Tendedero-0.0.2-intel.dmg", digestA)])
+        let wrongArchOnly = release("v0.0.2", assets: [("Clipline-0.0.2-intel.dmg", digestA)])
         try require(
             UpdatePolicy.select(current: SemanticVersion(major: 0, minor: 0, patch: 1),
                                 releases: [wrongArchOnly],
@@ -356,7 +382,7 @@ struct UpdateChecks {
             "Opposite-architecture-only asset is rejected"
         )
 
-        let missingDigest = release("v0.0.2", assets: [("Tendedero-0.0.2.dmg", nil)])
+        let missingDigest = release("v0.0.2", assets: [("Clipline-0.0.2.dmg", nil)])
         try require(
             UpdatePolicy.select(current: SemanticVersion(major: 0, minor: 0, patch: 1),
                                 releases: [missingDigest],
@@ -423,13 +449,13 @@ struct UpdateChecks {
         let cand002 = UpdateCandidate(
             version: SemanticVersion(major: 0, minor: 0, patch: 2),
             notes: "## 新增与改进\n\n- 支持应用内更新。\n\n## What's New & Improved\n\n- Added in-app updates.",
-            asset: ReleaseAssetInfo(name: "Tendedero-0.0.2.dmg", size: 1024, digest: digestA, browserDownloadURL: "https://example.com/Tendedero-0.0.2.dmg"),
+            asset: ReleaseAssetInfo(name: "Clipline-0.0.2.dmg", size: 1024, digest: digestA, browserDownloadURL: "https://example.com/Clipline-0.0.2.dmg"),
             digest: digestA
         )
         let cand003 = UpdateCandidate(
             version: SemanticVersion(major: 0, minor: 0, patch: 3),
             notes: "Bug fixes",
-            asset: ReleaseAssetInfo(name: "Tendedero-0.0.3.dmg", size: 1024, digest: digestB, browserDownloadURL: "https://example.com/Tendedero-0.0.3.dmg"),
+            asset: ReleaseAssetInfo(name: "Clipline-0.0.3.dmg", size: 1024, digest: digestB, browserDownloadURL: "https://example.com/Clipline-0.0.3.dmg"),
             digest: digestB
         )
         let current001 = SemanticVersion(major: 0, minor: 0, patch: 1)
@@ -573,7 +599,7 @@ struct UpdateChecks {
         let modelBundle = Bundle(url: modelTarget)!
         let modelLaunchIdentity = BundleIdentity(app: modelTarget)
         let mockService = MockUpdateService()
-        mockService.fetchResult = .success(.modified(releases: [release("v0.0.2", assets: [("Tendedero-0.0.2.dmg", digestA)])], etag: "\"e2\""))
+        mockService.fetchResult = .success(.modified(releases: [release("v0.0.2", assets: [("Clipline-0.0.2.dmg", digestA)])], etag: "\"e2\""))
         let model = UpdateModel(bundle: modelBundle, service: mockService, target: modelTarget, launchIdentity: modelLaunchIdentity)
         model.check()
         pumpMainRunLoop {
@@ -715,10 +741,10 @@ struct UpdateChecks {
         let linkDir = helperScratch.appendingPathComponent("link dir", isDirectory: true)
         try FileManager.default.createDirectory(at: realDir, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: linkDir, withDestinationURL: realDir)
-        let okTarget = linkDir.appendingPathComponent("Tendedero Test+1[v2].app", isDirectory: true)
+        let okTarget = linkDir.appendingPathComponent("Clipline Test+1[v2].app", isDirectory: true)
         let okStage = linkDir.appendingPathComponent(".tendedero-update-ok", isDirectory: true)
-        let okStaged = okStage.appendingPathComponent("Tendedero.app", isDirectory: true)
-        let okBackup = linkDir.appendingPathComponent("Tendedero Test+1[v2].app.pre-0.0.1", isDirectory: true)
+        let okStaged = okStage.appendingPathComponent("Clipline.app", isDirectory: true)
+        let okBackup = linkDir.appendingPathComponent("Clipline Test+1[v2].app.pre-0.0.1", isDirectory: true)
         let okResult = helperScratch.appendingPathComponent("ok-result.txt")
         try makeSignedApp(at: okTarget, version: "0.0.1")
         try makeSignedApp(at: okStaged, version: "0.0.2")
@@ -731,10 +757,10 @@ struct UpdateChecks {
 
         // 8b. Signature failure triggers rollback (exit 3)
         let sigCase = helperScratch.appendingPathComponent("sig-fail", isDirectory: true)
-        let sigTarget = sigCase.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let sigTarget = sigCase.appendingPathComponent("Clipline.app", isDirectory: true)
         let sigStage = sigCase.appendingPathComponent(".tendedero-update-sig", isDirectory: true)
-        let sigStaged = sigStage.appendingPathComponent("Tendedero.app", isDirectory: true)
-        let sigBackup = sigCase.appendingPathComponent("Tendedero.app.pre-0.0.1", isDirectory: true)
+        let sigStaged = sigStage.appendingPathComponent("Clipline.app", isDirectory: true)
+        let sigBackup = sigCase.appendingPathComponent("Clipline.app.pre-0.0.1", isDirectory: true)
         let sigResult = sigCase.appendingPathComponent("result.txt")
         try makeSignedApp(at: sigTarget, version: "0.0.1")
         try makeSignedApp(at: sigStaged, version: "0.0.2", tamperSignature: true)
@@ -746,10 +772,10 @@ struct UpdateChecks {
 
         // 8c. Target tampered -> exit 7
         let t7Case = helperScratch.appendingPathComponent("target-tamper", isDirectory: true)
-        let t7Target = t7Case.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let t7Target = t7Case.appendingPathComponent("Clipline.app", isDirectory: true)
         let t7Stage = t7Case.appendingPathComponent(".tendedero-update-t7", isDirectory: true)
-        let t7Staged = t7Stage.appendingPathComponent("Tendedero.app", isDirectory: true)
-        let t7Backup = t7Case.appendingPathComponent("Tendedero.app.pre-0.0.1", isDirectory: true)
+        let t7Staged = t7Stage.appendingPathComponent("Clipline.app", isDirectory: true)
+        let t7Backup = t7Case.appendingPathComponent("Clipline.app.pre-0.0.1", isDirectory: true)
         let t7Result = t7Case.appendingPathComponent("result.txt")
         try makeSignedApp(at: t7Target, version: "0.0.1")
         try makeSignedApp(at: t7Staged, version: "0.0.2")
@@ -760,10 +786,10 @@ struct UpdateChecks {
 
         // 8d. Staged tampered -> exit 8
         let t8Case = helperScratch.appendingPathComponent("staged-tamper", isDirectory: true)
-        let t8Target = t8Case.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let t8Target = t8Case.appendingPathComponent("Clipline.app", isDirectory: true)
         let t8Stage = t8Case.appendingPathComponent(".tendedero-update-t8", isDirectory: true)
-        let t8Staged = t8Stage.appendingPathComponent("Tendedero.app", isDirectory: true)
-        let t8Backup = t8Case.appendingPathComponent("Tendedero.app.pre-0.0.1", isDirectory: true)
+        let t8Staged = t8Stage.appendingPathComponent("Clipline.app", isDirectory: true)
+        let t8Backup = t8Case.appendingPathComponent("Clipline.app.pre-0.0.1", isDirectory: true)
         let t8Result = t8Case.appendingPathComponent("result.txt")
         try makeSignedApp(at: t8Target, version: "0.0.1")
         try makeSignedApp(at: t8Staged, version: "0.0.2")
@@ -778,10 +804,10 @@ struct UpdateChecks {
         try liveSleeper.run()
         defer { if liveSleeper.isRunning { liveSleeper.terminate() } }
         let t4Case = helperScratch.appendingPathComponent("pid-alive", isDirectory: true)
-        let t4Target = t4Case.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let t4Target = t4Case.appendingPathComponent("Clipline.app", isDirectory: true)
         let t4Stage = t4Case.appendingPathComponent(".tendedero-update-t4", isDirectory: true)
-        let t4Staged = t4Stage.appendingPathComponent("Tendedero.app", isDirectory: true)
-        let t4Backup = t4Case.appendingPathComponent("Tendedero.app.pre-0.0.1", isDirectory: true)
+        let t4Staged = t4Stage.appendingPathComponent("Clipline.app", isDirectory: true)
+        let t4Backup = t4Case.appendingPathComponent("Clipline.app.pre-0.0.1", isDirectory: true)
         let t4Result = t4Case.appendingPathComponent("result.txt")
         try makeSignedApp(at: t4Target, version: "0.0.1")
         try makeSignedApp(at: t4Staged, version: "0.0.2")
@@ -793,10 +819,10 @@ struct UpdateChecks {
 
         // 8f. Fake launch / crash within observation window rolls back (exit 6)
         let t6Case = helperScratch.appendingPathComponent("crash-rollback", isDirectory: true)
-        let t6Target = t6Case.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let t6Target = t6Case.appendingPathComponent("Clipline.app", isDirectory: true)
         let t6Stage = t6Case.appendingPathComponent(".tendedero-update-t6", isDirectory: true)
-        let t6Staged = t6Stage.appendingPathComponent("Tendedero.app", isDirectory: true)
-        let t6Backup = t6Case.appendingPathComponent("Tendedero.app.pre-0.0.1", isDirectory: true)
+        let t6Staged = t6Stage.appendingPathComponent("Clipline.app", isDirectory: true)
+        let t6Backup = t6Case.appendingPathComponent("Clipline.app.pre-0.0.1", isDirectory: true)
         let t6Result = t6Case.appendingPathComponent("result.txt")
         try makeSignedApp(at: t6Target, version: "0.0.1")
         try makeSignedApp(at: t6Staged, version: "0.0.2")
@@ -809,16 +835,16 @@ struct UpdateChecks {
         // 9. Real hdiutil DMG extraction tests
         let dmgScratch = root.appendingPathComponent("dmg-tests", isDirectory: true)
         let dmgStage = dmgScratch.appendingPathComponent("stage", isDirectory: true)
-        let dmgApp = dmgStage.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let dmgApp = dmgStage.appendingPathComponent("Clipline.app", isDirectory: true)
         try makeCompiledSignedApp(at: dmgApp, version: "0.0.2")
         try FileManager.default.createSymbolicLink(atPath: dmgStage.appendingPathComponent("Applications").path, withDestinationPath: "/Applications")
         let bgDir = dmgStage.appendingPathComponent(".background", isDirectory: true)
         try FileManager.default.createDirectory(at: bgDir, withIntermediateDirectories: true)
         try Data([0x4D, 0x4D, 0x00, 0x2A]).write(to: bgDir.appendingPathComponent("background.tiff"))
 
-        let goodDMG = dmgScratch.appendingPathComponent("Tendedero-0.0.2.dmg")
+        let goodDMG = dmgScratch.appendingPathComponent("Clipline-0.0.2.dmg")
         let createGood = UpdateInstaller.run("/usr/bin/hdiutil", [
-            "create", "-volname", "Tendedero", "-srcfolder", dmgStage.path, "-ov", "-format", "UDZO", goodDMG.path
+            "create", "-volname", "Clipline", "-srcfolder", dmgStage.path, "-ov", "-format", "UDZO", goodDMG.path
         ])
         guard createGood.status == 0 else {
             throw CheckFailed(message: "hdiutil create failed: \(createGood.output)")
@@ -835,7 +861,7 @@ struct UpdateChecks {
             architecture: UpdatePolicy.Architecture.current,
             macOS: (14, 0)
         )
-        try require(preparedDMG.app.lastPathComponent == "Tendedero.app"
+        try require(preparedDMG.app.lastPathComponent == "Clipline.app"
                     && preparedDMG.facts.bundleIdentifier == UpdatePolicy.expectedBundleIdentifier
                     && preparedDMG.facts.hasMainExecutable
                     && preparedDMG.facts.signatureValid
@@ -846,10 +872,10 @@ struct UpdateChecks {
         // Symlink .app inside DMG must be rejected
         let symStage = dmgScratch.appendingPathComponent("sym-stage", isDirectory: true)
         try FileManager.default.createDirectory(at: symStage, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(atPath: symStage.appendingPathComponent("Tendedero.app").path, withDestinationPath: "/Applications/Safari.app")
-        let symDMG = dmgScratch.appendingPathComponent("Tendedero-symlink.dmg")
+        try FileManager.default.createSymbolicLink(atPath: symStage.appendingPathComponent("Clipline.app").path, withDestinationPath: "/Applications/Safari.app")
+        let symDMG = dmgScratch.appendingPathComponent("Clipline-symlink.dmg")
         let createSym = UpdateInstaller.run("/usr/bin/hdiutil", [
-            "create", "-volname", "Tendedero", "-srcfolder", symStage.path, "-ov", "-format", "UDZO", symDMG.path
+            "create", "-volname", "Clipline", "-srcfolder", symStage.path, "-ov", "-format", "UDZO", symDMG.path
         ])
         guard createSym.status == 0 else {
             throw CheckFailed(message: "hdiutil create symlink dmg failed: \(createSym.output)")
@@ -907,16 +933,21 @@ struct UpdateChecks {
         let payloadDigest = "sha256:" + SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
         let client = UpdateClient()
 
+        try require(UpdateClient.sanitizedFileName("") == "Clipline-update.dmg"
+                    && UpdateClient.sanitizedFileName(".") == "Clipline-update.dmg"
+                    && UpdateClient.sanitizedFileName("../Clipline-0.0.2.dmg") == "Clipline-0.0.2.dmg",
+                    "UpdateClient.sanitizedFileName defaults to Clipline-update.dmg")
+
         func runDownloadCheck(status: Int, data: Data, error: Error?, digest: String) throws -> (Result<URL, UpdateFailure>, Bool) {
             MockDownloadURLProtocol.setHandler { _ in (status, data, error) }
             let candidate = UpdateCandidate(
                 version: SemanticVersion(string: "9.9.9")!,
                 notes: "",
                 asset: ReleaseAssetInfo(
-                    name: "Tendedero-9.9.9.dmg",
+                    name: "Clipline-9.9.9.dmg",
                     size: data.count,
                     digest: digest,
-                    browserDownloadURL: "https://example.invalid/Tendedero-9.9.9.dmg"
+                    browserDownloadURL: "https://example.invalid/Clipline-9.9.9.dmg"
                 ),
                 digest: digest
             )
@@ -995,8 +1026,8 @@ struct UpdateChecks {
         // Verify UpdateInstaller.install(waitForExit: true) drains >64KB pipe output before waitUntilExit
         let pipeDir = root.appendingPathComponent("pipe-check", isDirectory: true)
         try FileManager.default.createDirectory(at: pipeDir, withIntermediateDirectories: true)
-        let pipeTarget = pipeDir.appendingPathComponent("Tendedero.app", isDirectory: true)
-        let pipeSource = pipeDir.appendingPathComponent("New/Tendedero.app", isDirectory: true)
+        let pipeTarget = pipeDir.appendingPathComponent("Clipline.app", isDirectory: true)
+        let pipeSource = pipeDir.appendingPathComponent("New/Clipline.app", isDirectory: true)
         try makeSignedApp(at: pipeTarget, version: "0.0.1")
         try makeSignedApp(at: pipeSource, version: "0.0.2")
         let pipeTargetID = BundleIdentity(app: pipeTarget)

@@ -1,4 +1,4 @@
-// Draws the background of the Tendedero disk image window.
+// Draws the background of the Clipline disk image window.
 // Usage: swift scripts/make-dmg-background.swift out.png [scale]
 import AppKit
 
@@ -47,14 +47,14 @@ head.lineJoinStyle = .round
 head.stroke()
 
 let style = NSMutableParagraphStyle(); style.alignment = .center
-let enText = NSAttributedString(string: "Drag Tendedero to Applications", attributes: [
+let enText = NSAttributedString(string: "Drag Clipline to Applications", attributes: [
     .font: NSFont.systemFont(ofSize: 13, weight: .medium),
     .foregroundColor: color(80, 84, 100),
     .paragraphStyle: style,
 ])
 enText.draw(in: NSRect(x: 0, y: 58, width: W, height: 20))
 
-let zhText = NSAttributedString(string: "将 Tendedero 拖入“应用程序”", attributes: [
+let zhText = NSAttributedString(string: "将 Clipline 拖入“应用程序”", attributes: [
     .font: NSFont.systemFont(ofSize: 12.5, weight: .regular),
     .foregroundColor: color(98, 102, 118),
     .paragraphStyle: style,

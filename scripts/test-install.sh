@@ -30,12 +30,12 @@ cp "$BIN" "$CHECK_APP/Contents/MacOS/InstallChecks"
 
 # Stage A: Verify headless .DS_Store layout generator and negative assertions.
 DMG_STAGE="$CHECK_DIR/dmg-stage"
-mkdir -p "$DMG_STAGE/Tendedero.app" "$DMG_STAGE/.background"
+mkdir -p "$DMG_STAGE/Clipline.app" "$DMG_STAGE/.background"
 ln -s /Applications "$DMG_STAGE/Applications"
 swift scripts/make-dmg-background.swift "$CHECK_DIR/bg1x.png" 1
 swift scripts/make-dmg-background.swift "$CHECK_DIR/bg2x.png" 2
 tiffutil -cathidpicheck "$CHECK_DIR/bg1x.png" "$CHECK_DIR/bg2x.png" -out "$DMG_STAGE/.background/background.tiff" >/dev/null
-python3 scripts/make-dmg-dsstore.py write "$DMG_STAGE" "Tendedero"
+python3 scripts/make-dmg-dsstore.py write "$DMG_STAGE" "Clipline"
 VERIFY_OUTPUT="$(python3 scripts/make-dmg-dsstore.py verify "$DMG_STAGE")"
 echo "$VERIFY_OUTPUT"
 echo "$VERIFY_OUTPUT" | grep -q "vstl = b'icnv'"

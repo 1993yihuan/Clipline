@@ -16,7 +16,7 @@
 
 <br>
 
-[**⬇️ 下载最新版**](https://github.com/1993yihuan/tendedero/releases/latest) &nbsp;·&nbsp; [**✨ 功能一览**](#features) &nbsp;·&nbsp; [**🕹️ 顺手手势与快捷键**](#gestures) &nbsp;·&nbsp; [**🚀 30 秒上手**](#install)
+[**⬇️ 下载最新版**](https://github.com/1993yihuan/Clipline/releases/latest) &nbsp;·&nbsp; [**✨ 功能一览**](#features) &nbsp;·&nbsp; [**🕹️ 顺手手势与快捷键**](#gestures) &nbsp;·&nbsp; [**🚀 30 秒上手**](#install)
 
 <br>
 
@@ -237,8 +237,8 @@
 
 ## 🚀 30 秒快速安装
 
-1. 前往 [**GitHub Releases**](https://github.com/1993yihuan/tendedero/releases/latest) 下载最新的 `.dmg` 安装包。
-2. 打开镜像，把应用拖进「**应用程序**」文件夹*（如果先在别处直接打开，首次启动时 Clipline 也会温和地引导你一键移入 `/Applications`）*。
+1. 前往 [**GitHub Releases**](https://github.com/1993yihuan/Clipline/releases/latest) 下载最新的 `Clipline-<VERSION>.dmg` 安装包。
+2. 打开镜像，把 `Clipline.app` 拖进「**应用程序**」文件夹*（如果先在别处直接打开，首次启动时 Clipline 也会温和地引导你一键移入 `/Applications`）*。
 3. 打开应用，把鼠标停到屏幕顶边，随手截张图试试看！
 
 > [!NOTE]
@@ -271,14 +271,14 @@
 <br>
 
 ```sh
-git clone https://github.com/1993yihuan/tendedero.git
-cd tendedero
+git clone https://github.com/1993yihuan/Clipline.git
+cd Clipline
 scripts/build-app.sh
-open build/Tendedero.app
+open build/Clipline.app
 ```
 
 - 需要 Swift 工具链（Xcode 可选）。
-- `scripts/make-dmg.sh` 用于构建版本化的通用 `.dmg` 安装包。
+- `scripts/make-dmg.sh` 用于构建版本化的通用 `Clipline-<VERSION>.dmg` 安装包。
 - `swift scripts/check-strings.swift` 用于检查 `Sources/Tendedero/Resources/*.lproj` 的多语言键一致性。
 - 欢迎参与贡献，请先阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 
@@ -302,6 +302,6 @@ open build/Tendedero.app
 
 <sub>代码采用 <a href="../../LICENSE">MIT</a> 许可。原项目 Tendedero 的名称与图标不在 MIT 授权范围内。</sub>
 <br>
-<sub>最初由 <a href="https://alejandrobujan.com">Alejandro Buján</a> 设计与开发 · 当前 Fork 持续演进于 <a href="https://github.com/1993yihuan/tendedero">1993yihuan/tendedero</a>。</sub>
+<sub>最初由 <a href="https://alejandrobujan.com">Alejandro Buján</a> 设计与开发 · 当前 Fork 持续演进于 <a href="https://github.com/1993yihuan/Clipline">1993yihuan/Clipline</a>。</sub>
 
 </div>

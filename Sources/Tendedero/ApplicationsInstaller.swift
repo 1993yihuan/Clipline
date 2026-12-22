@@ -43,7 +43,7 @@ struct TargetConflict: Equatable, Sendable {
     var isRunning: Bool { !runningPIDs.isEmpty }
 }
 
-/// Evaluates whether Tendedero is running outside Applications and safely moves or copies it into /Applications.
+/// Evaluates whether Clipline is running outside Applications and safely moves or copies it into /Applications.
 enum ApplicationsInstaller {
     static let systemApplicationsDirectory = URL(fileURLWithPath: "/Applications", isDirectory: true)
     static let suppressMovePromptDefaultsKey = "suppressMoveToApplicationsPrompt"
@@ -112,7 +112,7 @@ enum ApplicationsInstaller {
         fileExists: (URL) -> Bool = pathExistsIncludingSymlink,
         runningPIDsProvider: ((URL, String?, pid_t) -> [pid_t])? = nil
     ) -> TargetConflict? {
-        let targetApp = targetDirectory.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let targetApp = targetDirectory.appendingPathComponent("Clipline.app", isDirectory: true)
         guard fileExists(targetApp) else { return nil }
         let existingVersion = BundleOnDisk.string("CFBundleShortVersionString", of: targetApp)
         let pids = (runningPIDsProvider ?? defaultRunningPIDs)(targetApp, bundleIdentifier, currentPID)
@@ -128,7 +128,7 @@ enum ApplicationsInstaller {
         if !isWritable(targetDirectory) {
             return true
         }
-        let target = targetApp ?? targetDirectory.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let target = targetApp ?? targetDirectory.appendingPathComponent("Clipline.app", isDirectory: true)
         if fileExists(target) && !isWritable(target) {
             return true
         }
@@ -148,7 +148,7 @@ enum ApplicationsInstaller {
     ) -> String {
         let targetParent = targetApp.deletingLastPathComponent()
         let stage = targetParent.appendingPathComponent(".tendedero-install-\(stageID)", isDirectory: true)
-        let stagedApp = stage.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let stagedApp = stage.appendingPathComponent("Clipline.app", isDirectory: true)
         let backupApp = stage.appendingPathComponent("backup.app", isDirectory: true)
         let stagedExecutable = stagedApp.appendingPathComponent(executableRelativePath)
 
@@ -277,7 +277,7 @@ enum ApplicationsInstaller {
             return .failure(.invalidSource(L("The current Clipline.app bundle is incomplete.")))
         }
 
-        let targetApp = targetDirectory.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let targetApp = targetDirectory.appendingPathComponent("Clipline.app", isDirectory: true)
         let targetExists = pathExistsIncludingSymlink(targetApp)
         let runningPIDs = targetExists
             ? (runningPIDsProvider ?? defaultRunningPIDs)(targetApp, bundleIdentifier, currentPID)
@@ -503,7 +503,7 @@ enum ApplicationsInstaller {
         }
         defer { try? fileManager.removeItem(at: stage) }
 
-        let stagedApp = stage.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let stagedApp = stage.appendingPathComponent("Clipline.app", isDirectory: true)
         let copy = commandRunner("/usr/bin/ditto", [sourceApp.path, stagedApp.path])
         guard copy.status == 0 else {
             return .failure(.installFailed(copy.output.trimmingCharacters(in: .whitespacesAndNewlines)))

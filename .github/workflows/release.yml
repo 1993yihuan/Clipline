@@ -80,9 +80,9 @@ jobs:
         run: |
           set -euo pipefail
           tag="$TAG"
-          versioned_asset="Tendedero-${VERSION}.dmg"
+          versioned_asset="Clipline-${VERSION}.dmg"
           notes="${RUNNER_TEMP}/release-notes.md"
-          title="Tendedero ${VERSION}"
+          title="Clipline ${VERSION}"
 
           if [ ! -s "build/${versioned_asset}" ]; then
             echo "Missing DMG: build/${versioned_asset}" >&2

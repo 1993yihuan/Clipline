@@ -157,7 +157,7 @@ enum UpdateInstaller {
         }
         func discardStage() { try? fileManager.removeItem(at: stage) }
 
-        let stagedApp = stage.appendingPathComponent("Tendedero.app", isDirectory: true)
+        let stagedApp = stage.appendingPathComponent("Clipline.app", isDirectory: true)
         let copy = run("/usr/bin/ditto", [prepared.app.path, stagedApp.path])
         guard copy.status == 0 else {
             discardStage()

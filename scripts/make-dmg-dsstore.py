@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates and verifies deterministic Finder .DS_Store layout for Tendedero DMGs.
+"""Generates and verifies deterministic Finder .DS_Store layout for Clipline DMGs.
 
 Usage:
   python3 scripts/make-dmg-dsstore.py write <mount_path> [volume_name]
@@ -143,7 +143,7 @@ def build_dsstore_bytes(mount_path: str, volume_name: str) -> bytes:
         (".", b"vSrn", b"long", 1),
         (".", b"vstl", b"type", b"icnv"),
         ("Applications", b"Iloc", b"blob", iloc_apps),
-        ("Tendedero.app", b"Iloc", b"blob", iloc_app),
+        ("Clipline.app", b"Iloc", b"blob", iloc_app),
     ]
     records.sort(key=lambda r: (r[0].lower().encode("utf-16-be"), r[1]))
 
@@ -270,13 +270,13 @@ def parse_dsstore(data: bytes) -> dict:
 
 
 def verify_mount(mount_path: str) -> dict:
-    app_path = os.path.join(mount_path, "Tendedero.app")
+    app_path = os.path.join(mount_path, "Clipline.app")
     apps_link = os.path.join(mount_path, "Applications")
     bg_path = os.path.join(mount_path, BACKGROUND_REL_PATH)
     dsstore_path = os.path.join(mount_path, ".DS_Store")
 
     if not os.path.isdir(app_path):
-        raise AssertionError(f"Missing Tendedero.app in {mount_path}")
+        raise AssertionError(f"Missing Clipline.app in {mount_path}")
     if not os.path.islink(apps_link) or os.readlink(apps_link) != "/Applications":
         raise AssertionError(f"Missing Applications symlink -> /Applications in {mount_path}")
     if not os.path.isfile(bg_path) or os.path.getsize(bg_path) == 0:
@@ -321,14 +321,14 @@ def verify_mount(mount_path: str) -> dict:
     if records.get((".", "vstl")) != b"icnv":
         raise AssertionError(f"Expected '.' vstl == b'icnv', got {records.get(('.', 'vstl'))!r}")
 
-    app_iloc = records.get(("Tendedero.app", "Iloc"))
+    app_iloc = records.get(("Clipline.app", "Iloc"))
     apps_iloc = records.get(("Applications", "Iloc"))
     if not app_iloc or len(app_iloc) < 8:
-        raise AssertionError("Missing Tendedero.app Iloc")
+        raise AssertionError("Missing Clipline.app Iloc")
     if not apps_iloc or len(apps_iloc) < 8:
         raise AssertionError("Missing Applications Iloc")
     if struct.unpack_from(">II", app_iloc, 0) != APP_POS:
-        raise AssertionError(f"Unexpected Tendedero.app Iloc: {struct.unpack_from('>II', app_iloc, 0)}")
+        raise AssertionError(f"Unexpected Clipline.app Iloc: {struct.unpack_from('>II', app_iloc, 0)}")
     if struct.unpack_from(">II", apps_iloc, 0) != APPLICATIONS_POS:
         raise AssertionError(f"Unexpected Applications Iloc: {struct.unpack_from('>II', apps_iloc, 0)}")
     return records

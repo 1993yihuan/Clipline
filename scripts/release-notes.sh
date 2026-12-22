@@ -70,7 +70,7 @@ cat <<EOF
 
 ---
 
-下载与安装：从下方附件下载，安装步骤见 [${TAG} 使用说明](https://github.com/1993yihuan/tendedero/blob/${TAG}/README.md)。安装包未做公证，首次打开如被 macOS 拦截，请按说明放行。
+下载与安装：从下方附件下载，安装步骤见 [${TAG} 使用说明](https://github.com/1993yihuan/Clipline/blob/${TAG}/README.md)。安装包未做公证，首次打开如被 macOS 拦截，请按说明放行。
 
-Download and install: use the assets below; setup steps are in the [${TAG} README](https://github.com/1993yihuan/tendedero/blob/${TAG}/README.md). The build is not notarized, so follow that page if macOS blocks the first launch.
+Download and install: use the assets below; setup steps are in the [${TAG} README](https://github.com/1993yihuan/Clipline/blob/${TAG}/README.md). The build is not notarized, so follow that page if macOS blocks the first launch.
 EOF

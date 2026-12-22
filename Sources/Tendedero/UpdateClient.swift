@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Talks to Tendedero's GitHub releases: reads published releases only, and never hands
+/// Talks to Clipline's GitHub releases: reads published releases only, and never hands
 /// the app a file it could not verify against the SHA-256 digest GitHub published.
 final class UpdateClient: Sendable {
     enum ReleasesFetchResponse: Sendable {
@@ -21,7 +21,7 @@ final class UpdateClient: Sendable {
                        completion: @escaping @Sendable (Result<ReleasesFetchResponse, UpdateFailure>) -> Void) {
         var request = URLRequest(url: UpdatePolicy.releasesURL)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Tendedero-UpdateChecker", forHTTPHeaderField: "User-Agent")
+        request.setValue("Clipline-UpdateChecker", forHTTPHeaderField: "User-Agent")
         if let etag, !etag.isEmpty {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         } else {
@@ -115,7 +115,7 @@ final class UpdateClient: Sendable {
             .replacingOccurrences(of: "..", with: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if trimmed.isEmpty || trimmed == "." {
-            return "Tendedero-update.dmg"
+            return "Clipline-update.dmg"
         }
         return trimmed
     }

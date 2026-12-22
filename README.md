@@ -16,7 +16,7 @@
 
 <br>
 
-[**⬇️ Download Latest**](https://github.com/1993yihuan/tendedero/releases/latest) &nbsp;·&nbsp; [**✨ See What It Does**](#features) &nbsp;·&nbsp; [**🕹️ Gestures & Shortcuts**](#gestures) &nbsp;·&nbsp; [**🚀 Install**](#install)
+[**⬇️ Download Latest**](https://github.com/1993yihuan/Clipline/releases/latest) &nbsp;·&nbsp; [**✨ See What It Does**](#features) &nbsp;·&nbsp; [**🕹️ Gestures & Shortcuts**](#gestures) &nbsp;·&nbsp; [**🚀 Install**](#install)
 
 <br>
 
@@ -238,8 +238,8 @@ Replace this placeholder block with your screenshot once ready (recommended: 140
 
 ## 🚀 Install in 30 Seconds
 
-1. Grab the latest `.dmg` from [**GitHub Releases**](https://github.com/1993yihuan/tendedero/releases/latest).
-2. Open the disk image and drag the app into your **Applications** folder *(if you launch it elsewhere first, Clipline will also politely offer to move itself into `/Applications` for you)*.
+1. Grab the latest `Clipline-<VERSION>.dmg` from [**GitHub Releases**](https://github.com/1993yihuan/Clipline/releases/latest).
+2. Open the disk image and drag `Clipline.app` into your **Applications** folder *(if you launch it elsewhere first, Clipline will also politely offer to move itself into `/Applications` for you)*.
 3. Open it, rest your pointer at the top of your screen, and snap a screenshot!
 
 > [!NOTE]
@@ -272,14 +272,14 @@ Replace this placeholder block with your screenshot once ready (recommended: 140
 <br>
 
 ```sh
-git clone https://github.com/1993yihuan/tendedero.git
-cd tendedero
+git clone https://github.com/1993yihuan/Clipline.git
+cd Clipline
 scripts/build-app.sh
-open build/Tendedero.app
+open build/Clipline.app
 ```
 
 - Requires the Swift toolchain (Xcode is optional).
-- `scripts/make-dmg.sh` builds the universal versioned `.dmg`.
+- `scripts/make-dmg.sh` builds the universal `Clipline-<VERSION>.dmg`.
 - `swift scripts/check-strings.swift` verifies localization keys across `Sources/Tendedero/Resources/*.lproj`.
 - Want to contribute? Check [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
@@ -303,6 +303,6 @@ open build/Tendedero.app
 
 <sub>Code licensed under <a href="LICENSE">MIT</a>. Original Tendedero name and icon are not included in the MIT license.</sub>
 <br>
-<sub>Originally created by <a href="https://alejandrobujan.com">Alejandro Buján</a> · Forked and actively evolved at <a href="https://github.com/1993yihuan/tendedero">1993yihuan/tendedero</a>.</sub>
+<sub>Originally created by <a href="https://alejandrobujan.com">Alejandro Buján</a> · Forked and actively evolved at <a href="https://github.com/1993yihuan/Clipline">1993yihuan/Clipline</a>.</sub>
 
 </div>

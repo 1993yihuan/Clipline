@@ -744,7 +744,7 @@ struct SettingsChecks {
         )
         aboutPage.openGitHubRepository()
         try require(openedURLs == [UpdatePolicy.repositoryURL],
-                    "AboutSettingsPage opens Tendedero GitHub repository URL")
+                    "AboutSettingsPage opens Clipline GitHub repository URL")
 
         let aboutHost = NSHostingView(rootView: aboutPage)
         aboutHost.frame = NSRect(x: 0, y: 0, width: 520, height: 480)
@@ -759,10 +759,10 @@ struct SettingsChecks {
             version: SemanticVersion(major: 99, minor: 0, patch: 0),
             notes: "## What's New & Improved\n\n- In-app updates.",
             asset: ReleaseAssetInfo(
-                name: "Tendedero-99.0.0.dmg",
+                name: "Clipline-99.0.0.dmg",
                 size: 1024,
                 digest: "sha256:" + String(repeating: "a", count: 64),
-                browserDownloadURL: "https://example.com/Tendedero-99.0.0.dmg"
+                browserDownloadURL: "https://example.com/Clipline-99.0.0.dmg"
             ),
             digest: "sha256:" + String(repeating: "a", count: 64)
         )

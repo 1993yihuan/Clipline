@@ -155,8 +155,8 @@ enum UpdateFailure: Error, Sendable, Equatable, CustomStringConvertible {
 }
 
 enum UpdatePolicy {
-    static let repositoryURL = URL(string: "https://github.com/1993yihuan/tendedero")!
-    static let releasesURL = URL(string: "https://api.github.com/repos/1993yihuan/tendedero/releases?per_page=30")!
+    static let repositoryURL = URL(string: "https://github.com/1993yihuan/Clipline")!
+    static let releasesURL = URL(string: "https://api.github.com/repos/1993yihuan/Clipline/releases?per_page=30")!
     static let expectedBundleIdentifier = "app.tendedero.Tendedero"
 
     enum Architecture: String, Sendable {
@@ -190,7 +190,7 @@ enum UpdatePolicy {
 
     /// Picks the update from the release list. Only published releases count, only a strictly
     /// newer version is offered, and the asset has to match this Mac (preferring architecture-
-    /// specific DMGs if present, otherwise selecting the universal Tendedero DMG) and carry a
+    /// specific DMGs if present, otherwise selecting the universal Clipline DMG) and carry a
     /// GitHub SHA-256 digest.
     static func select(current: SemanticVersion,
                        releases: [ReleaseInfo],
@@ -237,16 +237,20 @@ enum UpdatePolicy {
 
         let resolvedVersion = version ?? SemanticVersion(string: release.tagName)
         if let versionText = resolvedVersion?.description.lowercased() {
-            let versionedName = "tendedero-\(versionText).dmg"
-            if let exact = universalImages.first(where: { $0.name.lowercased() == versionedName }) {
-                return exact
+            for prefix in ["clipline", "tendedero"] {
+                let versionedName = "\(prefix)-\(versionText).dmg"
+                if let exact = universalImages.first(where: { $0.name.lowercased() == versionedName }) {
+                    return exact
+                }
             }
             if let containingVersion = universalImages.first(where: { $0.name.lowercased().contains(versionText) }) {
                 return containingVersion
             }
         }
-        if let generic = universalImages.first(where: { $0.name.lowercased() == "tendedero.dmg" }) {
-            return generic
+        for genericName in ["clipline.dmg", "tendedero.dmg"] {
+            if let generic = universalImages.first(where: { $0.name.lowercased() == genericName }) {
+                return generic
+            }
         }
         return universalImages.first
     }
@@ -293,7 +297,7 @@ struct PackageFacts: Sendable, Equatable {
 }
 
 enum PackageValidation {
-    /// Everything the updater can honestly check about a downloaded bundle. Tendedero's app
+    /// Everything the updater can honestly check about a downloaded bundle. Clipline's app
     /// bundle does not ship a LICENSE resource file, so LICENSE presence is not required.
     static func problems(in facts: PackageFacts,
                          expectedVersion: SemanticVersion,
