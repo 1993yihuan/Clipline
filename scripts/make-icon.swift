@@ -71,8 +71,8 @@ shape.addClip()
 
 let srcWidth = CGFloat(sourceCG.width)
 let srcHeight = CGFloat(sourceCG.height)
-// Gentle 5% centered crop improves Dock/16px legibility while preserving generous margins around the rope knots.
-let cropFraction: CGFloat = 0.05
+// Gentle 2% centered crop keeps generous breathing room around the frayed rope ends while staying bold in Dock.
+let cropFraction: CGFloat = 0.02
 let cropSquare = min(srcWidth, srcHeight) * (1 - 2 * cropFraction)
 let cropRect = CGRect(
     x: (srcWidth - cropSquare) / 2,
