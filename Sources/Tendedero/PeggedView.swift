@@ -141,7 +141,7 @@ struct PeggedView: View, Equatable {
         .onChange(of: gust) { _, _ in breeze() }
         .onChange(of: activeCopyKey) { _, key in
             if key > 0, !reduceMotion {
-                nudge(3.5)
+                nudge(2.4)
             }
         }
         .task(id: activeCopyKey) {
@@ -152,11 +152,11 @@ struct PeggedView: View, Equatable {
             await Task.yield()
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.055)) {
-                copyPressScale = 0.955
+                copyPressScale = 0.968
             }
             try? await Task.sleep(for: .milliseconds(55))
             guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: 0.12, dampingFraction: 0.62)) {
+            withAnimation(.spring(response: 0.14, dampingFraction: 0.64)) {
                 copyPressScale = 1.0
             }
         }
@@ -333,14 +333,6 @@ struct PeggedView: View, Equatable {
                 }
             }
             .overlay(alignment: .bottom) {
-                if copied {
-                    CopiedStampBadge(copyTrigger: activeCopyKey, reduceMotion: reduceMotion)
-                        .offset(y: 12)
-                        .transition(.opacity)
-                        .allowsHitTesting(false)
-                }
-            }
-            .overlay(alignment: .bottom) {
                 // Holding Command shows which number copies each of the newest.
                 if let n = commandNumber {
                     Text("\u{2318}\(n)")
@@ -358,12 +350,6 @@ struct PeggedView: View, Equatable {
             }
             .animation(.easeOut(duration: 0.15), value: commandNumber != nil)
             .animation(.easeOut(duration: 0.18), value: lifted)
-            .animation(
-                copied
-                    ? (reduceMotion ? .easeOut(duration: 0.16) : nil)
-                    : .easeOut(duration: 0.18),
-                value: copied
-            )
     }
 
     private func arrive() {

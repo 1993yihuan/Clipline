@@ -52,6 +52,18 @@ enum Layout {
         return ropeTop + 4 * sag(width: width) * f * (1 - f)
     }
 
+    /// Anchor point on the main jute rope parabola for a card's hanging "Copied" tag,
+    /// positioned just past the card's top-right edge to clear the Pin corner button.
+    static func copiedTagAnchor(
+        cardX: CGFloat,
+        cardWidth: CGFloat,
+        width: CGFloat,
+        scale: CGFloat = size.scale
+    ) -> CGPoint {
+        let tagX = cardX + cardWidth / 2 + 9 * scale
+        return CGPoint(x: tagX, y: ropeY(x: tagX, width: width))
+    }
+
     /// Photos hang `spacing` apart, centred. When there are more than the
     /// `visible` that fit: with Keep on line set, they keep their spacing,
     /// the newest loose item starts at the left end (right after any pinned
@@ -143,6 +155,7 @@ enum Layout {
 struct LineView: View {
     @ObservedObject var line: Line
     let motion: CardMotionState?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(line: Line, motion: CardMotionState? = nil) {
         self.line = line
@@ -154,6 +167,11 @@ struct LineView: View {
         let item: Pegged
         let x: CGFloat
         var id: UUID { item.id }
+    }
+
+    private struct WindowEntryMetrics {
+        let out: Bool
+        let opacity: CGFloat
     }
 
     /// While searching, only what matches hangs, from the left as on any
@@ -213,19 +231,14 @@ struct LineView: View {
                     let item = entry.item
                     let x = entry.x
                     let ropeY = Layout.ropeY(x: x, width: width)
-                    // On a line that scrolls, a photo reaching the edge of the
-                    // screen, or the knot it slips behind, dims and stops taking
-                    // clicks as soon as it starts to.
-                    let itemBounds = (index >= currentPinned) ? bounds : nil
-                    let cardLeft = x - Layout.cardWidth / 2, cardRight = x + Layout.cardWidth / 2
-                    let out = itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true
-                    // On the left it fades gradually: whole in the first place,
-                    // gone once halfway behind the limit.
-                    let fadeIn = itemBounds.map { itemBounds -> CGFloat in
-                        let gone = itemBounds.lowerBound - Layout.cardWidth / 2
-                        let rest = firstLoose - Layout.cardWidth / 2
-                        return min(1, max(0, (cardLeft - gone) / max(1, rest - gone)))
-                    } ?? 1
+                    let metrics = entryMetrics(
+                        for: entry,
+                        width: width,
+                        currentPinned: currentPinned,
+                        bounds: bounds,
+                        firstLoose: firstLoose
+                    )
+                    let out = metrics.out
                     let isCopied = line.copiedIDs.contains(item.id)
                     PeggedCardSlot(
                         item: item,
@@ -245,14 +258,13 @@ struct LineView: View {
                         hitTestingEnabled: !out && !item.flying
                     )
                         // Photos scrolled towards an edge fade out before they reach it.
-                        .opacity(min(1, max(0, min(x, width - x) / 90)) * fadeIn
-                                 * (itemBounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1))
+                        .opacity(metrics.opacity)
                         .animation(.easeOut(duration: 0.2), value: out)
                         .allowsHitTesting(!out)
                         .transformPreference(HitRectsKey.self) { rects in
                             if out { rects[item.id] = nil }
                         }
-                        .zIndex(index < currentPinned ? 1 : 0)
+                        .zIndex(Double(index < currentPinned ? 1 : 0))
                         // Left out of a search while still on the line, a photo rises out
                         // of sight; when deleted from the line, it disappears immediately
                         // while CaptureFlight draws its downward fall.
@@ -266,6 +278,31 @@ struct LineView: View {
                             )
                         )
                         .position(x: x, y: ropeY - Layout.pinAbove + (Layout.panelHeight - ropeY) / 2)
+                }
+
+                // Rope-anchored hanging tags sit in their own layer above cards (below DropHint)
+                // so they stay pinned to the main jute rope parabola rather than following card transforms.
+                ForEach(entries) { entry in
+                    let item = entry.item
+                    let metrics = entryMetrics(
+                        for: entry,
+                        width: width,
+                        currentPinned: currentPinned,
+                        bounds: bounds,
+                        firstLoose: firstLoose
+                    )
+                    let cardWidth = PeggedView.cardSize(for: item).width
+                    let anchor = Layout.copiedTagAnchor(cardX: entry.x, cardWidth: cardWidth, width: width)
+                    let showTag = line.copiedIDs.contains(item.id) && !metrics.out && !item.flying
+                    CopiedHangingTagSlot(
+                        copied: showTag,
+                        copyToken: showTag ? line.copyGeneration : 0,
+                        reduceMotion: reduceMotion
+                    )
+                    .opacity(metrics.opacity)
+                    .zIndex(12)
+                    .position(x: anchor.x, y: anchor.y)
+                    .allowsHitTesting(false)
                 }
             }
             .animation(.spring(response: 0.55, dampingFraction: 0.78), value: line.shownVersion)
@@ -281,6 +318,28 @@ struct LineView: View {
         .onPreferenceChange(HitRectsKey.self) { rects in
             line.hitRects = rects
         }
+    }
+
+    private func entryMetrics(
+        for entry: WindowEntry,
+        width: CGFloat,
+        currentPinned: Int,
+        bounds: ClosedRange<CGFloat>?,
+        firstLoose: CGFloat
+    ) -> WindowEntryMetrics {
+        let x = entry.x
+        let itemBounds = (entry.index >= currentPinned) ? bounds : nil
+        let cardLeft = x - Layout.cardWidth / 2
+        let cardRight = x + Layout.cardWidth / 2
+        let out = itemBounds.map { cardLeft < $0.lowerBound || cardRight > $0.upperBound } == true
+        let fadeIn = itemBounds.map { itemBounds -> CGFloat in
+            let gone = itemBounds.lowerBound - Layout.cardWidth / 2
+            let rest = firstLoose - Layout.cardWidth / 2
+            return min(1, max(0, (cardLeft - gone) / max(1, rest - gone)))
+        } ?? 1
+        let opacity = min(1, max(0, min(x, width - x) / 90)) * fadeIn
+            * (itemBounds.map { cardRight > $0.upperBound } == true ? 0.35 : 1)
+        return WindowEntryMetrics(out: out, opacity: opacity)
     }
 
     /// Viewport windowing: keep anchored pinned cards, cards within a 2-spacing

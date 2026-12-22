@@ -612,6 +612,72 @@ struct CheckFailed: Error { let message: String }
                   "Re-enabling CardMotionPreference restores effective card motion state")
     }
 
+    // MARK: 10. Hanging Copy Tag Typography & Rendering
+
+    func testCopiedHangingTagTypographyAndRendering() throws {
+        try check(CopiedTagTypography.layoutMode(for: "已复制") == .stackedCJK
+                  && CopiedTagTypography.layoutMode(for: "복사됨") == .stackedCJK,
+                  "Short CJK and Hangul copy strings use stacked vertical layout")
+        for nonStacked in ["Copied", "コピーしました", "Copiado", "Copié", "Скопировано", "Αντιγράφηκε", "कॉपी हो गया"] {
+            try check(CopiedTagTypography.layoutMode(for: nonStacked) == .rotatedVertical,
+                      "Latin/Kana/Cyrillic/long string '\(nonStacked)' uses rotated vertical layout")
+        }
+
+        for (label, scheme, scale) in [
+            ("已复制", ColorScheme.light, CGFloat(1.0)),
+            ("已复制", ColorScheme.dark, CGFloat(0.8)),
+            ("Copied", ColorScheme.light, CGFloat(1.35)),
+            ("Скопировано", ColorScheme.dark, CGFloat(1.0)),
+        ] {
+            let tag = CopiedHangingTag(copyTrigger: 1, reduceMotion: true, scale: scale, text: label)
+                .environment(\.colorScheme, scheme)
+                .padding(6)
+            let renderer = ImageRenderer(content: tag)
+            renderer.scale = 2.0
+            let cg = renderer.cgImage
+            try check(cg != nil && (cg?.width ?? 0) > 20 && (cg?.height ?? 0) > (cg?.width ?? 0),
+                      "CopiedHangingTag renders slender vertical tag for '\(label)' (scheme=\(scheme), scale=\(scale), size=\(cg?.width ?? 0)x\(cg?.height ?? 0))")
+        }
+    }
+
+    // MARK: 11. Rope-Tethered Tag Anchoring
+
+    func testCopiedHangingTagRopeAnchoring() throws {
+        for width in [CGFloat(960), CGFloat(1440)] {
+            for scale in [CGFloat(0.8), CGFloat(1.0), CGFloat(1.35)] {
+                let tagWidth = CopiedHangingTag.tagWidth(scale: scale)
+                for cardWidth in [CGFloat(100), CGFloat(150), CGFloat(202)] {
+                    for cardX in [width * 0.22, width * 0.50, width * 0.78] {
+                        let anchor = Layout.copiedTagAnchor(
+                            cardX: cardX,
+                            cardWidth: cardWidth,
+                            width: width,
+                            scale: scale
+                        )
+                        let expectedY = Layout.ropeY(x: anchor.x, width: width)
+                        try check(abs(anchor.y - expectedY) < 0.0001,
+                                  "Tag anchor y (\(anchor.y)) matches rope parabola Layout.ropeY(x: \(anchor.x), width: \(width)) = \(expectedY)")
+
+                        let cardRight = cardX + cardWidth / 2
+                        let tagLeft = anchor.x - tagWidth / 2
+                        try check(anchor.x > cardRight && tagLeft >= cardRight - 4.0 * scale,
+                                  "Tag anchor sits past card right edge and clears Pin corner button (anchor.x=\(anchor.x), cardRight=\(cardRight), tagLeft=\(tagLeft))")
+                    }
+                }
+            }
+        }
+
+        // Verify scrolled card x updates anchor along the rope curve rather than keeping card center ropeY.
+        let width: CGFloat = 1440
+        let scrollOffset: CGFloat = -120
+        let cardX = Layout.x(index: 1, count: 4, width: width, visible: 4, scroll: scrollOffset)
+        let cardWidth: CGFloat = 150
+        let anchor = Layout.copiedTagAnchor(cardX: cardX, cardWidth: cardWidth, width: width, scale: 1.0)
+        try check(abs(anchor.y - Layout.ropeY(x: anchor.x, width: width)) < 0.0001
+                  && abs(anchor.y - Layout.ropeY(x: cardX, width: width)) > 0.1,
+                  "Scrolled off-center tag tracks rope parabola at tagX instead of card center x")
+    }
+
     func runAll() throws {
         Inbox.useIsolatedFoldersForTesting(folder: root.appendingPathComponent("inbox", isDirectory: true))
         defer { Inbox.resetTestingOverrides() }
@@ -624,6 +690,8 @@ struct CheckFailed: Error { let message: String }
         try testReduceMotionResetAndZeroChurn()
         try testLiveLineViewHitRectStability()
         try testCardMotionPreferenceAndCombinedDisableGate()
+        try testCopiedHangingTagTypographyAndRendering()
+        try testCopiedHangingTagRopeAnchoring()
     }
 }
 

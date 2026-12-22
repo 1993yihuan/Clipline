@@ -118,13 +118,38 @@ struct WashiPalette {
         dark ? Color(red: 0.851, green: 0.533, blue: 0.357) : Color(red: 0.761, green: 0.431, blue: 0.263)
     }
 
-    var stampInk: Color {
-        dark ? Color(red: 0.90, green: 0.43, blue: 0.34) : Color(red: 0.75, green: 0.26, blue: 0.19)
+    // MARK: - Hanging copy tag (kraft tag + moss checkmark + twine)
+
+    var tagPaperTop: Color {
+        dark ? Color(red: 0.231, green: 0.196, blue: 0.165) : Color(red: 0.937, green: 0.886, blue: 0.800)
     }
 
-    var stampPaperFill: Color {
-        dark ? Color(red: 0.165, green: 0.137, blue: 0.118).opacity(0.94)
-             : Color(red: 0.988, green: 0.969, blue: 0.933).opacity(0.95)
+    var tagPaperBottom: Color {
+        dark ? Color(red: 0.192, green: 0.161, blue: 0.133) : Color(red: 0.902, green: 0.835, blue: 0.722)
+    }
+
+    var tagBorder: Color {
+        dark ? Color(red: 0.431, green: 0.365, blue: 0.306) : Color(red: 0.769, green: 0.667, blue: 0.518)
+    }
+
+    var tagEyeletRing: Color {
+        dark ? Color(red: 0.651, green: 0.545, blue: 0.420) : Color(red: 0.620, green: 0.506, blue: 0.357)
+    }
+
+    var tagTwinePrimary: Color {
+        dark ? Color(red: 0.651, green: 0.545, blue: 0.420) : Color(red: 0.651, green: 0.529, blue: 0.380)
+    }
+
+    var tagTwineShadow: Color {
+        dark ? Color(red: 0.525, green: 0.431, blue: 0.325) : Color(red: 0.561, green: 0.439, blue: 0.294)
+    }
+
+    var tagCheckmark: Color {
+        dark ? Color(red: 0.608, green: 0.722, blue: 0.596) : Color(red: 0.420, green: 0.518, blue: 0.408)
+    }
+
+    var tagInk: Color {
+        dark ? Color(red: 0.957, green: 0.925, blue: 0.886) : Color(red: 0.239, green: 0.180, blue: 0.133)
     }
 
     var dashedDivider: Color {
