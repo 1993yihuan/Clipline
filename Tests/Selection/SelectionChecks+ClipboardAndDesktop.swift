@@ -200,7 +200,7 @@ extension SelectionChecks {
         try await Task.sleep(nanoseconds: 800_000_000)
         try check(try [first, second].map { try Data(contentsOf: $0) } == bytes,
                   "Undo after watcher callbacks restores the exported files byte for byte")
-        try check(line.items.map { canonical($0.url) } == [first, second, newCapture].map(canonical)
+        try check(line.items.map { canonical($0.url) } == [newCapture, second, first].map(canonical)
                   && targets.allSatisfy { !line.isDesktopSave($0) },
                   "Undo clears export suppression and restores the original order beside new arrivals")
 
@@ -301,9 +301,9 @@ extension SelectionChecks {
                   "The last copy makes way for the new one asynchronously")
 
         line.copy([photoID, cutOutID, plainID])
-        try check(copiedURLs.map(\.lastPathComponent) == ["IMG_0001.jpg", "Sticker.png", "Plain.png"]
-                  && copiedURLs.last?.standardizedFileURL == plain.standardizedFileURL,
-                  "Several photos copy together, and a PNG goes as itself")
+        try check(copiedURLs.map(\.lastPathComponent) == ["Plain.png", "Sticker.png", "IMG_0001.jpg"]
+                  && copiedURLs.first?.standardizedFileURL == plain.standardizedFileURL,
+                  "Several photos copy together in line order, and a PNG goes as itself")
         try? FileManager.default.removeItem(at: Line.clipboardCopies)
     }
 
@@ -386,28 +386,30 @@ extension SelectionChecks {
         line.pin(ids[1], quietly: true)
         let order = line.items.map(\.id)
         try check(line.highlighted == nil && line.numbered(1) == ids[11] && line.numbered(9) == ids[3] && line.numbered(10) == nil,
-                  "Command and a number counts the loose photos from the newest, up to nine")
+                  "Command and a number counts the loose photos from the newest (leftmost), up to nine")
         try check(line.number(of: ids[11]) == 1 && line.number(of: ids[0]) == nil && line.number(of: ids[2]) == nil,
                   "Pinned photos and those past the ninth carry no number")
-        line.moveHighlight(by: -1)
-        try check(line.highlighted == ids[11], "The first arrow lands on the newest photo")
-        for _ in 0..<9 { line.moveHighlight(by: -1) }
-        try check(line.highlighted == order[2] && line.scroll > 0, "The arrows reach older photos and scroll them into view")
+        line.moveHighlight(by: 1)
+        try check(line.highlighted == ids[11], "The first arrow lands on the newest loose photo right of the knot")
+        for _ in 0..<9 { line.moveHighlight(by: 1) }
+        try check(line.highlighted == order[11] && line.scroll > 0, "The right arrows reach older photos and scroll them into view")
         let width: CGFloat = 1600, visible = line.visibleCount
-        let newest = width / 2 + CGFloat(visible - 1) * Layout.spacing / 2
-        let firstLoose = newest - CGFloat(visible - 1 - line.pinnedLead) * Layout.spacing
-        let x = Layout.x(index: 2, count: line.shown.count, width: width, visible: visible,
+        let lastSlot = width / 2 + CGFloat(visible - 1) * Layout.spacing / 2
+        let x = Layout.x(index: 11, count: line.shown.count, width: width, visible: visible,
                          scroll: line.scroll, pinned: line.pinnedLead)
-        try check(abs(x - firstLoose) < 0.5, "Scrolling stops once the highlighted photo hangs whole past the pinned ones")
+        try check(abs(x - lastSlot) < 0.5, "Scrolling stops once the highlighted older photo hangs whole at the right end")
+        for _ in 0..<11 { line.moveHighlight(by: -1) }
+        try check(line.highlighted == order[0] && line.scroll == 0, "The left arrows return to the first pinned photo")
         line.moveHighlight(by: -1)
-        line.moveHighlight(by: -1)
-        try check(line.highlighted == order[0], "The arrows stop at the first pinned photo")
+        try check(line.highlighted == order[0], "Moving left stops at the first pinned photo")
         for _ in 0..<20 { line.moveHighlight(by: 1) }
-        try check(line.highlighted == ids[11], "Moving right stops at the newest")
+        try check(line.highlighted == order.last, "Moving right stops at the oldest photo")
+        for _ in 0..<9 { line.moveHighlight(by: -1) }
+        try check(line.highlighted == ids[11] && line.scroll == 0, "Moving left returns to the newest loose photo")
         line.discard(ids[11])
         try check(line.highlighted == nil, "A photo taken down is no longer highlighted")
         line.moveHighlight(by: -1)
-        try check(line.highlighted == ids[10], "The next arrow starts again from the newest")
+        try check(line.highlighted == ids[10], "The next arrow starts again from the newest loose photo")
         Line.keepOnLine = nil
     }
 

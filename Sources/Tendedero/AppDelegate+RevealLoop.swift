@@ -773,7 +773,7 @@ extension AppDelegate {
             // Sideways on a trackpad, or the wheel of a mouse.
             let delta = abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY)
                 ? event.scrollingDeltaX : event.scrollingDeltaY
-            self?.line.scroll(by: event.hasPreciseScrollingDeltas ? delta : delta * 12)
+            self?.line.scroll(by: -(event.hasPreciseScrollingDeltas ? delta : delta * 12))
         }
         targetPanel.onRevealFallbackHit = { [weak self] flippedPoint in
             self?.revealFallbackTarget(at: flippedPoint)

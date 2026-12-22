@@ -463,7 +463,7 @@ final class Line: ObservableObject {
         shown = filtered
         var numbers: [UUID: Int] = [:]
         var rank = 1
-        for item in filtered.reversed() where !item.held && !item.kept {
+        for item in filtered where !item.held && !item.kept {
             numbers[item.id] = rank
             rank += 1
             if rank > 9 { break }
@@ -485,8 +485,8 @@ final class Line: ObservableObject {
         }
     }
 
-    /// The oldest photo that can fall: the first one past the knot.
-    private var oldestLoose: Pegged? { items.first { !$0.kept && !$0.held } }
+    /// The oldest photo that can fall: the last (rightmost) one past the knot.
+    private var oldestLoose: Pegged? { items.last { !$0.kept && !$0.held } }
 
     let storeKey = "pegged"
     private let pasteboard: NSPasteboard
@@ -604,13 +604,13 @@ final class Line: ObservableObject {
             deferMediaDecode: flying
         ) else { return nil }
         let item = prepared.item
-        if byHand { items.insert(item, at: keptCount) } else { items.append(item) }
+        if byHand { items.insert(item, at: 0) } else { items.insert(item, at: keptCount) }
         scroll = 0
-        // A full line lets the oldest photo fall off the far end. Only one: a
-        // line hung on a wider screen keeps its length here instead of losing
-        // several photos to a single capture. Never the one that just came:
-        // with as many pinned or held as the line keeps, it simply grows.
-        if liveCount > maxItems, let oldest = items.first(where: { !$0.kept && !$0.held && $0.id != item.id }) {
+        // A full line lets the oldest photo fall off the far right end. Only
+        // one: a line hung on a wider screen keeps its length here instead of
+        // losing several photos to a single capture. Never the one that just
+        // came: with as many pinned or held as the line keeps, it simply grows.
+        if liveCount > maxItems, let oldest = items.last(where: { !$0.kept && !$0.held && $0.id != item.id }) {
             letGo(oldest.id)
         }
         save()
@@ -682,7 +682,7 @@ final class Line: ObservableObject {
         }
 
         var anyChanged = false
-        for id in pinIDs {
+        for id in pinIDs.reversed() {
             if let idx = itemIndexByID[id], !items[idx].kept {
                 pin(id, quietly: true)
                 anyChanged = true
@@ -691,17 +691,17 @@ final class Line: ObservableObject {
 
         if !newPinned.isEmpty || !newLoose.isEmpty {
             var updated = items
-            let currentKept = updated.prefix(while: \.kept).count
             if !newPinned.isEmpty {
-                updated.insert(contentsOf: newPinned, at: currentKept)
+                updated.insert(contentsOf: newPinned, at: 0)
             }
             if !newLoose.isEmpty {
-                updated.append(contentsOf: newLoose)
+                let looseInsertAt = updated.prefix(while: \.kept).count
+                updated.insert(contentsOf: newLoose, at: looseInsertAt)
             }
             let newIDs = Set(newPinned.map(\.id) + newLoose.map(\.id))
             var liveTotal = updated.count
             if liveTotal > maxItems {
-                for item in updated where !item.kept && !item.held && !newIDs.contains(item.id) {
+                for item in updated.reversed() where !item.kept && !item.held && !newIDs.contains(item.id) {
                     guard liveTotal > maxItems else { break }
                     // Overflow one item per newly dropped item beyond maxItems, preserving letGo semantics.
                     let copy = isCopy(item.url)
@@ -744,9 +744,9 @@ final class Line: ObservableObject {
         guard let thumb = secretCard(timestampText: Note.formatDate(Date())) else { return nil }
         var item = Pegged(url: URL(fileURLWithPath: "/dev/null/password-\(UUID().uuidString)"), thumb: thumb)
         item.secret = text
-        items.append(item)
+        items.insert(item, at: pinnedLead)
         scroll = 0
-        if liveCount > maxItems, let oldest = items.first(where: { !$0.kept && !$0.held && $0.id != item.id }) {
+        if liveCount > maxItems, let oldest = items.last(where: { !$0.kept && !$0.held && $0.id != item.id }) {
             letGo(oldest.id)
         }
         let id = item.id
@@ -886,7 +886,7 @@ final class Line: ObservableObject {
             next = i + step
             guard order.indices.contains(next) else { NSSound.beep(); return }
         } else {
-            next = order.count - 1
+            next = order.firstIndex(where: { !$0.kept }) ?? 0
         }
         keyboardID = order[next].id
         bringIntoView(order[next].id)
@@ -898,12 +898,12 @@ final class Line: ObservableObject {
     }
 
     /// The photo Command and a number copies: 1 is the newest of the photos
-    /// that come and go, 2 the one before, up to 9. Pinned ones always hang
+    /// that come and go, 2 the one after, up to 9. Pinned ones always hang
     /// in the same place, at the left end, and are left to the arrows.
     func numbered(_ n: Int) -> UUID? {
         let loose = keyboardOrder.filter { !$0.kept }
         guard (1...9).contains(n), n <= loose.count else { return nil }
-        return loose[loose.count - n].id
+        return loose[n - 1].id
     }
 
     func number(of id: UUID) -> Int? {
@@ -917,12 +917,11 @@ final class Line: ObservableObject {
         guard all.count > visibleCount, let i = all.firstIndex(where: { $0.id == id }) else { return }
         let lead = Layout.anchorsPinned(pinnedLead, visible: visibleCount) ? pinnedLead : 0
         guard i >= lead else { return }
-        // Measured from where the newest hangs: in view between there and
-        // the first place past the pinned ones.
-        let fromNewest = CGFloat(all.count - 1 - i) * Layout.spacing
-        let room = CGFloat(visibleCount - 1 - lead) * Layout.spacing
-        let most = CGFloat(max(0, items.count - visibleCount)) * Layout.spacing
-        let next = min(most, max(0, fromNewest - room, min(scroll, fromNewest)))
+        // Measured from the first slot past pinned items to the rightmost visible slot.
+        let fromLeft = CGFloat(i - lead) * Layout.spacing
+        let fromRight = CGFloat(i - (visibleCount - 1)) * Layout.spacing
+        let most = CGFloat(max(0, all.count - visibleCount)) * Layout.spacing
+        let next = min(most, max(0, fromRight, min(scroll, fromLeft)))
         if next != scroll { scroll = next }
     }
 
@@ -1165,7 +1164,7 @@ final class Line: ObservableObject {
 
     func pin(_ ids: [UUID]) {
         let step = UUID()
-        for (n, item) in actionItems(ids).filter({ !$0.kept }).enumerated() {
+        for (n, item) in actionItems(ids).filter({ !$0.kept }).reversed().enumerated() {
             pin(item.id, quietly: n > 0, step: step)
         }
     }
@@ -1334,7 +1333,7 @@ final class Line: ObservableObject {
 
     func updateDragScroll(by delta: CGFloat) {
         guard isDragScrolling else { return }
-        scroll(by: delta)
+        scroll(by: -delta)
     }
 
     func endDragScroll() {
@@ -1764,7 +1763,7 @@ final class Line: ObservableObject {
         }
     }
 
-    /// Pin: the photo joins the kept ones at the left end of the line.
+    /// Pin: the photo joins the leftmost end of the kept section.
     func pin(_ id: UUID, quietly: Bool = false, step: UUID = UUID()) {
         guard let i = items.firstIndex(where: { $0.id == id && !$0.kept && !$0.isSecret }),
               let index = liveIndex(of: id) else { return }
@@ -1773,8 +1772,7 @@ final class Line: ObservableObject {
         let before = TakenDown(url: item.url, index: index, trashed: nil,
                                kept: item.kept, byHand: item.byHand, pinChange: true)
         item.kept = true
-        let insertAt = updated.reduce(0) { $0 + ($1.kept ? 1 : 0) }
-        updated.insert(item, at: insertAt)
+        updated.insert(item, at: 0)
         items = updated
         save()
         remember(before, in: step)
@@ -1848,6 +1846,8 @@ final class Line: ObservableObject {
     let droppedManuallyKey = "droppedManually"
     /// When each photo came onto the line, by path, for For how long.
     let hungAtKey = "hungAt"
+    let orderVersionKey = "lineOrderVersion"
+    static let currentOrderVersion = 2
 
     // MARK: Helpers
 

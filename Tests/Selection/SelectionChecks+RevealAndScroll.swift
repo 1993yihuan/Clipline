@@ -187,7 +187,7 @@ extension SelectionChecks {
         try check(delegate.panel.ignoresMouseEvents,
                   "Area below visible card band stays mouse-transparent even when scrollable")
 
-        let edgeShift = max(0, 24 - union.minX)
+        let edgeShift = max(0, union.maxX - (delegate.panel.frame.width - 24))
         if edgeShift > 0 {
             testLine.scroll = edgeShift
             pump(0.1)
@@ -218,15 +218,15 @@ extension SelectionChecks {
         testLine.query = ""
         pump(0.1)
 
-        // 2. Scroll wheel in gap updates line.scroll
+        // 2. Scroll wheel in gap updates line.scroll (swiping left deltaX < 0 reveals older cards on the right)
         delegate.updateMousePassThrough(screenPoint(flippedX: gapX, flippedY: midY))
-        let wheelCG = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 90, wheel3: 0)!
+        let wheelCG = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: -90, wheel3: 0)!
         let wheelEvent = NSEvent(cgEvent: wheelCG)!
         delegate.panel.sendEvent(wheelEvent)
         try check(abs(testLine.scroll - 90) < 0.5,
                   "Scroll wheel delivered to gap updates line.scroll (scroll=\(testLine.scroll))")
 
-        let wheelBackCG = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: -90, wheel3: 0)!
+        let wheelBackCG = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 90, wheel3: 0)!
         delegate.panel.sendEvent(NSEvent(cgEvent: wheelBackCG)!)
         try check(abs(testLine.scroll) < 0.5, "Scroll wheel back returns scroll to 0")
 
@@ -235,25 +235,25 @@ extension SelectionChecks {
         let beforeGapCopy = pasteboard.changeCount
         let gapWinPt = windowPoint(flippedX: gapX, flippedY: midY)
         sendMouse(.leftMouseDown, windowPt: gapWinPt)
-        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x + 3, y: gapWinPt.y))
-        sendMouse(.leftMouseUp, windowPt: NSPoint(x: gapWinPt.x + 3, y: gapWinPt.y))
+        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x - 3, y: gapWinPt.y))
+        sendMouse(.leftMouseUp, windowPt: NSPoint(x: gapWinPt.x - 3, y: gapWinPt.y))
         try check(testLine.scroll == 0 && !testLine.isDragScrolling && pasteboard.changeCount == beforeGapCopy,
                   "Gap micro-click (<= 4pt) does not scroll or copy")
 
         sendMouse(.leftMouseDown, windowPt: gapWinPt)
-        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x + 60, y: gapWinPt.y))
+        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x - 60, y: gapWinPt.y))
         try check(testLine.isDragScrolling && abs(testLine.scroll - 60) < 0.5,
-                  "Gap left-drag (> 4pt) enters drag-scroll and pans line 1:1 right (scroll=\(testLine.scroll))")
-        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x + 110, y: gapWinPt.y))
+                  "Gap left-drag (> 4pt) enters drag-scroll and pans line 1:1 left (scroll=\(testLine.scroll))")
+        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x - 110, y: gapWinPt.y))
         try check(abs(testLine.scroll - 110) < 0.5,
                   "Continued gap left-drag keeps 1:1 panning (scroll=\(testLine.scroll))")
-        sendMouse(.leftMouseUp, windowPt: NSPoint(x: gapWinPt.x + 110, y: gapWinPt.y))
+        sendMouse(.leftMouseUp, windowPt: NSPoint(x: gapWinPt.x - 110, y: gapWinPt.y))
         try check(!testLine.isDragScrolling && abs(testLine.scroll - 110) < 0.5 && pasteboard.changeCount == beforeGapCopy,
                   "Gap drag release stops drag-scroll cleanly without copying")
 
         // Right-click during gap drag cancels drag-scroll
         sendMouse(.leftMouseDown, windowPt: gapWinPt)
-        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x + 25, y: gapWinPt.y))
+        sendMouse(.leftMouseDragged, windowPt: NSPoint(x: gapWinPt.x - 25, y: gapWinPt.y))
         try check(testLine.isDragScrolling, "Second gap drag enters active drag-scroll")
         sendMouse(.rightMouseDown, windowPt: gapWinPt)
         try check(!testLine.isDragScrolling, "Right-click mid-drag cancels active drag-scroll")
@@ -284,7 +284,7 @@ extension SelectionChecks {
                                           context: nil, eventNumber: 10, clickCount: 1, pressure: 1)!
         cardGrab.mouseDown(with: cardDown)
         let cardDrag1 = NSEvent.mouseEvent(with: .leftMouseDragged,
-                                           location: NSPoint(x: cardWinStart.x + 80, y: cardWinStart.y),
+                                           location: NSPoint(x: cardWinStart.x - 80, y: cardWinStart.y),
                                            modifierFlags: [],
                                            timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: delegate.panel.windowNumber,
@@ -295,11 +295,11 @@ extension SelectionChecks {
                   && abs(testLine.scroll - 80) < 0.5 && externalStarts == 0 && longPresses == 0,
                   "Horizontal drag on card (> 7pt) cancels long press and pans line 1:1 without starting external drag")
 
-        // Drag far enough right that the starting card scrolls completely past the right edge,
+        // Drag far enough left that the starting card scrolls completely past the left edge,
         // disabling its hit testing while drag-scroll event delivery stays unbroken.
         let offscreenDragX = ceil(delegate.panel.frame.width / 2) + 200
         let cardDragFar = NSEvent.mouseEvent(with: .leftMouseDragged,
-                                             location: NSPoint(x: cardWinStart.x + offscreenDragX, y: cardWinStart.y),
+                                             location: NSPoint(x: cardWinStart.x - offscreenDragX, y: cardWinStart.y),
                                              modifierFlags: [],
                                              timestamp: ProcessInfo.processInfo.systemUptime,
                                              windowNumber: delegate.panel.windowNumber,
@@ -312,7 +312,7 @@ extension SelectionChecks {
                   "Starting card GrabView stays mounted with isHitTestingEnabled == false and keeps receiving drag updates off-screen (scroll=\(testLine.scroll), width=\(delegate.panel.frame.width), isHitTestingEnabled=\(cardGrab.isHitTestingEnabled))")
 
         let cardDragFurther = NSEvent.mouseEvent(with: .leftMouseDragged,
-                                                 location: NSPoint(x: cardWinStart.x + offscreenDragX + 40, y: cardWinStart.y),
+                                                 location: NSPoint(x: cardWinStart.x - offscreenDragX - 40, y: cardWinStart.y),
                                                  modifierFlags: [],
                                                  timestamp: ProcessInfo.processInfo.systemUptime,
                                                  windowNumber: delegate.panel.windowNumber,
@@ -342,7 +342,7 @@ extension SelectionChecks {
                   "Active drag-scroll suppresses hover re-entry and panel pass-through jitter")
 
         let cardUp = NSEvent.mouseEvent(with: .leftMouseUp,
-                                        location: NSPoint(x: cardWinStart.x + offscreenDragX + 40, y: cardWinStart.y),
+                                        location: NSPoint(x: cardWinStart.x - offscreenDragX - 40, y: cardWinStart.y),
                                         modifierFlags: [],
                                         timestamp: ProcessInfo.processInfo.systemUptime,
                                         windowNumber: delegate.panel.windowNumber,
@@ -371,7 +371,7 @@ extension SelectionChecks {
                                                     windowNumber: delegate.panel.windowNumber,
                                                     context: nil, eventNumber: 16, clickCount: 1, pressure: 1)!)
         cardGrab.mouseDragged(with: NSEvent.mouseEvent(with: .leftMouseDragged,
-                                                       location: NSPoint(x: cardCenterWin.x + 20, y: cardCenterWin.y),
+                                                       location: NSPoint(x: cardCenterWin.x - 20, y: cardCenterWin.y),
                                                        modifierFlags: [],
                                                        timestamp: ProcessInfo.processInfo.systemUptime,
                                                        windowNumber: delegate.panel.windowNumber,
@@ -379,7 +379,7 @@ extension SelectionChecks {
         try check(visibleHoverLog == [true, false] && testLine.isDragScrolling,
                   "Starting drag-scroll clears any prior card hover state immediately (hoverLog=\(visibleHoverLog))")
         cardGrab.mouseUp(with: NSEvent.mouseEvent(with: .leftMouseUp,
-                                                  location: NSPoint(x: cardCenterWin.x + 20, y: cardCenterWin.y),
+                                                  location: NSPoint(x: cardCenterWin.x - 20, y: cardCenterWin.y),
                                                   modifierFlags: [],
                                                   timestamp: ProcessInfo.processInfo.systemUptime,
                                                   windowNumber: delegate.panel.windowNumber,

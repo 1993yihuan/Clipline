@@ -16,8 +16,21 @@ extension Line {
     func putBack() {
         guard let step = steps.popLast() else { return }
         var back: Set<UUID> = []
+        let reversedPhotos = Array(step.photos.reversed())
+        var restoredURLs: [URL?] = Array(repeating: nil, count: reversedPhotos.count)
+        // Restore moved/trashed files and drop stale duplicate cards before
+        // reinserting at recorded indices so stale cards cannot shift offsets.
+        for (i, photo) in reversedPhotos.enumerated() where !photo.pinChange {
+            guard let url = restore(photo) else { continue }
+            restoredURLs[i] = url
+            if let saved = photo.moved ?? photo.copied, !FileManager.default.fileExists(atPath: saved.path) {
+                for item in items where item.url.standardizedFileURL == saved.standardizedFileURL {
+                    drop(item.id, quietly: true)
+                }
+            }
+        }
         // The last one taken down goes back first, so each finds its place.
-        for photo in step.photos.reversed() {
+        for (i, photo) in reversedPhotos.enumerated() {
             if photo.pinChange {
                 guard let index = items.firstIndex(where: { $0.url == photo.url }) else { continue }
                 var item = items.remove(at: index)
@@ -26,14 +39,7 @@ extension Line {
                 back.insert(item.id)
                 continue
             }
-            guard let url = restore(photo) else { continue }
-            // A saved file may have been hung manually meanwhile. Remove
-            // its card only if undo actually moved that file away.
-            if let saved = photo.moved ?? photo.copied, !FileManager.default.fileExists(atPath: saved.path) {
-                for item in items where item.url.standardizedFileURL == saved.standardizedFileURL {
-                    drop(item.id, quietly: true)
-                }
-            }
+            guard let url = restoredURLs[i] else { continue }
             if let existing = items.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) {
                 back.insert(existing.id)
                 continue
@@ -73,9 +79,9 @@ extension Line {
             NSSound.beep()
             return
         }
-        // As when something new hangs, a full line lets its oldest photo go,
-        // never one that just came back or one you are holding.
-        while liveCount > maxItems, let oldest = items.first(where: { !$0.kept && !$0.held && !back.contains($0.id) }) {
+        // As when something new hangs, a full line lets its oldest (rightmost)
+        // photo go, never one that just came back or one you are holding.
+        while liveCount > maxItems, let oldest = items.last(where: { !$0.kept && !$0.held && !back.contains($0.id) }) {
             letGo(oldest.id)
         }
         keepKeptFirst()
@@ -85,12 +91,16 @@ extension Line {
         play("Tink", volume: 0.35)
     }
 
-    private func insert(_ item: Pegged, atLiveIndex index: Int) {
-        if index < items.count {
-            items.insert(item, at: index)
+    private func insert(_ item: Pegged, atLiveIndex trailingOffset: Int) {
+        let kept = keptCount
+        let target: Int
+        if item.kept {
+            target = max(0, kept - trailingOffset)
         } else {
-            items.append(item)
+            let loose = max(0, items.count - kept)
+            target = kept + max(0, loose - trailingOffset)
         }
+        items.insert(item, at: min(target, items.count))
     }
 
     /// The photo's file, where it was before. Nil when it is gone: the Trash
@@ -137,8 +147,11 @@ extension Line {
         }
     }
 
-    /// Where a photo hangs on the line.
+    /// Trailing offset within the photo's zone (pinned or loose), so items
+    /// arriving later at the left edge never shift earlier undo positions.
     func liveIndex(of id: UUID) -> Int? {
-        items.firstIndex { $0.id == id }
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return nil }
+        let kept = items[i].kept
+        return items[(i + 1)...].reduce(0) { $0 + ($1.kept == kept ? 1 : 0) }
     }
 }

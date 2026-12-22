@@ -212,12 +212,12 @@ final class FileChecks {
         line.copy([pdfID, pngID, noteID])
         let mixedItems = pasteboard.pasteboardItems ?? []
         try check(mixedItems.count == 3, "Mixed multi-selection copy writes all 3 items")
-        try check(mixedItems[0].string(forType: .fileURL) == pdf.absoluteString && mixedItems[0].types.contains(selfCopyType),
-                  "Mixed selection keeps .fileURL + selfCopyType for generic file")
+        try check(mixedItems[0].string(forType: .string) == "Note content" && mixedItems[0].types.contains(selfCopyType),
+                  "Mixed selection keeps plain string + selfCopyType for note")
         try check(mixedItems[1].string(forType: .fileURL) == png.absoluteString && mixedItems[1].types.contains(.png),
                   "Mixed selection keeps lazy PNG provider for image")
-        try check(mixedItems[2].string(forType: .string) == "Note content" && mixedItems[2].types.contains(selfCopyType),
-                  "Mixed selection keeps plain string + selfCopyType for note")
+        try check(mixedItems[2].string(forType: .fileURL) == pdf.absoluteString && mixedItems[2].types.contains(selfCopyType),
+                  "Mixed selection keeps .fileURL + selfCopyType for generic file")
 
         // SearchIndex synchronous indexing for generic files
         line.query = "SampleCode"

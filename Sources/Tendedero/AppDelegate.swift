@@ -699,11 +699,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Return copies the newest photo, note or link that matches, and the
     /// line goes back up, as after picking a result in Spotlight.
-    private func copyFirstMatch() {
+    func copyFirstMatch() {
         if let id = line.highlighted {
             line.copy(id)
         } else {
-            guard line.isSearching, let item = line.shown.last else { return }
+            guard line.isSearching, let item = line.shown.first else { return }
             line.copy(item.id)
         }
         tuckAfterCopy()

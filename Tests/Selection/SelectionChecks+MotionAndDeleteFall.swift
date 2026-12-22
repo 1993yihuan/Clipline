@@ -152,10 +152,10 @@ extension SelectionChecks {
         }
         let targetSlotX = (testLine.hitRects[p1ID]?.minX ?? 40)
         sendPanelMouse(.leftMouseDown, flippedX: r3BeforeDrag.midX, flippedY: r3BeforeDrag.midY)
-        sendPanelMouse(.leftMouseDragged, flippedX: r3BeforeDrag.midX - 12, flippedY: r3BeforeDrag.midY)
+        sendPanelMouse(.leftMouseDragged, flippedX: r3BeforeDrag.midX + 12, flippedY: r3BeforeDrag.midY)
         sendPanelMouse(.leftMouseDragged, flippedX: targetSlotX, flippedY: r3BeforeDrag.midY)
         try check(!testLine.canScroll && p3ExternalDrags == 1 && GrabView.isDragging && testLine.draggingID == p3ID
-                  && testLine.items.map(\.id) == [p1ID, p2ID, p3ID],
+                  && testLine.items.map(\.id) == [p3ID, p2ID, p1ID],
                   "Drag (> 7pt) during active 3D tilt and sway launches external drag without changing card order")
         GrabView.isDragging = false
         testLine.draggingID = nil
@@ -173,7 +173,7 @@ extension SelectionChecks {
         sendPanelMouse(.leftMouseUp, flippedX: cornerX, flippedY: cornerY)
         pump(0.05)
         try check(!testLine.items.contains(where: { $0.id == p3ID })
-                  && testLine.items.map(\.id) == [p1ID, p2ID]
+                  && testLine.items.map(\.id) == [p2ID, p1ID]
                   && pasteboard.changeCount == beforeCornerPB,
                   "Corner cross click during active 3D tilt and sway removes card immediately without copying")
         try check(grab3.hitTest(windowPoint(flippedX: r3Corner.midX, flippedY: r3Corner.midY)) == nil,

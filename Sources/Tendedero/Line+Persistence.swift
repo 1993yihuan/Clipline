@@ -141,6 +141,7 @@ extension Line {
         UserDefaults.standard.set(droppedManuallyPaths, forKey: droppedManuallyKey)
         UserDefaults.standard.set(hungAtMap, forKey: hungAtKey)
         UserDefaults.standard.set(RestoredMetaCodec.encode(liveItems, maxPixels: maxPixels), forKey: metaKey)
+        UserDefaults.standard.set(Self.currentOrderVersion, forKey: orderVersionKey)
     }
 
     /// Everything comes back as it was. This runs before the line knows its
@@ -235,10 +236,17 @@ extension Line {
             restored.append(item)
         }
         let keptItems = restored.filter(\.kept)
-        if restored.prefix(keptItems.count).map(\.id) != keptItems.map(\.id) {
-            restored = keptItems + restored.filter { !$0.kept }
+        var looseItems = restored.filter { !$0.kept }
+        let storedOrderVersion = UserDefaults.standard.integer(forKey: orderVersionKey)
+        let needsOrderMigration = storedOrderVersion < Self.currentOrderVersion && !paths.isEmpty
+        if needsOrderMigration {
+            looseItems.reverse()
         }
+        restored = keptItems + looseItems
         items = restored
+        if needsOrderMigration {
+            save()
+        }
         startThumbnailPipeline(maxPixels: maxPixels)
     }
 
@@ -247,12 +255,10 @@ extension Line {
         var priorityWork: [(UUID, URL)] = []
         var backgroundWork: [(UUID, URL)] = []
         var fileWork: [(UUID, URL)] = []
-        let count = items.count
-        let tailStart = max(0, count - visibleCount)
         for (idx, item) in items.enumerated() where item.needsAsyncThumb && !item.isSecret {
             if item.isGenericFile && !item.hasContentThumbnail {
                 fileWork.append((item.id, item.url))
-            } else if item.kept || idx >= tailStart {
+            } else if item.kept || idx < visibleCount {
                 priorityWork.append((item.id, item.url))
             } else {
                 backgroundWork.append((item.id, item.url))

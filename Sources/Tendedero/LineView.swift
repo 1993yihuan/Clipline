@@ -42,8 +42,8 @@ enum Layout {
     /// scrolling behind them should have faded out. Nil otherwise.
     static func pinnedEdge(count: Int, width: CGFloat, visible: Int, pinned: Int) -> CGFloat? {
         guard Line.keepOnLine != nil, count > visible, anchorsPinned(pinned, visible: visible) else { return nil }
-        let newest = width / 2 + CGFloat(visible - 1) * spacing / 2
-        return newest - CGFloat(visible - pinned) * spacing
+        let first = width / 2 - CGFloat(visible - 1) * spacing / 2
+        return first + CGFloat(pinned - 1) * spacing
     }
 
     static func ropeY(x: CGFloat, width: CGFloat) -> CGFloat {
@@ -54,21 +54,22 @@ enum Layout {
 
     /// Photos hang `spacing` apart, centred. When there are more than the
     /// `visible` that fit: with Keep on line set, they keep their spacing,
-    /// the newest stays where the last one would hang on a full line, and
-    /// `scroll` brings older ones in from the left. Otherwise (a line hung
-    /// on a wider screen) they move closer together so none is past the edge.
+    /// the newest loose item starts at the left end (right after any pinned
+    /// items), and `scroll` brings older ones in from the right. Otherwise
+    /// (a line hung on a wider screen) they move closer together so none is
+    /// past the edge.
     ///
     /// The first `pinned` photos are the pinned ones. On a line that
-    /// scrolls they stay put at its left end, and the rest scroll behind
-    /// them, unless they would leave almost no room for the rest.
+    /// scrolls they stay put at its left end, and loose ones scroll left
+    /// behind them, unless they would leave almost no room for the rest.
     static func x(index: Int, count: Int, width: CGFloat, visible: Int, scroll: CGFloat,
                   pinned: Int = 0) -> CGFloat {
         if Line.keepOnLine != nil && count > visible {
-            let newest = width / 2 + CGFloat(visible - 1) * spacing / 2
+            let first = width / 2 - CGFloat(visible - 1) * spacing / 2
             if anchorsPinned(pinned, visible: visible), index < pinned {
-                return newest - CGFloat(visible - 1 - index) * spacing
+                return first + CGFloat(index) * spacing
             }
-            return newest - CGFloat(count - 1 - index) * spacing + scroll
+            return first + CGFloat(index) * spacing - scroll
         }
         let gaps = CGFloat(max(count - 1, 0))
         let step = gaps > 0 ? min(spacing, max(0, width - 200) / gaps) : spacing
@@ -313,8 +314,7 @@ struct LineView: View {
     /// Where the first photo past the pinned ones hangs at rest on a
     /// scrolling line: the first place, or the one just past the knot.
     private func firstLooseX(width: CGFloat, pinned: Int) -> CGFloat {
-        let newest = width / 2 + CGFloat(line.visibleCount - 1) * Layout.spacing / 2
-        let first = newest - CGFloat(line.visibleCount - 1) * Layout.spacing
+        let first = width / 2 - CGFloat(line.visibleCount - 1) * Layout.spacing / 2
         let lead = Layout.anchorsPinned(pinned, visible: line.visibleCount) ? pinned : 0
         return first + CGFloat(lead) * Layout.spacing
     }

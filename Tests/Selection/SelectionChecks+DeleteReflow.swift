@@ -59,8 +59,8 @@ extension SelectionChecks {
 
         let prevShownVersion = line1.shownVersion
         line1.pressCorner(bID)
-        try check(line1.items.map(\.id) == [aID, cID]
-                  && line1.shown.map(\.id) == [aID, cID]
+        try check(line1.items.map(\.id) == [cID, aID]
+                  && line1.shown.map(\.id) == [cID, aID]
                   && line1.liveCount == 2
                   && line1.shownVersion > prevShownVersion
                   && line1.hitRects[bID] == nil,
@@ -72,22 +72,22 @@ extension SelectionChecks {
                   "onFall captures card B's exact pre-removal screen frame and image before removal")
 
         let width = delegate.panel.frame.width
-        let expectedAX = Layout.x(index: 0, count: 2, width: width, visible: line1.visibleCount, scroll: 0)
-        let expectedCX = Layout.x(index: 1, count: 2, width: width, visible: line1.visibleCount, scroll: 0)
+        let expectedCX = Layout.x(index: 0, count: 2, width: width, visible: line1.visibleCount, scroll: 0)
+        let expectedAX = Layout.x(index: 1, count: 2, width: width, visible: line1.visibleCount, scroll: 0)
         pumpUntil(timeout: 0.8) {
             guard let postRectA = line1.hitRects[aID], let postRectC = line1.hitRects[cID] else { return false }
-            return abs(postRectA.midX - expectedAX) < 1.0 && abs(postRectC.midX - expectedCX) < 1.0
+            return abs(postRectC.midX - expectedCX) < 1.0 && abs(postRectA.midX - expectedAX) < 1.0
         }
         let postRectA = line1.hitRects[aID]
         let postRectC = line1.hitRects[cID]
         try check(postRectA != nil && postRectC != nil
-                  && abs(postRectA!.midX - expectedAX) < 1.0
-                  && abs(postRectC!.midX - expectedCX) < 1.0,
-                  "Remaining cards A and C immediately reflow to 2-card positions while revealed")
+                  && abs(postRectC!.midX - expectedCX) < 1.0
+                  && abs(postRectA!.midX - expectedAX) < 1.0,
+                  "Remaining cards C and A immediately reflow to 2-card positions while revealed")
 
         // Put back restores card B to its exact middle index.
         line1.putBack()
-        try check(line1.items.map(\.url) == [aURL, bURL, cURL],
+        try check(line1.items.map(\.url) == [cURL, bURL, aURL],
                   "putBack after immediate delete restores card B to its original middle index")
         section1Cleanup()
 
@@ -104,19 +104,19 @@ extension SelectionChecks {
         let eID = batchLine.hang(eURL, quietly: true)!
         batchLine.pin(batchAID, quietly: true)
         batchLine.discard([batchBID, dID])
-        try check(batchLine.items.map(\.id) == [batchAID, batchCID, eID] && batchLine.liveCount == 3,
+        try check(batchLine.items.map(\.id) == [batchAID, eID, batchCID] && batchLine.liveCount == 3,
                   "Batch discard immediately removes all selected items and reflows")
         batchLine.putBack()
-        try check(batchLine.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL] && batchLine.keptCount == 1,
+        try check(batchLine.items.map(\.url) == [aURL, eURL, dURL, cURL, bURL] && batchLine.keptCount == 1,
                   "putBack restores batch-deleted items in exact original relative order with pin state")
 
         let curDID = batchLine.items.first { $0.url == dURL }!.id
         batchLine.takeDown(curDID, toTheLeft: true)
-        pumpUntil(timeout: 1.5) { batchLine.items.map(\.url) == [aURL, dURL, eURL] }
-        try check(batchLine.items.map(\.url) == [aURL, dURL, eURL],
+        pumpUntil(timeout: 1.5) { batchLine.items.map(\.url) == [aURL, dURL, cURL, bURL] }
+        try check(batchLine.items.map(\.url) == [aURL, dURL, cURL, bURL],
                   "takeDown(toTheLeft:) removes left loose items immediately while keeping pinned and right items")
         batchLine.putBack()
-        try check(batchLine.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL],
+        try check(batchLine.items.map(\.url) == [aURL, eURL, dURL, cURL, bURL],
                   "putBack restores staggered takeDown items in original order")
 
         batchLine.clear()
@@ -124,7 +124,7 @@ extension SelectionChecks {
         try check(batchLine.items.map(\.url) == [aURL],
                   "clear() immediately removes all unpinned items leaving only pinned item")
         batchLine.putBack()
-        try check(batchLine.items.map(\.url) == [aURL, bURL, cURL, dURL, eURL],
+        try check(batchLine.items.map(\.url) == [aURL, eURL, dURL, cURL, bURL],
                   "putBack restores cleared items in original order")
 
         // Mixed pinned (byHand) + inbox + external delete & undo
@@ -142,7 +142,7 @@ extension SelectionChecks {
                   && FileManager.default.fileExists(atPath: mixExt.path),
                   "Mixed batch discard immediately clears all items with correct trash/preserve file semantics (items=\(mixLine.items.map(\.url.lastPathComponent)), inboxExists=\(FileManager.default.fileExists(atPath: mixInbox.path)), handExists=\(FileManager.default.fileExists(atPath: mixHand.path)), extExists=\(FileManager.default.fileExists(atPath: mixExt.path)))")
         mixLine.putBack()
-        try check(mixLine.items.map(\.url) == [mixHand, mixInbox, mixExt]
+        try check(mixLine.items.map(\.url) == [mixHand, mixExt, mixInbox]
                   && mixLine.items[0].kept && mixLine.items[0].byHand
                   && !mixLine.items[1].kept && !mixLine.items[2].kept
                   && FileManager.default.fileExists(atPath: mixInbox.path),
@@ -156,7 +156,7 @@ extension SelectionChecks {
         let expNew = try png("Reflow-\(widthTag)ExpNew.png")
         let expOldID = expLine.hang(expOld, quietly: true)!
         _ = expLine.hang(expNew, quietly: true)!
-        expLine.items[0].hungAt = Date().addingTimeInterval(-120)
+        expLine.items[1].hungAt = Date().addingTimeInterval(-120)
         expLine.expire(now: Date())
         try check(expLine.items.map(\.url) == [expNew] && !expLine.items.contains { $0.id == expOldID },
                   "expire() immediately removes expired cards")
@@ -260,7 +260,7 @@ extension SelectionChecks {
             hoverURLs.append(u)
             hoverIDs.append(hoverLine.hang(u, quietly: true)!)
         }
-        // With visibleCount = 4, 5 items, scroll = 0: visible cards on screen are indices 1,2,3,4 at slots 0,1,2,3.
+        // With visibleCount = 4, 5 items ([4,3,2,1,0]), scroll = 0: visible cards on screen are indices 0,1,2,3 (IDs 4,3,2,1).
         let hoverHarness = SelectionPanelHarness(line: hoverLine, panelWidth: effectiveWidth, updateCapacity: false)
         let hoverDelegate = hoverHarness.delegate
         let hoverDropView = hoverHarness.dropView
@@ -288,7 +288,7 @@ extension SelectionChecks {
                   && hoverDelegate.zoom.shownID == card2ID,
                   "Stationary cursor on card 2 corner activates hover, corner border, pointingHand, Delete hotkey, and Zoom")
 
-        // Delete card 2 WITHOUT moving the mouse: card 2 clears immediately, and card 1 slides into slot 1 under stationaryCornerScreen.
+        // Delete card 2 WITHOUT moving the mouse: card 2 clears immediately, and card 1 slides left into slot 2 under stationaryCornerScreen.
         hoverLine.pressCorner(card2ID)
         hoverDelegate.tick(at: stationaryCornerScreen)
         let grabCard1 = allGrabs(hoverDropView).first { $0.url == hoverURLs[1] }!
@@ -310,7 +310,7 @@ extension SelectionChecks {
                   && !hoverDelegate.panel.ignoresMouseEvents
                   && hoverDelegate.photoKeysFor == card1ID,
                   "Sliding card 1 takes over hover, pointingHand, and hotkey under stationary cursor")
-        // Once the spring finishes sliding card 1 into slot 1 and Zoom's 0.35s delay elapses,
+        // Once the spring finishes sliding card 1 into slot 2 and Zoom's 0.35s delay elapses,
         // card 1 activates cornerHovering border and Zoom.
         pumpUntil(timeout: 1.5, step: 0.03) {
             hoverDelegate.tick(at: stationaryCornerScreen)

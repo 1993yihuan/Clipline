@@ -18,7 +18,7 @@ extension SelectionChecks {
         click(try grab(c), shift: true)
         click(try grab(a), shift: true)
         pump(0.65)
-        try check(line.selectedItems.map(\.id) == [aID, cID], "Shift toggles individual photos in line order and survives release")
+        try check(line.selectedItems.map(\.id) == [cID, aID], "Shift toggles individual photos in line order and survives release")
         try check(pasteboard.changeCount == before, "Shift selection does not copy or open a long-press editor")
         click(try grab(c), shift: true)
         try check(line.selectedIDs == [aID], "Shift-clicking a selected photo removes it")
@@ -38,7 +38,7 @@ extension SelectionChecks {
         line.clearSelection()
         line.toggleSelection(bID)
         try fire("Copy", in: menu)
-        try check(copiedURLs == [a, c], "An open menu acts on its captured selection, not later changes")
+        try check(copiedURLs == [c, a], "An open menu acts on its captured selection, not later changes")
         try check(pasteboard.pasteboardItems?.allSatisfy { $0.data(forType: .png) != nil } == true,
                   "Every copied photo has both PNG and file representations")
         try check(line.copiedIDs == [aID, cID], "Copy feedback covers every copied photo")
@@ -174,29 +174,29 @@ extension SelectionChecks {
         line.toggleSelection(cID)
         line.toggleSelection(aID)
         try fire("Pin", in: try grab(a).menuProvider())
-        try check(line.items.map(\.id) == [aID, cID, bID], "Batch pin keeps the selected photos' relative order")
-        try check(!line.canDiscard([aID, cID]), "Pinned screenshots are protected from batch discard")
+        try check(line.items.map(\.id) == [cID, aID, bID], "Batch pin keeps the selected photos' relative order")
+        try check(!line.canDiscard([cID, aID]), "Pinned screenshots are protected from batch discard")
         let pinnedMenu = try grab(a).menuProvider()
         try check(pinnedMenu.items.first { $0.title == "Take down" }?.isEnabled == false, "Pinned selection disables Take down")
         try fire("Unpin", in: pinnedMenu)
-        try check(line.items.map(\.id) == [aID, cID, bID] && line.keptCount == 0, "Batch unpin preserves relative order")
+        try check(line.items.map(\.id) == [cID, aID, bID] && line.keptCount == 0, "Batch unpin preserves relative order")
         let d = try png("D.png")
         let savedMenu = try grab(a).menuProvider()
         let dID = line.hang(d, quietly: true)!
         try fire("Take down", in: savedMenu)
-        try check(line.items.map(\.id) == [bID, dID], "Batch removal does not include new arrivals")
+        try check(line.items.map(\.id) == [dID, bID], "Batch removal does not include new arrivals")
         try check(FileManager.default.fileExists(atPath: a.path) && FileManager.default.fileExists(atPath: c.path), "Taking down external photos preserves both originals")
         try check(line.selectedIDs.isEmpty, "Removed photos leave the selection immediately")
         line.putBack()
-        try check(line.items.map(\.url) == [a, c, b, d], "One undo restores the whole batch in its original order")
+        try check(line.items.map(\.url) == [d, c, a, b], "One undo restores the whole batch in its original order")
         try check(line.canPutBack, "Undoing removal leaves the earlier pin actions available")
 
         let restored = Line(pasteboard: pasteboard)
-        try check(restored.selectedIDs.isEmpty && restored.items.map(\.url) == [a, c, b, d], "Order persists but transient selection does not")
+        try check(restored.selectedIDs.isEmpty && restored.items.map(\.url) == [d, c, a, b], "Order persists but transient selection does not")
         line.putBack()
-        try check(line.items.filter(\.kept).map(\.url) == [a, c], "One undo restores the whole batch's pinned state")
+        try check(line.items.filter(\.kept).map(\.url) == [c, a], "One undo restores the whole batch's pinned state")
         line.putBack()
-        try check(line.keptCount == 0 && line.items.map(\.url) == [a, b, c, d],
+        try check(line.keptCount == 0 && line.items.map(\.url) == [d, c, b, a],
                   "Undoing batch pin restores positions after a later discard and undo")
         try check(!line.canPutBack, "Each batch uses one undo step")
         line.clearSelection()
@@ -227,7 +227,7 @@ extension SelectionChecks {
                   "Moving copied photos to Trash keeps every clipboard file URL valid")
         trashLine.putBack()
         try check(try Data(contentsOf: i1) == originalData[0] && Data(contentsOf: i2) == originalData[1], "Undo restores both trashed files byte for byte")
-        try check(copiedURLs == [i1, i2, a] && trashLine.items.map(\.url) == [i1, i2, a], "Undo restores batch clipboard URLs and order")
+        try check(copiedURLs == [a, i2, i1] && trashLine.items.map(\.url) == [a, i2, i1], "Undo restores batch clipboard URLs and order")
 
         let saveLine = self.line()
         let s1 = try png("Save 1.png", in: Inbox.folder), s2 = try png("Save 2.png", in: Inbox.folder)
@@ -251,7 +251,7 @@ extension SelectionChecks {
         saveLine.putBack()
         try check(try Data(contentsOf: s1) == savedBytes[0] && Data(contentsOf: s2) == savedBytes[1],
                   "One undo moves both saved files back byte for byte")
-        try check(saveLine.items.map(\.url) == [s1, s2, a] && saveLine.keptCount == 1,
+        try check(saveLine.items.map(\.url) == [s1, a, s2] && saveLine.keptCount == 1,
                   "Undoing save restores pin state and order without a duplicate Desktop card")
         try check(copiedURLs == [s1, s2] && !FileManager.default.fileExists(atPath: renamed1.path)
                   && !FileManager.default.fileExists(atPath: saved2.path), "Undoing save removes only the moved copies and repairs clipboard URLs")
@@ -296,14 +296,14 @@ extension SelectionChecks {
         let moved2 = desktop.appendingPathComponent(m2.lastPathComponent)
         let desktopCopy = desktop.appendingPathComponent("Already on Desktop 2.png")
         try check(mixed.items.map(\.url) == [b]
-                  && copiedURLs == [moved1, alreadySaved, moved2, b],
+                  && copiedURLs == [b, moved2, alreadySaved, moved1],
                   "Mixed save moves inbox files, copies Desktop files, and keeps clipboard URLs on the Desktop originals")
         try check(try Data(contentsOf: alreadySaved) == mixedBytes[1] && Data(contentsOf: b) == mixedBytes[3]
                   && Data(contentsOf: desktopCopy) == mixedBytes[1],
                   "Mixed save creates a numbered Desktop copy without changing either external original")
         mixed.putBack()
         try check(try mixedURLs.map { try Data(contentsOf: $0) } == mixedBytes
-                  && mixed.items.map(\.url) == mixedURLs && !mixed.canPutBack
+                  && mixed.items.map(\.url) == [b, m2, alreadySaved, m1] && !mixed.canPutBack
                   && !FileManager.default.fileExists(atPath: desktopCopy.path),
                   "One undo restores the moved files and order, removes the new copy, and preserves the Desktop original")
         mixed.clearSelection()
@@ -313,7 +313,7 @@ extension SelectionChecks {
         mixed.toggleSelection(mixedIDs[3])
         let savedOnlyMenu = try grab(alreadySaved).menuProvider()
         try fire("Save to Desktop", in: savedOnlyMenu)
-        try check(mixed.canPutBack && copiedURLs == mixedURLs
+        try check(mixed.canPutBack && copiedURLs == [b, m2, alreadySaved, m1]
                   && FileManager.default.fileExists(atPath: desktopCopy.path),
                   "A selection containing Desktop files can save again even without any inbox files")
         mixed.putBack()
@@ -424,6 +424,7 @@ extension SelectionChecks {
         try check(pinnedFull.hangKept(try png("Hung by hand.png")) && pinnedFull.items.filter(\.byHand).count == 1,
                   "Hang on Tendedero pins a photo even on a full line")
         try checkKeyboard()
+        try checkNewestLeftOrder()
         try checkViewportWindowingAndCaches()
         try checkHEICCopies()
         try checkLargeAndLazyClipboardCopies()
