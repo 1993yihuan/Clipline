@@ -225,9 +225,11 @@ struct LineView: View {
                         let rest = firstLoose - Layout.cardWidth / 2
                         return min(1, max(0, (cardLeft - gone) / max(1, rest - gone)))
                     } ?? 1
+                    let isCopied = line.copiedIDs.contains(item.id)
                     PeggedCardSlot(
                         item: item,
-                        copied: line.copiedIDs.contains(item.id),
+                        copied: isCopied,
+                        copyToken: isCopied ? line.copyGeneration : 0,
                         selected: line.selectedIDs.contains(item.id),
                         dragging: line.draggingID == item.id,
                         highlighted: line.keyboardID == item.id && !item.held,
@@ -440,6 +442,7 @@ struct HitRectsKey: PreferenceKey {
 private struct PeggedCardSlot: View {
     let item: Pegged
     let copied: Bool
+    let copyToken: Int
     let selected: Bool
     let dragging: Bool
     let highlighted: Bool
@@ -460,6 +463,7 @@ private struct PeggedCardSlot: View {
         let cardView = PeggedView(
             item: item,
             copied: copied,
+            copyToken: copyToken,
             selected: selected,
             dragging: dragging,
             highlighted: highlighted,

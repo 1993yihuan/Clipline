@@ -169,7 +169,7 @@ final class Line: ObservableObject {
     @Published private(set) var gust = 0
     @Published private(set) var copiedIDs: Set<UUID> = []
     @Published private(set) var selectedIDs: Set<UUID> = []
-    private var copyGeneration = 0
+    @Published private(set) var copyGeneration = 0
     struct DragScrollState: Equatable {
         let sourceID: UUID?
     }

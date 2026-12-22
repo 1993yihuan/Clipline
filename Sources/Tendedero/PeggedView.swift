@@ -5,6 +5,7 @@ import SwiftUI
 struct PeggedView: View, Equatable {
     let item: Pegged
     let copied: Bool
+    let copyToken: Int
     let selected: Bool
     let dragging: Bool
     let highlighted: Bool
@@ -18,12 +19,14 @@ struct PeggedView: View, Equatable {
     let line: Line
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swing: Double = 0
     @State private var arrived: Bool
 
     init(
         item: Pegged,
         copied: Bool,
+        copyToken: Int = 0,
         selected: Bool,
         dragging: Bool,
         highlighted: Bool,
@@ -38,6 +41,7 @@ struct PeggedView: View, Equatable {
     ) {
         self.item = item
         self.copied = copied
+        self.copyToken = copyToken
         self.selected = selected
         self.dragging = dragging
         self.highlighted = highlighted
@@ -55,6 +59,7 @@ struct PeggedView: View, Equatable {
     static func == (lhs: PeggedView, rhs: PeggedView) -> Bool {
         lhs.item == rhs.item
             && lhs.copied == rhs.copied
+            && lhs.copyToken == rhs.copyToken
             && lhs.selected == rhs.selected
             && lhs.dragging == rhs.dragging
             && lhs.highlighted == rhs.highlighted
@@ -67,6 +72,7 @@ struct PeggedView: View, Equatable {
     }
 
     private var lifted: Bool { hovering || highlighted }
+    private var activeCopyKey: Int { copied ? max(copyToken, 1) : 0 }
 
     private struct CornerIconSpec {
         let symbol: String
@@ -132,7 +138,11 @@ struct PeggedView: View, Equatable {
         .onAppear(perform: arrive)
         .onChange(of: item.flying) { was, now in if was && !now { land() } }
         .onChange(of: gust) { _, _ in breeze() }
-        .onChange(of: copied) { _, isCopied in if isCopied { nudge(3) } }
+        .onChange(of: activeCopyKey) { _, key in
+            if key > 0, !reduceMotion {
+                nudge(3)
+            }
+        }
     }
 
     /// The photo fits inside the card area keeping its proportions, so the
@@ -218,6 +228,15 @@ struct PeggedView: View, Equatable {
                 .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
                 .overlay {
                     if !isPaperCard {
+                        CopiedPhotoShimmerOverlay(
+                            trigger: activeCopyKey,
+                            cornerRadius: innerRadius,
+                            reduceMotion: reduceMotion
+                        )
+                    }
+                }
+                .overlay {
+                    if !isPaperCard {
                         RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
                             .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
                     }
@@ -246,6 +265,22 @@ struct PeggedView: View, Equatable {
         }
         .padding(Frame.inset)
         .washiCardFrame(paper: paper, cornerRadius: cornerRadius)
+            .overlay {
+                if isPaperCard {
+                    CopiedPhotoShimmerOverlay(
+                        trigger: activeCopyKey,
+                        cornerRadius: cornerRadius,
+                        reduceMotion: reduceMotion
+                    )
+                }
+            }
+            .overlay {
+                CopiedRimGlowOverlay(
+                    trigger: activeCopyKey,
+                    cornerRadius: cornerRadius,
+                    reduceMotion: reduceMotion
+                )
+            }
             .overlay {
                 if selected {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -306,17 +341,9 @@ struct PeggedView: View, Equatable {
             }
             .overlay(alignment: .bottom) {
                 if copied {
-                    Label(L("Copied"), systemImage: "checkmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(palette.inkPrimary)
-                        // Wider than a narrow card rather than broken over several lines.
-                        .fixedSize()
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .washiCapsule()
-                        .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.40 : 0.18), radius: 5, y: 2)
+                    CopiedTagBadge(copyTrigger: activeCopyKey, reduceMotion: reduceMotion)
                         .offset(y: 16)
-                        .transition(.opacity.combined(with: .offset(y: -4)))
+                        .transition(copiedBadgeTransition)
                         .allowsHitTesting(false)
                 }
             }
@@ -338,7 +365,25 @@ struct PeggedView: View, Equatable {
             }
             .animation(.easeOut(duration: 0.15), value: commandNumber != nil)
             .animation(.easeOut(duration: 0.18), value: lifted)
-            .animation(copied ? nil : .easeOut(duration: 0.18), value: copied)
+            .animation(
+                copied
+                    ? (reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.22, dampingFraction: 0.78))
+                    : .easeOut(duration: 0.18),
+                value: copied
+            )
+    }
+
+    private var copiedBadgeTransition: AnyTransition {
+        if reduceMotion {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .opacity
+                .combined(with: .offset(y: -14))
+                .combined(with: .scale(scale: 0.88, anchor: .top)),
+            removal: .opacity
+                .combined(with: .offset(y: -4))
+        )
     }
 
     private func arrive() {

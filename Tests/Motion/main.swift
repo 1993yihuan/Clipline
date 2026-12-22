@@ -576,10 +576,20 @@ struct CheckFailed: Error { let message: String }
                   "Motion state actively drove live LineView card angles")
 
         // Existing gust/copy feedback still integrates cleanly without breaking hitRects.
+        let genBefore = line.copyGeneration
         line.copy(firstID)
         pump(0.05)
-        try check(line.copiedIDs.contains(firstID) && line.hitRectsVersion == initialVersion,
+        let genAfterFirst = line.copyGeneration
+        try check(line.copiedIDs.contains(firstID)
+                  && genAfterFirst == genBefore + 1
+                  && line.hitRectsVersion == initialVersion,
                   "Copy feedback composes with CardMotionHost without disturbing hitRects")
+        line.copy(firstID)
+        pump(0.32)
+        try check(line.copiedIDs.contains(firstID)
+                  && line.copyGeneration == genAfterFirst + 1
+                  && line.hitRectsVersion == initialVersion,
+                  "Rapid re-click replays copy feedback token without disturbing hitRects")
         w.orderOut(nil)
     }
 

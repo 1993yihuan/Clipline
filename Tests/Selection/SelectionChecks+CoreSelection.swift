@@ -57,11 +57,13 @@ extension SelectionChecks {
         try check(line.selectedIDs.isEmpty && line.copiedIDs == [bID] && copiedURLs == [b],
                   "An ordinary click clears selection and copies the clicked photo immediately")
 
-        // Re-clicking the same card or another card refreshes copiedIDs and the 1.2s timer without cross-talk.
+        // Re-clicking the same card or another card refreshes copiedIDs, copyGeneration, and the 1.2s timer without cross-talk.
+        let genBeforeReclick = line.copyGeneration
         pump(0.7)
         click(try grab(b))
         pump(0.7)
-        try check(line.copiedIDs == [bID], "Re-clicking the same card refreshes its 1.2s copied feedback timer")
+        try check(line.copiedIDs == [bID] && line.copyGeneration == genBeforeReclick + 1,
+                  "Re-clicking the same card advances copyGeneration and refreshes its 1.2s copied feedback timer")
         pumpUntil(timeout: 2.0) { line.copiedIDs.isEmpty }
         try check(line.copiedIDs.isEmpty, "Refreshed copied feedback expires after 1.2s")
         click(try grab(a))

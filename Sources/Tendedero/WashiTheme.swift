@@ -118,6 +118,14 @@ struct WashiPalette {
         dark ? Color(red: 0.851, green: 0.533, blue: 0.357) : Color(red: 0.761, green: 0.431, blue: 0.263)
     }
 
+    var shimmerCore: Color {
+        dark ? Color(red: 0.996, green: 0.933, blue: 0.808) : Color(red: 1.000, green: 0.980, blue: 0.922)
+    }
+
+    var shimmerEdge: Color {
+        dark ? Color(red: 0.922, green: 0.773, blue: 0.549) : Color(red: 0.945, green: 0.788, blue: 0.514)
+    }
+
     var dashedDivider: Color {
         dark ? Color(red: 0.647, green: 0.588, blue: 0.525).opacity(0.42)
              : Color(red: 0.604, green: 0.545, blue: 0.486).opacity(0.48)

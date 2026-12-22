@@ -272,6 +272,37 @@ extension SelectionChecks {
                   && trailingPegged == trailingPegged,
                   "PeggedView Equatable detects leading and trailing hoveredCorner state changes")
 
+        let copiedGen1 = PeggedView(
+            item: sampleItem,
+            copied: true,
+            copyToken: 1,
+            selected: false,
+            dragging: false,
+            highlighted: false,
+            pressed: false,
+            commandNumber: nil,
+            gust: 0,
+            initiallyArrived: true,
+            onArrived: {},
+            line: sampleLine
+        )
+        let copiedGen2 = PeggedView(
+            item: sampleItem,
+            copied: true,
+            copyToken: 2,
+            selected: false,
+            dragging: false,
+            highlighted: false,
+            pressed: false,
+            commandNumber: nil,
+            gust: 0,
+            initiallyArrived: true,
+            onArrived: {},
+            line: sampleLine
+        )
+        try check(copiedGen1 != copiedGen2 && copiedGen1 == copiedGen1,
+                  "PeggedView Equatable detects copyToken updates for rapid re-click animation replay")
+
         // 5. Hiding non-activating LinePanel clears card hover and pointingHand cursor.
         let panelLine = self.line()
         let panelPhoto = try png("PanelHideHover.png")
