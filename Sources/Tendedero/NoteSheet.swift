@@ -250,17 +250,21 @@ struct Note: Equatable {
     }
 }
 
-/// A sheet from Notes: the yellow band, the perforation it was torn along,
-/// the title in bold and the date in grey. It sits inside the same glass
-/// frame as a photo, and follows the system's light or dark appearance.
+/// A hand-written journal note sheet with warm ink, dashed title divider,
+/// terracotta links, and cream acid-free paper tones in light and dark mode.
 struct NoteSheet: View, Equatable {
     let note: Note
     let width: CGFloat
     /// The height the line gives it; none to take what the text needs.
     var height: CGFloat? = nil
+    /// Set false when hosted inside `PeggedView`'s outer paper frame.
+    var opaquePaper: Bool = true
 
     static func == (lhs: NoteSheet, rhs: NoteSheet) -> Bool {
-        lhs.note == rhs.note && lhs.width == rhs.width && lhs.height == rhs.height
+        lhs.note == rhs.note
+            && lhs.width == rhs.width
+            && lhs.height == rhs.height
+            && lhs.opaquePaper == rhs.opaquePaper
     }
 
     @Environment(\.colorScheme) private var scheme
@@ -270,85 +274,107 @@ struct NoteSheet: View, Equatable {
     private var dark: Bool { scheme == .dark }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LinearGradient(colors: [Color(red: 1, green: 0.886, blue: 0.49), Color(red: 0.973, green: 0.788, blue: 0.235)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: 9 * u)
-            Line()
-                .stroke(dark ? Color(white: 0.42) : Color(red: 0.78, green: 0.76, blue: 0.71),
-                        style: StrokeStyle(lineWidth: 1.3 * u, lineCap: .round, dash: [0, 3.4 * u]))
-                .frame(height: 1.3 * u)
-                .padding(.horizontal, 6 * u)
-                .padding(.top, 2.5 * u)
-            VStack(alignment: .leading, spacing: 3 * u) {
-                if note.link != nil {
-                    HStack(spacing: 4 * u) {
-                        Image(systemName: "link")
-                            .font(.system(size: 9.5 * u, weight: .semibold))
-                            .foregroundStyle(dark ? Color(red: 0.9, green: 0.706, blue: 0.133) : Color(red: 0.788, green: 0.604, blue: 0))
-                        Text(note.title)
-                            .font(.system(size: 11.5 * u, weight: .bold))
-                            .foregroundStyle(dark ? Color(white: 0.96) : Color(white: 0.11))
-                            .lineLimit(1)
-                    }
-                    .layoutPriority(1)
+        let palette = WashiPalette(scheme: scheme)
+        Group {
+            if note.link != nil {
+                VStack(spacing: 3.5 * u) {
+                    Spacer(minLength: 8 * u)
+                    Image(systemName: "link")
+                        .font(.system(size: 14.5 * u, weight: .medium))
+                        .foregroundStyle(palette.inkBody)
+                        .padding(.bottom, 1 * u)
+                    Text(note.title)
+                        .font(.system(size: 11.5 * u, weight: .bold))
+                        .foregroundStyle(palette.inkPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     if !note.linkPath.isEmpty {
                         Text(note.linkPath)
-                            .font(.system(size: 8.5 * u))
-                            .foregroundStyle(dark ? Color.white.opacity(0.6) : Color(white: 0.45))
+                            .font(.system(size: 8.8 * u, weight: .medium))
+                            .foregroundStyle(palette.inkMuted)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                } else if note.code {
-                    Text(note.body)
-                        .font(.system(size: 7.5 * u, design: .monospaced))
-                        .foregroundStyle(dark ? Color(white: 0.96) : Color(white: 0.11))
-                        .lineSpacing(1.2 * u)
-                        // Code keeps its lines whole and is cut at the edge.
-                        .fixedSize(horizontal: true, vertical: false)
-                        .frame(width: width - 28 * u, alignment: .leading)
-                        .clipped()
-                        .padding(5 * u)
-                        .background(RoundedRectangle(cornerRadius: 4 * u, style: .continuous)
-                            .fill(dark ? Color(white: 0.17) : Color(red: 0.95, green: 0.95, blue: 0.97)))
-                        .layoutPriority(0)
-                } else {
-                    if !note.title.isEmpty {
-                        Text(note.markdown ? Markdown.inline(note.title) : AttributedString(note.title))
-                            .font(.system(size: (note.body.isEmpty ? 12.5 : 11) * u, weight: .bold))
-                            .foregroundStyle(dark ? Color(white: 0.96) : Color(white: 0.11))
-                            .lineLimit(3)
-                            .layoutPriority(1)
-                    }
-                    if !note.body.isEmpty, note.markdown {
-                        Text(Markdown.swiftUI(note.body, size: (note.title.isEmpty ? 9.5 : 8.5) * u,
-                                              ink: dark ? Color(white: 0.96) : Color(white: 0.11),
-                                              soft: dark ? Color.white.opacity(0.75) : Color(white: 0.24),
-                                              link: dark ? Color(red: 0.9, green: 0.706, blue: 0.133) : Color(red: 0.788, green: 0.604, blue: 0)))
-                            .lineSpacing(1 * u)
-                            .layoutPriority(0)
-                    } else if !note.body.isEmpty {
-                        Text(linked(note.body))
-                            // Without a title, the words are the note: a little bigger.
-                            .font(.system(size: (note.title.isEmpty ? 9.5 : 8.5) * u))
-                            .foregroundStyle(dark ? Color.white.opacity(0.75) : Color(white: 0.24))
-                            .lineSpacing(1 * u)
-                            .layoutPriority(0)
-                    }
+                    Spacer(minLength: 4 * u)
                 }
-                Spacer(minLength: 0)
-                Text(note.dateText)
-                    .font(.system(size: 7.5 * u))
-                    .foregroundStyle(Color(red: 0.557, green: 0.557, blue: 0.576))
-                    .lineLimit(1)
-                    .layoutPriority(2)
+                .padding(.horizontal, 9 * u)
+                .padding(.vertical, 5 * u)
+                .frame(width: width, height: height, alignment: .center)
+            } else {
+                VStack(alignment: .leading, spacing: 3 * u) {
+                    if note.code {
+                        Text(note.body)
+                            .font(.system(size: 7.5 * u, design: .monospaced))
+                            .foregroundStyle(palette.inkPrimary)
+                            .lineSpacing(1.2 * u)
+                            // Code keeps its lines whole and is cut at the edge.
+                            .fixedSize(horizontal: true, vertical: false)
+                            .frame(width: width - 28 * u, alignment: .leading)
+                            .clipped()
+                            .padding(5 * u)
+                            .background(
+                                RoundedRectangle(cornerRadius: 5 * u, style: .continuous)
+                                    .fill(palette.codeFill)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5 * u, style: .continuous)
+                                    .strokeBorder(palette.codeBorder, lineWidth: 0.6)
+                            )
+                            .layoutPriority(0)
+                    } else {
+                        if !note.title.isEmpty {
+                            Text(note.markdown ? Markdown.inline(note.title) : AttributedString(note.title))
+                                .font(.system(size: (note.body.isEmpty ? 12.5 : 11) * u, weight: .semibold, design: .rounded))
+                                .foregroundStyle(palette.inkPrimary)
+                                .lineLimit(2)
+                                .layoutPriority(1)
+                            if !note.body.isEmpty {
+                                Line()
+                                    .stroke(palette.dashedDivider,
+                                            style: StrokeStyle(lineWidth: 1.15 * u, lineCap: .round, dash: [0, 3.0 * u]))
+                                    .frame(height: 1.2 * u)
+                                    .padding(.vertical, 1 * u)
+                            }
+                        }
+                        if !note.body.isEmpty, note.markdown {
+                            Text(Markdown.swiftUI(note.body, size: (note.title.isEmpty ? 9.5 : 8.5) * u,
+                                                  ink: palette.inkPrimary,
+                                                  soft: palette.inkBody,
+                                                  link: palette.linkAccent))
+                                .lineSpacing(0.6 * u)
+                                .layoutPriority(0)
+                        } else if !note.body.isEmpty {
+                            Text(linked(note.body, palette: palette))
+                                // Without a title, the words are the note: a little bigger.
+                                .font(.system(size: (note.title.isEmpty ? 9.5 : 8.5) * u))
+                                .foregroundStyle(palette.inkBody)
+                                .lineSpacing(0.6 * u)
+                                .layoutPriority(0)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Text(note.dateText)
+                        .font(.system(size: 7.5 * u))
+                        .foregroundStyle(palette.inkMuted)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .layoutPriority(2)
+                }
+                .padding(.top, 14.5 * u)
+                .padding(.horizontal, 9 * u)
+                .padding(.bottom, 4.5 * u)
+                .frame(width: width, height: height, alignment: .topLeading)
             }
-            .padding(.top, 5 * u)
-            .padding(.horizontal, 9 * u)
-            .padding(.bottom, 7 * u)
         }
-        .frame(width: width, height: height, alignment: .top)
-        .background(dark ? Color(white: 0.118) : Color.white)
+        .background {
+            if opaquePaper {
+                LinearGradient(
+                    colors: palette.paperGradientColors(.note),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+        }
     }
 
     private struct LinkedKey: Hashable {
@@ -357,8 +383,8 @@ struct NoteSheet: View, Equatable {
     }
     @MainActor private static var linkedCache: [LinkedKey: AttributedString] = [:]
 
-    /// Links in the yellow Notes uses for them.
-    private func linked(_ text: String) -> AttributedString {
+    /// Links in the warm terracotta ink used across the journal cards.
+    private func linked(_ text: String, palette: WashiPalette) -> AttributedString {
         let key = LinkedKey(text: text, dark: dark)
         if let cached = Self.linkedCache[key] { return cached }
         var result = AttributedString(text)
@@ -366,7 +392,7 @@ struct NoteSheet: View, Equatable {
             guard let range = Range(match.range, in: text),
                   let lower = AttributedString.Index(range.lowerBound, within: result),
                   let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
-            result[lower..<upper].foregroundColor = dark ? Color(red: 0.9, green: 0.706, blue: 0.133) : Color(red: 0.788, green: 0.604, blue: 0)
+            result[lower..<upper].foregroundColor = palette.linkAccent
             result[lower..<upper].underlineStyle = .single
         }
         if Self.linkedCache.count >= 256 { Self.linkedCache.removeAll(keepingCapacity: true) }
@@ -450,20 +476,22 @@ struct SecretFace: View {
     /// The square's side on a line of the size in use.
     static var side: CGFloat { (80 * Layout.size.scale).rounded() }
     var side: CGFloat = SecretFace.side
-    private static let keys = [Color(red: 1.00, green: 0.76, blue: 0.18),
-                               Color(red: 0.24, green: 0.76, blue: 0.32),
-                               Color(red: 0.12, green: 0.46, blue: 1.00)]
+    @Environment(\.colorScheme) private var scheme
+    private static let keys = [Color(red: 0.784, green: 0.569, blue: 0.286),
+                               Color(red: 0.451, green: 0.592, blue: 0.443),
+                               Color(red: 0.761, green: 0.431, blue: 0.263)]
 
     /// Drawn for a square 80 points wide and scaled from there.
     private var u: CGFloat { side / 80 }
 
     var body: some View {
+        let palette = WashiPalette(scheme: scheme)
         VStack(spacing: 9 * u) {
             ZStack {
                 ForEach(0..<3) { i in
                     Image(systemName: "key.fill")
                         .font(.system(size: 22 * u, weight: .medium))
-                        .foregroundStyle(Self.keys[i].opacity(0.82))
+                        .foregroundStyle(Self.keys[i].opacity(0.88))
                         .offset(x: CGFloat(i - 1) * 10 * u)
                 }
             }
@@ -472,7 +500,7 @@ struct SecretFace: View {
                     Circle().frame(width: 4.6 * u, height: 4.6 * u)
                 }
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(palette.inkPrimary)
         }
         .offset(y: 2 * u)
         .frame(width: side, height: side)
@@ -483,8 +511,15 @@ struct SecretFace: View {
 /// The same face as a picture, for what needs one: the fall, a drag image.
 @MainActor func secretCard() -> NSImage? {
     let dark = (NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    let palette = WashiPalette(dark: dark)
     let face = SecretFace()
-        .background(dark ? Color(white: 0.22) : Color(white: 0.95))
+        .background(
+            LinearGradient(
+                colors: palette.paperGradientColors(.note),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
         .environment(\.colorScheme, dark ? .dark : .light)
     let renderer = ImageRenderer(content: face)
     renderer.scale = 2
@@ -514,25 +549,35 @@ struct HeldNote: View {
         GeometryReader { geo in
             let u = scale.u
             let dark = scheme == .dark
+            let palette = WashiPalette(dark: dark)
             VStack(alignment: .leading, spacing: 0) {
-                LinearGradient(colors: [Color(red: 1, green: 0.886, blue: 0.49), Color(red: 0.973, green: 0.788, blue: 0.235)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: 9 * u)
+                HStack {
+                    Spacer(minLength: 0)
+                    WashiTapeView(tone: note.link != nil ? .sage : .peach, scale: min(1.5, u * 0.72))
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 5 * u)
                 Path { p in
                     p.move(to: CGPoint(x: 0, y: 0.65 * u))
-                    p.addLine(to: CGPoint(x: geo.size.width - 12 * u, y: 0.65 * u))
+                    p.addLine(to: CGPoint(x: max(1, geo.size.width - 18 * u), y: 0.65 * u))
                 }
-                .stroke(dark ? Color(white: 0.42) : Color(red: 0.78, green: 0.76, blue: 0.71),
-                        style: StrokeStyle(lineWidth: 1.3 * u, lineCap: .round, dash: [0, 3.4 * u]))
-                .frame(height: 1.3 * u)
-                .padding(.horizontal, 6 * u)
-                .padding(.top, 2.5 * u)
+                .stroke(palette.dashedDivider,
+                        style: StrokeStyle(lineWidth: 1.15 * u, lineCap: .round, dash: [0, 3.0 * u]))
+                .frame(height: 1.2 * u)
+                .padding(.horizontal, 9 * u)
+                .padding(.top, 4 * u)
                 Group {
                     if note.code {
                         NoteText(note: note, u: u, dark: dark)
                             .padding(5 * u)
-                            .background(RoundedRectangle(cornerRadius: 4 * u, style: .continuous)
-                                .fill(dark ? Color(white: 0.17) : Color(red: 0.95, green: 0.95, blue: 0.97)))
+                            .background(
+                                RoundedRectangle(cornerRadius: 5 * u, style: .continuous)
+                                    .fill(palette.codeFill)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5 * u, style: .continuous)
+                                    .strokeBorder(palette.codeBorder, lineWidth: 0.6)
+                            )
                     } else {
                         NoteText(note: note, u: u, dark: dark)
                     }
@@ -541,13 +586,20 @@ struct HeldNote: View {
                 .padding(.horizontal, 9 * u)
                 Text(note.dateText)
                     .font(.system(size: 7.5 * u))
-                    .foregroundStyle(Color(red: 0.557, green: 0.557, blue: 0.576))
+                    .foregroundStyle(palette.inkMuted)
                     .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.horizontal, 9 * u)
                     .padding(.vertical, 5 * u)
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-            .background(dark ? Color(white: 0.118) : Color.white)
+            .background(
+                LinearGradient(
+                    colors: palette.paperGradientColors(.note),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
         }
     }
 }
@@ -592,14 +644,17 @@ private struct NoteText: NSViewRepresentable {
         let words = note.title + "\n" + note.body
         if let drawn = context.coordinator.drawn, abs(drawn.0 - u) < 0.01, drawn.1 == dark, drawn.2 == words { return }
         context.coordinator.drawn = (u, dark, words)
-        let link = dark ? NSColor(red: 0.9, green: 0.706, blue: 0.133, alpha: 1) : NSColor(red: 0.788, green: 0.604, blue: 0, alpha: 1)
+        let palette = WashiPalette(dark: dark)
+        let link = palette.linkAccentNS
         text.linkTextAttributes = [.foregroundColor: link, .underlineStyle: NSUnderlineStyle.single.rawValue,
                                    .cursor: NSCursor.pointingHand]
-        text.textStorage?.setAttributedString(attributed(link: link))
+        text.textStorage?.setAttributedString(attributed(palette: palette))
     }
 
-    private func attributed(link: NSColor) -> NSAttributedString {
-        let ink = dark ? NSColor(white: 0.96, alpha: 1) : NSColor(white: 0.11, alpha: 1)
+    private func attributed(palette: WashiPalette) -> NSAttributedString {
+        let ink = palette.inkPrimaryNS
+        let soft = palette.inkBodyNS
+        let link = palette.linkAccentNS
         if note.code {
             let style = NSMutableParagraphStyle()
             style.lineSpacing = 1.2 * u
@@ -609,13 +664,13 @@ private struct NoteText: NSViewRepresentable {
         }
         let title = note.markdown ? String(Markdown.inline(note.title).characters) : note.title
         let result = NSMutableAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: (note.body.isEmpty ? 12.5 : 11) * u, weight: .bold),
+            .font: NSFont.systemFont(ofSize: (note.body.isEmpty ? 12.5 : 11) * u, weight: .semibold),
             .foregroundColor: ink])
         guard !note.body.isEmpty else { return result }
         if note.markdown {
             if !title.isEmpty { result.append(NSAttributedString(string: "\n")) }
             result.append(Markdown.appKit(note.body, size: (title.isEmpty ? 9.5 : 8.5) * u, ink: ink,
-                                          soft: dark ? NSColor(white: 1, alpha: 0.75) : NSColor(white: 0.24, alpha: 1),
+                                          soft: soft,
                                           link: link, lineSpacing: 1 * u))
             return result
         }
@@ -626,7 +681,7 @@ private struct NoteText: NSViewRepresentable {
         let start = result.length + lead.utf16.count
         result.append(NSAttributedString(string: lead + note.body, attributes: [
             .font: NSFont.systemFont(ofSize: (note.title.isEmpty ? 9.5 : 8.5) * u),
-            .foregroundColor: dark ? NSColor(white: 1, alpha: 0.75) : NSColor(white: 0.24, alpha: 1),
+            .foregroundColor: soft,
             .paragraphStyle: style]))
         for match in Note.detectLinkMatches(in: note.body) {
             guard let url = match.url else { continue }

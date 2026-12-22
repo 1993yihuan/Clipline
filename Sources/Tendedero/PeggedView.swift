@@ -17,6 +17,7 @@ struct PeggedView: View, Equatable {
     let onArrived: () -> Void
     let line: Line
 
+    @Environment(\.colorScheme) private var scheme
     @State private var swing: Double = 0
     @State private var arrived: Bool
 
@@ -93,17 +94,19 @@ struct PeggedView: View, Equatable {
 
     @ViewBuilder
     private func cornerButton(_ spec: CornerIconSpec, visible: Bool, highlighted: Bool) -> some View {
+        let palette = WashiPalette(scheme: scheme)
         Image(systemName: spec.symbol)
             .font(.system(size: spec.size, weight: spec.weight))
-            .foregroundStyle(.primary)
+            .foregroundStyle(palette.inkPrimary)
             .frame(width: 20, height: 20)
-            .glassFrame(circle: true)
+            .washiCircle()
             .overlay {
                 Circle()
-                    .strokeBorder(Color.accentColor.opacity(0.88), lineWidth: 1.5)
+                    .strokeBorder(palette.selectionAccent.opacity(0.88), lineWidth: 1.5)
                     .opacity(visible && highlighted ? 1 : 0)
                     .animation(.easeOut(duration: 0.14), value: highlighted)
             }
+            .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.35 : 0.14), radius: 2, y: 1)
             .padding(3)
             .opacity(visible ? 1 : 0)
             .scaleEffect(visible ? 1 : 0.6)
@@ -111,7 +114,7 @@ struct PeggedView: View, Equatable {
     }
 
     var body: some View {
-        VStack(spacing: -12) {
+        VStack(spacing: -14) {
             Clothespin(pinned: item.kept)
                 .zIndex(1)
             // Held in your hand: a faded trace of it waits on its clip.
@@ -158,7 +161,7 @@ struct PeggedView: View, Equatable {
     }
 
     /// Distance from the top of the hanging view (the clip) to the card.
-    static let cardOffsetBelowTop: CGFloat = 26 - 12
+    static let cardOffsetBelowTop: CGFloat = WashiClothespinRenderer.size.height - 14
 
     /// A hidden password is a small square of its own, not a picture.
     private var photoSize: CGSize {
@@ -179,7 +182,7 @@ struct PeggedView: View, Equatable {
             // swinging on its clip, and draws over its whole bounding box.
             SecretFace()
         } else if item.isText, let note = Note.cached(item.url) {
-            NoteSheet(note: note, width: photoSize.width, height: photoSize.height)
+            NoteSheet(note: note, width: photoSize.width, height: photoSize.height, opaquePaper: false)
         } else if item.isGenericFile {
             FileCardView(
                 url: item.url,
@@ -197,32 +200,52 @@ struct PeggedView: View, Equatable {
     }
 
     private var card: some View {
-        content
+        let palette = WashiPalette(scheme: scheme)
+        let cornerRadius = Frame.radius(for: item)
+        let isPaperCard = item.isText || item.isSecret || (item.isGenericFile && !item.hasContentThumbnail)
+        let innerRadius = max(isPaperCard ? 1.5 : 0.5, cornerRadius - Frame.inset)
+        let paper: WashiPalette.PaperKind = (item.isGenericFile && !item.hasContentThumbnail)
+            ? .kraft
+            : (isPaperCard ? .note : .photo)
+        let tapeTone: WashiPalette.TapeTone? = item.isText
+            ? (Note.cached(item.url)?.link != nil ? .sage : .peach)
+            : nil
+
+        return content
             .frame(width: photoSize.width, height: photoSize.height)
             // Concentric corners: the photo's radius is the frame's minus the
             // inset, the way macOS rounds nested shapes.
-            .clipShape(RoundedRectangle(cornerRadius: Frame.radius - Frame.inset, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Frame.radius - Frame.inset, style: .continuous)
-                    .strokeBorder(Color.white.opacity(item.isSecret ? 0 : 0.18), lineWidth: 0.5)
-            )
+            .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+            .overlay {
+                if !isPaperCard {
+                    RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+                        .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
+                }
+            }
             .overlay {
                 // A recording says so with a play button over its first frame.
                 if item.isRecording {
                     Image(systemName: "play.fill")
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.inkPrimary)
                         .frame(width: 28, height: 28)
-                        .glassFrame(circle: true)
+                        .washiCircle()
+                        .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.42 : 0.20), radius: 3, y: 1)
                         .allowsHitTesting(false)
                 }
             }
             .padding(Frame.inset)
-            .glassFrame(cornerRadius: Frame.radius)
+            .washiCardFrame(paper: paper, cornerRadius: cornerRadius)
+            .overlay(alignment: .top) {
+                if let tapeTone {
+                    WashiTapeView(tone: tapeTone, scale: photoSize.width / 136)
+                        .offset(y: -4.5 * (photoSize.width / 136))
+                }
+            }
             .overlay {
                 if selected {
-                    RoundedRectangle(cornerRadius: Frame.radius, style: .continuous)
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(palette.selectionAccent, lineWidth: 3)
                         .allowsHitTesting(false)
                 }
             }
@@ -230,8 +253,8 @@ struct PeggedView: View, Equatable {
                 // Outside the frame and softer than a selection, like the
                 // ring macOS draws around whatever the keyboard is on.
                 if highlighted {
-                    RoundedRectangle(cornerRadius: Frame.radius + 3.5, style: .continuous)
-                        .strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 3.5)
+                    RoundedRectangle(cornerRadius: cornerRadius + 3.5, style: .continuous)
+                        .strokeBorder(palette.selectionAccent.opacity(0.6), lineWidth: 3.5)
                         .padding(-3.5)
                         .allowsHitTesting(false)
                 }
@@ -240,15 +263,15 @@ struct PeggedView: View, Equatable {
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Color.accentColor)
+                        .foregroundStyle(.white, palette.selectionAccent)
                         .font(.system(size: 17, weight: .semibold))
                         .padding(5)
                         .allowsHitTesting(false)
                 }
             }
-            .shadow(color: .black.opacity(lifted ? 0.26 : 0.18),
-                    radius: lifted ? 14 : 10,
-                    y: lifted ? 8 : 5)
+            .shadow(color: palette.paperShadow.opacity(lifted ? (scheme == .dark ? 0.55 : 0.28) : (scheme == .dark ? 0.42 : 0.20)),
+                    radius: lifted ? 13 : 9,
+                    y: lifted ? 7 : 4)
             // Holding presses the photo in slowly, so a long press feels like
             // it is building up to something.
             .scaleEffect(pressed ? 0.95 : (lifted ? 1.035 : 1), anchor: .top)
@@ -281,12 +304,13 @@ struct PeggedView: View, Equatable {
                 if copied {
                     Label(L("Copied"), systemImage: "checkmark")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.inkPrimary)
                         // Wider than a narrow card rather than broken over several lines.
                         .fixedSize()
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .glassFrame(capsule: true)
+                        .washiCapsule()
+                        .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.40 : 0.18), radius: 5, y: 2)
                         .offset(y: 16)
                         .transition(.opacity.combined(with: .offset(y: -4)))
                         .allowsHitTesting(false)
@@ -297,11 +321,12 @@ struct PeggedView: View, Equatable {
                 if let n = commandNumber {
                     Text("\u{2318}\(n)")
                         .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.inkPrimary)
                         .fixedSize()
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
-                        .glassFrame(capsule: true)
+                        .washiCapsule()
+                        .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.40 : 0.18), radius: 5, y: 2)
                         .offset(y: 14)
                         .transition(.opacity.combined(with: .scale(scale: 0.85)))
                         .allowsHitTesting(false)
@@ -349,72 +374,39 @@ struct PeggedView: View, Equatable {
 }
 
 enum Frame {
-    static let radius: CGFloat = 16
-    static let inset: CGFloat = 4
-}
+    static let photoRadius: CGFloat = 2.5
+    static let paperRadius: CGFloat = 10
+    static let inset: CGFloat = 5.5
 
-extension View {
-    /// A crisp glass: the system's blurred material with a thin specular
-    /// edge, lit from above. No refraction, so the background stays sharp
-    /// around the frame instead of bending like gel.
-    func glassFrame(cornerRadius: CGFloat = 0, circle: Bool = false, capsule: Bool = false) -> some View {
-        let shape: AnyShape = circle ? AnyShape(Circle())
-            : capsule ? AnyShape(Capsule())
-            : AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        return background(.ultraThinMaterial, in: shape)
-            .overlay(
-                shape.stroke(
-                    LinearGradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.12)],
-                                   startPoint: .top, endPoint: .bottom),
-                    lineWidth: 0.75)
-            )
-            .overlay(shape.stroke(Color.black.opacity(0.10), lineWidth: 0.5).padding(-0.5))
+    static func radius(for item: Pegged) -> CGFloat {
+        (item.isText || item.isSecret || (item.isGenericFile && !item.hasContentThumbnail))
+            ? paperRadius
+            : photoRadius
     }
 }
 
-/// A minimal aluminium clip: a brushed metal pill with a slot where it
-/// grips the line, and a soft shadow so it reads on any background.
+/// Hand-crafted wooden clothespin with a wire spring and center coil ring.
 struct Clothespin: View {
-    /// Silver for what comes and goes, space grey for what you pinned, the
-    /// way Macs come in both: what stays on the line reads at a glance.
+    /// Dark walnut for pinned items, light birch for loose items.
     var pinned = false
 
-    private let metal = LinearGradient(
-        stops: [
-            .init(color: Color(white: 0.70), location: 0),
-            .init(color: Color(white: 0.93), location: 0.35),
-            .init(color: Color(white: 0.82), location: 0.65),
-            .init(color: Color(white: 0.62), location: 1),
-        ],
-        startPoint: .leading, endPoint: .trailing)
-
-    private let spaceGrey = LinearGradient(
-        stops: [
-            .init(color: Color(white: 0.30), location: 0),
-            .init(color: Color(white: 0.47), location: 0.35),
-            .init(color: Color(white: 0.38), location: 0.65),
-            .init(color: Color(white: 0.24), location: 1),
-        ],
-        startPoint: .leading, endPoint: .trailing)
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-            .fill(pinned ? spaceGrey : metal)
-            .frame(width: 9, height: 26)
-            .overlay(
-                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                    .stroke(LinearGradient(colors: [Color.white.opacity(pinned ? 0.45 : 0.9), Color.black.opacity(0.18)],
-                                           startPoint: .top, endPoint: .bottom),
-                            lineWidth: 0.6)
-            )
-            .overlay(alignment: .top) {
-                // The slot the line passes through.
-                Capsule()
-                    .fill(Color.black.opacity(pinned ? 0.55 : 0.32))
-                    .frame(width: 5, height: 1.4)
-                    .padding(.top, 8.5)
+        let dark = scheme == .dark
+        let palette = WashiPalette(dark: dark)
+        Group {
+            if let image = WashiClothespinRenderer.nsImage(pinned: pinned, dark: dark, scale: displayScale) {
+                Image(nsImage: image)
+                    .interpolation(.high)
+                    .frame(width: WashiClothespinRenderer.size.width, height: WashiClothespinRenderer.size.height)
+            } else {
+                Color.clear
+                    .frame(width: WashiClothespinRenderer.size.width, height: WashiClothespinRenderer.size.height)
             }
-            .shadow(color: .black.opacity(0.30), radius: 2, y: 1.5)
-            .allowsHitTesting(false)
+        }
+        .shadow(color: palette.paperShadow.opacity(dark ? 0.45 : 0.28), radius: 2.2, y: 1.5)
+        .allowsHitTesting(false)
     }
 }

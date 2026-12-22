@@ -11,6 +11,7 @@ struct FileCardView: View {
     let hasContentThumbnail: Bool
     let size: CGSize
     var precomputedSubtitle: String? = nil
+    var opaquePaper: Bool = false
 
     @Environment(\.colorScheme) private var scheme
     @State private var asyncSubtitle: String?
@@ -31,7 +32,18 @@ struct FileCardView: View {
         precomputedSubtitle ?? asyncSubtitle ?? FileThumbnail.cachedMetadataSubtitleIfReady(for: url) ?? ""
     }
 
+    private var compactCaption: String {
+        guard !subtitle.isEmpty else { return filename }
+        let ext = url.pathExtension.uppercased()
+        if !ext.isEmpty, subtitle.hasPrefix("\(ext) · ") {
+            let trimmed = String(subtitle.dropFirst(ext.count + 3))
+            return "\(filename) · \(trimmed)"
+        }
+        return "\(filename) · \(subtitle)"
+    }
+
     var body: some View {
+        let palette = WashiPalette(scheme: scheme)
         if hasContentThumbnail {
             ZStack(alignment: .bottom) {
                 Image(nsImage: thumb)
@@ -40,7 +52,7 @@ struct FileCardView: View {
                     .frame(width: size.width, height: size.height)
 
                 LinearGradient(
-                    colors: [Color.clear, Color.black.opacity(0.68)],
+                    colors: [Color.clear, palette.fileContentOverlay],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -49,53 +61,44 @@ struct FileCardView: View {
 
                 Text(filename)
                     .font(.system(size: max(9, 10 * u), weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.fileContentLabel)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.5)
+                    .shadow(color: palette.paperShadow.opacity(0.55), radius: 1.5, y: 0.5)
                     .padding(.horizontal, 7)
                     .padding(.bottom, 5)
                     .frame(width: size.width, alignment: .leading)
             }
             .frame(width: size.width, height: size.height)
         } else {
-            let dark = scheme == .dark
-            VStack(spacing: 5 * u) {
-                Spacer(minLength: 2 * u)
+            VStack(spacing: 6 * u) {
+                Spacer(minLength: 6 * u)
                 Image(nsImage: thumb)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 44 * u, height: 44 * u)
-                    .shadow(color: .black.opacity(dark ? 0.35 : 0.14), radius: 3 * u, y: 1.5 * u)
-                Spacer(minLength: 0)
-                VStack(spacing: 1.5 * u) {
-                    Text(filename)
-                        .font(.system(size: 10.5 * u, weight: .semibold))
-                        .foregroundStyle(dark ? Color(white: 0.95) : Color(white: 0.12))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(.system(size: 8.5 * u, weight: .medium))
-                            .foregroundStyle(dark ? Color.white.opacity(0.58) : Color(white: 0.45))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                }
-                .padding(.horizontal, 8 * u)
-                .padding(.bottom, 7 * u)
+                    .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.40 : 0.16), radius: 3 * u, y: 1.5 * u)
+                Spacer(minLength: 2 * u)
+                Text(compactCaption)
+                    .font(.system(size: 9.8 * u, weight: .medium))
+                    .foregroundStyle(palette.inkPrimary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .padding(.horizontal, 8 * u)
+                    .padding(.bottom, 8 * u)
             }
             .frame(width: size.width, height: size.height)
-            .background(
-                LinearGradient(
-                    colors: dark
-                        ? [Color(white: 0.19), Color(white: 0.13)]
-                        : [Color(white: 0.99), Color(white: 0.93)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            .background {
+                if opaquePaper {
+                    LinearGradient(
+                        colors: palette.paperGradientColors(.kraft),
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                }
+            }
             .task(id: url) {
                 guard precomputedSubtitle == nil else { return }
                 if let cached = FileThumbnail.cachedMetadataSubtitleIfReady(for: url) {
@@ -127,7 +130,8 @@ func fileCardImage(
         thumb: thumb,
         hasContentThumbnail: hasContentThumbnail,
         size: size,
-        precomputedSubtitle: subtitle
+        precomputedSubtitle: subtitle,
+        opaquePaper: !hasContentThumbnail
     )
     .environment(\.colorScheme, dark ? .dark : .light)
     let renderer = ImageRenderer(content: view)

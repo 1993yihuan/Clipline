@@ -34,15 +34,14 @@ final class CaptureFlight {
 
     private let window: NSWindow
     private let container = CALayer()
-    private let glass = CALayer()
-    private let edge = CAGradientLayer()
-    private let edgeMask = CAShapeLayer()
+    private let paper = CALayer()
     private let photo = CALayer()
-    private let clip = CAGradientLayer()
+    private let clip = CALayer()
 
     private var from: CGRect = .zero
     private var to: CGRect = .zero
     private var tilt: CGFloat = 0
+    private var paperRadius: CGFloat = Frame.photoRadius
     private var falling = false
     private var duration: CFTimeInterval = CaptureFlight.duration
     private var start: CFTimeInterval = 0
@@ -57,32 +56,26 @@ final class CaptureFlight {
 
     private static var current: [CaptureFlight] = []
     private static var pool: [CaptureFlight] = []
-    private static let defaultClipColors: [CGColor] = [
-        NSColor(white: 0.70, alpha: 1).cgColor,
-        NSColor(white: 0.93, alpha: 1).cgColor,
-        NSColor(white: 0.82, alpha: 1).cgColor,
-        NSColor(white: 0.62, alpha: 1).cgColor,
-    ]
-    private static let pinnedClipColors: [CGColor] = [
-        NSColor(white: 0.30, alpha: 1).cgColor,
-        NSColor(white: 0.47, alpha: 1).cgColor,
-        NSColor(white: 0.38, alpha: 1).cgColor,
-        NSColor(white: 0.24, alpha: 1).cgColor,
-    ]
-    private static let defaultClipBorderColor = NSColor(white: 1, alpha: 0.7).cgColor
-    private static let pinnedClipBorderColor = NSColor(white: 1, alpha: 0.35).cgColor
 
     /// Captures flying to the line right now. Each one holds a large image,
     /// so in a burst of captures only a couple fly and the rest drop in.
     static var flightsInProgress: Int { current.filter { !$0.falling }.count }
     static var fallsInProgress: Int { current.filter(\.falling).count }
 
-    private static func obtain(image: CGImage, from: CGRect, to: CGRect, tilt: CGFloat, screen: NSScreen) -> CaptureFlight {
+    private static func obtain(
+        image: CGImage,
+        from: CGRect,
+        to: CGRect,
+        tilt: CGFloat,
+        pinned: Bool,
+        paperRadius: CGFloat,
+        screen: NSScreen
+    ) -> CaptureFlight {
         if let reused = pool.popLast() {
-            reused.configure(image: image, from: from, to: to, tilt: tilt, screen: screen)
+            reused.configure(image: image, from: from, to: to, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
             return reused
         }
-        return CaptureFlight(image: image, from: from, to: to, tilt: tilt, screen: screen)
+        return CaptureFlight(image: image, from: from, to: to, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
     }
 
     func recycle() {
@@ -92,6 +85,7 @@ final class CaptureFlight {
         timer?.invalidate()
         timer = nil
         photo.contents = nil
+        clip.contents = nil
         completion = {}
         window.orderOut(nil)
         Self.current.removeAll { $0 === self }
@@ -113,9 +107,17 @@ final class CaptureFlight {
     ///   - to: the card's frame on the line, in screen coordinates, unrotated.
     ///   - tilt: the card's resting tilt in degrees, clockwise, as SwiftUI uses.
     @discardableResult
-    static func fly(image: CGImage, from: CGRect, to: CGRect, tilt: CGFloat, on screen: NSScreen,
-                    completion: @escaping () -> Void) -> CaptureFlight {
-        let flight = obtain(image: image, from: from, to: to, tilt: tilt, screen: screen)
+    static func fly(
+        image: CGImage,
+        from: CGRect,
+        to: CGRect,
+        tilt: CGFloat,
+        pinned: Bool = false,
+        paperRadius: CGFloat = Frame.photoRadius,
+        on screen: NSScreen,
+        completion: @escaping () -> Void
+    ) -> CaptureFlight {
+        let flight = obtain(image: image, from: from, to: to, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
         flight.falling = false
         flight.duration = CaptureFlight.duration
         current.append(flight)
@@ -131,14 +133,16 @@ final class CaptureFlight {
     /// A discarded card falling off the line, drawn over the whole screen so
     /// it is never cut by the line's strip. Same motion as the app always had:
     /// 520 points down, tilting further, fading, 0.55 s ease in.
-    static func fall(image: CGImage, card: CGRect, tilt: CGFloat, pinned: Bool = false, on screen: NSScreen) {
-        let flight = obtain(image: image, from: card, to: card, tilt: tilt, screen: screen)
+    static func fall(
+        image: CGImage,
+        card: CGRect,
+        tilt: CGFloat,
+        pinned: Bool = false,
+        paperRadius: CGFloat = Frame.photoRadius,
+        on screen: NSScreen
+    ) {
+        let flight = obtain(image: image, from: card, to: card, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
         flight.falling = true
-        // A pinned photo falls with its space grey clip, as it hung.
-        if pinned {
-            flight.clip.colors = pinnedClipColors
-            flight.clip.borderColor = pinnedClipBorderColor
-        }
         flight.duration = 0.55
         current.append(flight)
         flight.completion = { [weak flight] in
@@ -148,7 +152,15 @@ final class CaptureFlight {
         flight.run()
     }
 
-    private init(image: CGImage, from: CGRect, to: CGRect, tilt: CGFloat, screen: NSScreen) {
+    private init(
+        image: CGImage,
+        from: CGRect,
+        to: CGRect,
+        tilt: CGFloat,
+        pinned: Bool,
+        paperRadius: CGFloat,
+        screen: NSScreen
+    ) {
         window = NSPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                          backing: .buffered, defer: false)
         window.isOpaque = false
@@ -164,42 +176,41 @@ final class CaptureFlight {
         window.contentView = host
 
         container.anchorPoint = CGPoint(x: 0.5, y: 1)   // the card's top center
-        container.shadowColor = NSColor.black.cgColor
-        container.shadowOpacity = 0.24
-        container.shadowRadius = 10
-        container.shadowOffset = CGSize(width: 0, height: -5)
+        container.shadowRadius = 9
+        container.shadowOffset = CGSize(width: 0, height: -4)
 
-        glass.backgroundColor = NSColor(white: 0.97, alpha: 0.72).cgColor
-        edge.colors = [NSColor(white: 1, alpha: 0.9).cgColor, NSColor(white: 1, alpha: 0.25).cgColor]
-        edge.startPoint = CGPoint(x: 0.5, y: 1); edge.endPoint = CGPoint(x: 0.5, y: 0)
-        edgeMask.fillColor = nil
-        edgeMask.strokeColor = NSColor.black.cgColor
-        edgeMask.lineWidth = 1.5
-        edge.mask = edgeMask
+        paper.borderWidth = 0.85
 
         photo.contentsGravity = .resizeAspectFill
         photo.masksToBounds = true
 
-        clip.locations = [0, 0.35, 0.65, 1]
-        clip.startPoint = CGPoint(x: 0, y: 0.5); clip.endPoint = CGPoint(x: 1, y: 0.5)
-        clip.cornerRadius = 3.5
-        clip.borderWidth = 0.6
+        clip.contentsGravity = .resize
+        clip.shadowRadius = 2.2
+        clip.shadowOffset = CGSize(width: 0, height: -1.5)
 
-        container.addSublayer(glass)
+        container.addSublayer(paper)
         container.addSublayer(photo)
-        container.addSublayer(edge)
         container.addSublayer(clip)
         host.layer?.addSublayer(container)
 
-        configure(image: image, from: from, to: to, tilt: tilt, screen: screen)
+        configure(image: image, from: from, to: to, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
     }
 
-    private func configure(image: CGImage, from: CGRect, to: CGRect, tilt: CGFloat, screen: NSScreen) {
+    private func configure(
+        image: CGImage,
+        from: CGRect,
+        to: CGRect,
+        tilt: CGFloat,
+        pinned: Bool,
+        paperRadius: CGFloat,
+        screen: NSScreen
+    ) {
         self.flightToken &+= 1
         self.isActive = true
         self.from = from
         self.to = to
         self.tilt = tilt
+        self.paperRadius = paperRadius
         self.falling = false
         self.duration = CaptureFlight.duration
         self.lastPathWidth = -1
@@ -212,13 +223,22 @@ final class CaptureFlight {
         }
         window.alphaValue = 1
         let scale = screen.backingScaleFactor
+        let dark = (NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let palette = WashiPalette(dark: dark)
+        let pinCG = WashiClothespinRenderer.cgImage(pinned: pinned, dark: dark, scale: scale)
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         container.opacity = 1
+        container.shadowColor = palette.flightShadowCG
+        container.shadowOpacity = dark ? 0.42 : 0.22
+        paper.backgroundColor = palette.flightPaperCG
+        paper.borderColor = palette.flightBorderCG
         photo.contents = image
-        clip.colors = Self.defaultClipColors
-        clip.borderColor = Self.defaultClipBorderColor
-        for layer in [container, glass, edge, photo, clip] as [CALayer] { layer.contentsScale = scale }
+        clip.contents = pinCG
+        clip.shadowColor = palette.flightShadowCG
+        clip.shadowOpacity = dark ? 0.45 : 0.28
+        for layer in [container, paper, photo, clip] as [CALayer] { layer.contentsScale = scale }
         CATransaction.commit()
     }
 
@@ -283,8 +303,8 @@ final class CaptureFlight {
         let w = lerp(from.width, to.width), h = lerp(from.height, to.height)
         let topX = lerp(from.midX, to.midX) - origin.x
         let topY = lerp(from.maxY, to.maxY) - origin.y + sin(.pi * k) * Self.arc
-        let inset = 4 * k
-        let radius = lerp(0, 16)
+        let inset = Frame.inset * k
+        let radius = lerp(0, paperRadius)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -297,19 +317,16 @@ final class CaptureFlight {
             lastPathHeight = h
             lastPathRadius = radius
             container.shadowPath = CGPath(roundedRect: container.bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
-            edgeMask.path = CGPath(roundedRect: container.bounds.insetBy(dx: 0.75, dy: 0.75),
-                                   cornerWidth: max(0, radius - 0.75), cornerHeight: max(0, radius - 0.75), transform: nil)
         }
 
-        glass.frame = container.bounds
-        glass.cornerRadius = radius
-        glass.opacity = chrome
-        edge.frame = container.bounds
-        edge.opacity = chrome
+        paper.frame = container.bounds
+        paper.cornerRadius = radius
+        paper.opacity = chrome
         photo.frame = container.bounds.insetBy(dx: inset, dy: inset)
-        photo.cornerRadius = max(0, radius - inset)
-        // The clip grips the top edge: 26 points tall, 12 of them over the card.
-        clip.frame = CGRect(x: w / 2 - 4.5, y: h - 12, width: 9, height: 26)
+        photo.cornerRadius = max(paperRadius > Frame.photoRadius ? 1.5 : 0.5, radius - inset)
+        // The wooden clothespin grips the top edge: 28 points tall, 14 of them over the card.
+        let pinSize = WashiClothespinRenderer.size
+        clip.frame = CGRect(x: w / 2 - pinSize.width / 2, y: h - 14, width: pinSize.width, height: pinSize.height)
         clip.opacity = chrome
         CATransaction.commit()
     }

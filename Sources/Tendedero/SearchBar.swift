@@ -112,29 +112,33 @@ private struct SearchField: View {
     @ObservedObject var line: Line
     let onSubmit: () -> Void
     let onEscape: () -> Void
+    @Environment(\.colorScheme) private var scheme
     @FocusState private var focused: Bool
 
     var body: some View {
+        let palette = WashiPalette(scheme: scheme)
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.inkMuted)
             TextField(L("Search the line"), text: $line.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
+                .foregroundStyle(palette.inkPrimary)
                 .focused($focused)
                 .onSubmit(onSubmit)
                 .onExitCommand(perform: onEscape)
             if line.isSearching {
                 Text(String(format: L("%d of %d"), line.shownCount, line.liveCount))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.inkMuted)
                     .fixedSize()
             }
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .glassFrame(capsule: true)
+        .washiCapsule()
+        .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.42 : 0.16), radius: 6, y: 2)
         .padding(2)
         .onAppear { focused = true }
     }

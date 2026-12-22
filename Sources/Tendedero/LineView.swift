@@ -193,7 +193,7 @@ struct LineView: View {
 
                 if let x = currentKnotX {
                     Knot().equatable()
-                        .position(x: x, y: Layout.ropeY(x: x, width: width) + 0.5)
+                        .position(x: x, y: Layout.ropeY(x: x, width: width))
                         .transition(.opacity)
                 }
 
@@ -351,51 +351,41 @@ struct LineView: View {
 /// Where the line is tied: what hangs left of it is pinned and stays.
 private struct Knot: View, Equatable {
     var body: some View {
-        ZStack {
-            Ellipse()
-                .fill(Color(white: 0.5))
-                .frame(width: 7, height: 5.5)
-                .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
-            // Two short loose ends hanging from it.
-            Path { p in
-                p.move(to: CGPoint(x: 3.5, y: 3))
-                p.addQuadCurve(to: CGPoint(x: 1.5, y: 11), control: CGPoint(x: 3.8, y: 7))
-                p.move(to: CGPoint(x: 4, y: 3))
-                p.addQuadCurve(to: CGPoint(x: 6.5, y: 10), control: CGPoint(x: 4.5, y: 7))
-            }
-            .stroke(Color(white: 0.55), style: StrokeStyle(lineWidth: 1, lineCap: .round))
-            .frame(width: 8, height: 12)
-            .offset(y: 5)
-        }
-        .allowsHitTesting(false)
+        JuteKnotView()
     }
 }
 
 private struct Hint: View {
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
+        let palette = WashiPalette(scheme: scheme)
         Text(L("Take a screenshot and it will hang here"))
             .font(.system(size: 12, weight: .medium, design: .rounded))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(palette.inkBody)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(.regularMaterial, in: Capsule())
+            .washiCapsule()
+            .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.35 : 0.14), radius: 6, y: 2)
     }
 }
 
 private struct DropHint: View {
     let zone: DropZone
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let palette = WashiPalette(scheme: scheme)
         Label(
             zone == .pinned ? L("Drop to pin") : L("Drop to hang"),
             systemImage: zone == .pinned ? "pin.fill" : "arrow.down.circle.fill"
         )
         .font(.system(size: 12, weight: .semibold, design: .rounded))
-        .foregroundStyle(zone == .pinned ? Color.accentColor : .primary)
+        .foregroundStyle(zone == .pinned ? palette.selectionAccent : palette.inkPrimary)
         .padding(.horizontal, 13)
         .padding(.vertical, 6)
-        .glassFrame(capsule: true)
-        .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
+        .washiCapsule()
+        .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.42 : 0.18), radius: 8, y: 3)
         .allowsHitTesting(false)
     }
 }
@@ -404,8 +394,10 @@ private struct DropHighlight: View {
     let width: CGFloat
     let knotX: CGFloat?
     let zone: DropZone
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let palette = WashiPalette(scheme: scheme)
         let range: (start: CGFloat, span: CGFloat) = {
             guard let knotX else { return (0, width) }
             switch zone {
@@ -413,7 +405,9 @@ private struct DropHighlight: View {
             case .loose: return (knotX, max(0, width - knotX))
             }
         }()
-        let tint = zone == .pinned ? Color.accentColor.opacity(0.16) : Color.white.opacity(0.14)
+        let tint = zone == .pinned
+            ? palette.selectionAccent.opacity(0.16)
+            : Color(red: 0.96, green: 0.92, blue: 0.85).opacity(0.18)
         LinearGradient(
             colors: [tint, Color.clear],
             startPoint: .top,
@@ -425,37 +419,12 @@ private struct DropHighlight: View {
     }
 }
 
-/// A thin, neutral line: a mid gray core with a faint highlight and a soft
-/// shadow, so it reads on light and dark backgrounds alike. It fades out at
-/// both ends so it seems to come from beyond the screen.
+/// Natural two-strand twisted jute twine with warm shading and edge fade.
 struct Rope: View, Equatable {
     let width: CGFloat
 
-    private var path: Path {
-        Path { p in
-            let top = Layout.ropeTop
-            p.move(to: CGPoint(x: -20, y: top))
-            p.addQuadCurve(
-                to: CGPoint(x: width + 20, y: top),
-                control: CGPoint(x: width / 2, y: top + 2 * Layout.sag(width: width)))
-        }
-    }
-
     var body: some View {
-        ZStack {
-            path.stroke(Color.black.opacity(0.22), lineWidth: 1.4).offset(y: 1.2).blur(radius: 1.2)
-            path.stroke(Color(white: 0.55), lineWidth: 1.2)
-            path.stroke(Color.white.opacity(0.45), lineWidth: 0.4).offset(y: -0.35)
-        }
-        .mask(
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .black, location: 0.08),
-                .init(color: .black, location: 0.92),
-                .init(color: .clear, location: 1),
-            ], startPoint: .leading, endPoint: .trailing)
-        )
-        .allowsHitTesting(false)
+        JuteRopeView(width: width)
     }
 }
 

@@ -143,6 +143,11 @@ final class Zoom {
             shownThumb = item.thumb
             shownFileKey = fileKey
 
+            let tapeTone: WashiPalette.TapeTone? = item.isText
+                ? (Note.cached(item.url)?.link != nil ? .sage : .peach)
+                : nil
+            let cardRadius = Frame.radius(for: item)
+
             if item.isGenericFile {
                 let payload = ZoomFileCard(
                     url: item.url,
@@ -150,15 +155,18 @@ final class Zoom {
                     hasContentThumbnail: item.hasContentThumbnail,
                     innerSize: innerSize
                 )
-                host.rootView = ZoomView(image: nil, size: size, generation: generation, fileCard: payload)
+                host.rootView = ZoomView(image: nil, size: size, generation: generation,
+                                         paperRadius: cardRadius, fileCard: payload)
             } else {
                 let mtime = Note.modificationTimestamp(item.url) ?? item.modified?.timeIntervalSince1970 ?? 0
                 let cacheKey = "\(item.url.path)|\(mtime)|\(pixels)|\(appearanceTag)" as NSString
                 if let cachedHiRes = hiResCache.object(forKey: cacheKey) {
-                    host.rootView = ZoomView(image: cachedHiRes, size: size, generation: generation)
+                    host.rootView = ZoomView(image: cachedHiRes, size: size, generation: generation,
+                                             paperRadius: cardRadius, tapeTone: tapeTone)
                 } else {
                     // Show ready thumbnail immediately, then upgrade asynchronously with zero first-frame hitch.
-                    host.rootView = ZoomView(image: item.thumb, size: size, generation: generation)
+                    host.rootView = ZoomView(image: item.thumb, size: size, generation: generation,
+                                             paperRadius: cardRadius, tapeTone: tapeTone)
                     let targetID = item.id
                     let targetGen = generation
                     let url = item.url
@@ -171,7 +179,8 @@ final class Zoom {
                             guard !Task.isCancelled,
                                   self.shownID == targetID, self.generation == targetGen else { return }
                             self.hiResCache.setObject(decoded, forKey: cacheKey)
-                            self.host.rootView = ZoomView(image: decoded, size: size, generation: self.generation)
+                            self.host.rootView = ZoomView(image: decoded, size: size, generation: self.generation,
+                                                     paperRadius: cardRadius, tapeTone: tapeTone)
                         }
                     } else {
                         decodeTask = Task { [weak self] in
@@ -181,7 +190,8 @@ final class Zoom {
                             guard !Task.isCancelled, let self, let decoded,
                                   self.shownID == targetID, self.generation == targetGen else { return }
                             self.hiResCache.setObject(decoded, forKey: cacheKey)
-                            self.host.rootView = ZoomView(image: decoded, size: size, generation: self.generation)
+                            self.host.rootView = ZoomView(image: decoded, size: size, generation: self.generation,
+                                                     paperRadius: cardRadius, tapeTone: tapeTone)
                         }
                     }
                 }
@@ -203,36 +213,67 @@ struct ZoomView: View {
     let image: NSImage?
     let size: CGSize
     var generation = 0
+    var paperRadius: CGFloat = Frame.photoRadius
+    var tapeTone: WashiPalette.TapeTone? = nil
     var fileCard: ZoomFileCard? = nil
 
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
+        let palette = WashiPalette(scheme: scheme)
         let innerW = size.width - Frame.inset * 2
         let innerH = size.height - Frame.inset * 2
         if let fileCard {
+            let isPaperCard = !fileCard.hasContentThumbnail
+            let innerRadius = max(isPaperCard ? 1.5 : 0.5, paperRadius - Frame.inset)
+            let paper: WashiPalette.PaperKind = fileCard.hasContentThumbnail ? .photo : .kraft
             Grown(generation: generation) {
                 FileCardView(
                     url: fileCard.url,
                     thumb: fileCard.thumb,
                     hasContentThumbnail: fileCard.hasContentThumbnail,
-                    size: fileCard.innerSize
+                    size: fileCard.innerSize,
+                    opaquePaper: false
                 )
                 .frame(width: innerW, height: innerH)
-                .clipShape(RoundedRectangle(cornerRadius: Frame.radius - Frame.inset, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                .overlay {
+                    if fileCard.hasContentThumbnail {
+                        RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+                            .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
+                    }
+                }
                 .padding(Frame.inset)
-                .glassFrame(cornerRadius: Frame.radius)
-                .shadow(color: .black.opacity(0.28), radius: 18, y: 10)
+                .washiCardFrame(paper: paper, cornerRadius: paperRadius)
+                .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.55 : 0.28), radius: 16, y: 9)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let image {
+            let isPaperCard = tapeTone != nil || paperRadius > Frame.photoRadius
+            let innerRadius = max(isPaperCard ? 1.5 : 0.5, paperRadius - Frame.inset)
+            let paper: WashiPalette.PaperKind = tapeTone != nil ? .note : .photo
             Grown(generation: generation) {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: innerW, height: innerH)
-                    .clipShape(RoundedRectangle(cornerRadius: Frame.radius - Frame.inset, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                    .overlay {
+                        if tapeTone == nil {
+                            RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+                                .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
+                        }
+                    }
                     .padding(Frame.inset)
-                    .glassFrame(cornerRadius: Frame.radius)
-                    .shadow(color: .black.opacity(0.28), radius: 18, y: 10)
+                    .washiCardFrame(paper: paper, cornerRadius: paperRadius)
+                    .overlay(alignment: .top) {
+                        if let tapeTone {
+                            let scale = max(1.0, innerW / 136)
+                            WashiTapeView(tone: tapeTone, scale: scale)
+                                .offset(y: -4.5 * scale)
+                        }
+                    }
+                    .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.55 : 0.28), radius: 16, y: 9)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

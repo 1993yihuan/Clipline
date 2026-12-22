@@ -197,10 +197,10 @@ private final class HeldPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// The photo in a glass frame like the cards on the line. Its only control
-/// is the button in the corner, which hangs it back, shown on hover like the
-/// cards' own; everything else is in its menu.
-private final class HeldView: NSVisualEffectView {
+/// The photo or note in a warm hand-crafted paper frame like the cards on
+/// the line. Its only control is the corner button, shown on hover;
+/// everything else lives in its context menu.
+private final class HeldView: NSView {
     static let border: CGFloat = 6
 
     var onHangBack: () -> Void = {}
@@ -215,31 +215,29 @@ private final class HeldView: NSVisualEffectView {
     private var sheet: NSView?
     private var noteScale: NoteScale?
     private let hangBackButton = CornerButton(symbol: "arrow.up.to.line")
+    private var isPaperCard: Bool { sheet != nil }
 
     init(image: NSImage, note: Note? = nil, scale: NoteScale? = nil) {
         super.init(frame: .zero)
-        material = .popover
-        blendingMode = .behindWindow
-        state = .active
         wantsLayer = true
-        layer?.cornerRadius = 12
+        layer?.cornerRadius = note == nil ? Frame.photoRadius + 1.5 : Frame.paperRadius
         layer?.masksToBounds = true
-        layer?.borderWidth = 0.5
-        layer?.borderColor = NSColor.white.withAlphaComponent(0.45).cgColor
+        layer?.borderWidth = 0.85
         if let note {
             let scale = scale ?? NoteScale()
             noteScale = scale
             let host = NSHostingView(rootView: HeldNote(note: note, scale: scale))
             host.wantsLayer = true
-            host.layer?.cornerRadius = 7
+            host.layer?.cornerRadius = max(2, Frame.paperRadius - Self.border)
             host.layer?.masksToBounds = true
             addSubview(host)
             sheet = host
         } else {
             photo.contents = image
             photo.contentsGravity = .resizeAspect
-            photo.cornerRadius = 7
+            photo.cornerRadius = 2
             photo.masksToBounds = true
+            photo.borderWidth = 0.5
             layer?.addSublayer(photo)
         }
         hangBackButton.alphaValue = 0
@@ -248,9 +246,26 @@ private final class HeldView: NSVisualEffectView {
         addSubview(hangBackButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
+        applyTheme()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyTheme()
+    }
+
+    private func applyTheme() {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let palette = WashiPalette(dark: dark)
+        layer?.backgroundColor = palette.flightPaperCG
+        layer?.borderColor = palette.flightBorderCG
+        if !isPaperCard {
+            photo.borderColor = palette.flightBorderCG
+        }
+        hangBackButton.applyTheme(palette: palette)
+    }
 
     func show(_ image: NSImage) {
         guard sheet == nil else { return }
@@ -383,24 +398,19 @@ private final class HeldView: NSVisualEffectView {
     }
 }
 
-/// A small glass disc with a symbol, as on the line's cards.
-private final class CornerButton: NSVisualEffectView {
+/// A small warm paper disc with a symbol, matching the cards on the line.
+private final class CornerButton: NSView {
     var onPress: () -> Void = {}
+    private let icon = NSImageView()
 
     init(symbol: String) {
         super.init(frame: .zero)
-        material = .popover
-        blendingMode = .withinWindow
-        state = .active
         wantsLayer = true
         layer?.cornerRadius = 10
         layer?.masksToBounds = true
-        layer?.borderWidth = 0.5
-        layer?.borderColor = NSColor.white.withAlphaComponent(0.5).cgColor
-        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            ?? NSImage())
+        layer?.borderWidth = 0.8
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage()
         icon.symbolConfiguration = .init(pointSize: 8, weight: .bold)
-        icon.contentTintColor = .labelColor
         icon.frame = NSRect(x: 0, y: 0, width: 20, height: 20)
         icon.imageScaling = .scaleNone
         addSubview(icon)
@@ -409,6 +419,12 @@ private final class CornerButton: NSVisualEffectView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func applyTheme(palette: WashiPalette) {
+        layer?.backgroundColor = palette.flightPaperCG
+        layer?.borderColor = palette.flightBorderCG
+        icon.contentTintColor = palette.inkPrimaryNS
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
