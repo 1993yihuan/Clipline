@@ -353,11 +353,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        releaseAllHotKeys()
         guard didCompleteLaunch else { return }
         updateCoordinator.stop()
         removeStatusMonitors()
         removeExternalDragMonitors()
-        doubleTapMonitor.update(bindings: [:])
         settingsWindow.invalidate()
         if Inbox.isEnabled { Inbox.restore() }
         Share.shared.clearAll()
@@ -693,8 +693,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keepOpen = true
         pinned = true
         searchBar.show(below: panel.frame)
-        // The field has the keyboard: the arrows and numbers come from it.
-        holdKeyboard(false)
+        // The field has the keyboard and owns Delete/Space/⌘Z/Esc.
+        releaseTransientLineHotKeys()
     }
 
     /// Return copies the newest photo, note or link that matches, and the

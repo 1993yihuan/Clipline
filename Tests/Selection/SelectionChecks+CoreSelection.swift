@@ -441,5 +441,6 @@ extension SelectionChecks {
         try checkPinCornerButtonAndDecoupling()
         try checkDesktopCopies()
         try checkEditedElsewhere()
+        try checkHotKeyLeakPrevention()
     }
 }

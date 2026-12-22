@@ -187,9 +187,23 @@ final class HotKey {
         return status
     }
 
-    deinit {
-        if let ref { UnregisterEventHotKey(ref) }
+    /// Unregisters the Carbon hot key immediately and clears its stored callback.
+    func invalidate() {
+        if let ref {
+            UnregisterEventHotKey(ref)
+            self.ref = nil
+        }
         HotKey.actions[id] = nil
+    }
+
+    deinit {
+        invalidate()
+    }
+
+    static var activeActionCountForTesting: Int { actions.count }
+
+    func triggerActionForTesting() {
+        Self.actions[id]?()
     }
 }
 

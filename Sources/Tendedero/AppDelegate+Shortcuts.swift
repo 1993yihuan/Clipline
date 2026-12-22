@@ -5,24 +5,62 @@ import Quartz
 extension AppDelegate {
     // MARK: Keys over a photo
 
+    var canHoldPhotoKeys: Bool {
+        isRevealed && searchBar?.isShown != true && !GrabView.isShowingMenu && !Share.shared.isOpen
+    }
+
+    private func clearHotKeys(_ keys: inout [HotKey]) {
+        keys.forEach { $0.invalidate() }
+        keys = []
+    }
+
+    func releaseTransientLineHotKeys() {
+        holdPutBackKey(false)
+        holdPhotoKeys(over: nil)
+        holdSelectionKeys(false)
+        holdKeyboard(false)
+    }
+
+    func releaseAllHotKeys() {
+        releaseTransientLineHotKeys()
+        hotKey?.invalidate()
+        hotKey = nil
+        searchHotKey?.invalidate()
+        searchHotKey = nil
+        clearHotKey?.invalidate()
+        clearHotKey = nil
+        doubleTapMonitor.update(bindings: [:])
+    }
+
     /// Delete and Space while the pointer rests on a photo: Delete does what
     /// its corner button does, Space takes a quick look, as in Finder. Like
     /// ⌘Z, they are borrowed as hot keys only then, so every other app keeps
     /// them.
     func holdPhotoKeys(over id: UUID?) {
-        let id = id.flatMap { id in line.items.first { $0.id == id && !$0.held }?.id }
-        guard id != photoKeysFor else { return }
+        let id = canHoldPhotoKeys
+            ? id.flatMap { id in line.items.first { $0.id == id && !$0.held }?.id }
+            : nil
+        guard id != photoKeysFor || (id == nil && !photoKeys.isEmpty) else { return }
         photoKeysFor = id
-        photoKeys = []
+        clearHotKeys(&photoKeys)
         guard let id else { return }
         photoKeys = [
             HotKey(Shortcut(keyCode: kVK_Delete, modifiers: [], key: "\u{8}")) { [weak self] in
-                guard let line = self?.line else { return }
-                let ids = line.selectedItems.map(\.id)
-                if ids.isEmpty { line.pressCorner(id) } else { line.discard(ids) }
+                guard let self else { return }
+                guard self.canHoldPhotoKeys, self.photoKeysFor == id else {
+                    self.holdPhotoKeys(over: nil)
+                    return
+                }
+                let ids = self.line.selectedItems.map(\.id)
+                if ids.isEmpty { self.line.pressCorner(id) } else { self.line.discard(ids) }
             },
             HotKey(Shortcut(keyCode: kVK_Space, modifiers: [], key: " ")) { [weak self] in
-                self?.quickLookToggle(id)
+                guard let self else { return }
+                guard self.canHoldPhotoKeys, self.photoKeysFor == id else {
+                    self.holdPhotoKeys(over: nil)
+                    return
+                }
+                self.quickLookToggle(id)
             },
         ].compactMap { $0 }
     }
@@ -30,19 +68,31 @@ extension AppDelegate {
     /// Like Delete and undo, these belong to the line only while the
     /// pointer is over it. Selection never takes focus from another app.
     func holdSelectionKeys(_ hold: Bool) {
-        let hold = hold && !line.selectedIDs.isEmpty
-        guard hold != selectionKeysHeld else { return }
+        let hold = hold && canHoldPhotoKeys && !line.selectedIDs.isEmpty
+        guard hold != selectionKeysHeld else {
+            if !hold && !selectionKeys.isEmpty { clearHotKeys(&selectionKeys) }
+            return
+        }
         selectionKeysHeld = hold
-        selectionKeys = []
+        clearHotKeys(&selectionKeys)
         guard hold else { return }
         selectionKeys = [
             // With the keyboard on the line, its own Escape does this first.
             keyboardHasLine ? nil : HotKey(Shortcut(keyCode: kVK_Escape, modifiers: [], key: "\u{1b}")) { [weak self] in
-                self?.line.clearSelection()
+                guard let self else { return }
+                guard self.canHoldPhotoKeys, !self.line.selectedIDs.isEmpty else {
+                    self.holdSelectionKeys(false)
+                    return
+                }
+                self.line.clearSelection()
             },
             HotKey(Shortcut(keyCode: kVK_ANSI_C, modifiers: [.command], key: "c")) { [weak self] in
-                guard let line = self?.line else { return }
-                line.copy(line.selectedItems.map(\.id))
+                guard let self else { return }
+                guard self.canHoldPhotoKeys, !self.line.selectedIDs.isEmpty else {
+                    self.holdSelectionKeys(false)
+                    return
+                }
+                self.line.copy(self.line.selectedItems.map(\.id))
             },
         ].compactMap { $0 }
     }
@@ -56,14 +106,17 @@ extension AppDelegate {
     /// only to look, it never keeps the arrows from the app you go back to.
     /// Down by itself, for a capture or the pointer, it takes none of them.
     func holdKeyboard(_ hold: Bool) {
-        let hold = hold && isRevealed && searchBar?.isShown != true
-        guard hold != keyboardHasLine else { return }
+        let hold = hold && canHoldPhotoKeys
+        guard hold != keyboardHasLine else {
+            if !hold && !keyboardKeys.isEmpty { clearHotKeys(&keyboardKeys) }
+            return
+        }
         // The selection's Escape steps aside, or comes back; the pointer
         // takes it again on the next tick.
-        selectionKeys = []
+        clearHotKeys(&selectionKeys)
         selectionKeysHeld = false
         keyboardHasLine = hold
-        keyboardKeys = []
+        clearHotKeys(&keyboardKeys)
         guard hold else {
             line.clearHighlight()
             if let monitor = keyboardClickMonitor { NSEvent.removeMonitor(monitor) }
@@ -77,6 +130,10 @@ extension AppDelegate {
         func key(_ code: Int, _ modifiers: NSEvent.ModifierFlags = [], _ action: @escaping (AppDelegate) -> Void) -> HotKey? {
             HotKey(Shortcut(keyCode: code, modifiers: modifiers, key: "")) { [weak self] in
                 guard let self else { return }
+                guard self.canHoldPhotoKeys else {
+                    self.holdKeyboard(false)
+                    return
+                }
                 self.keyboardUsedAt = Date()
                 action(self)
             }
@@ -104,6 +161,10 @@ extension AppDelegate {
     /// keys go back once they are left alone or something else is typed.
     func watchKeyboard(now: Date) {
         guard keyboardHasLine else { return }
+        guard canHoldPhotoKeys else {
+            holdKeyboard(false)
+            return
+        }
         let sinceOurs = now.timeIntervalSince(keyboardUsedAt)
         // Read from the session, which needs no permission: a key pressed
         // after the last of ours was typed into another app.
@@ -178,7 +239,7 @@ extension AppDelegate {
     func watchPutBackKey() {
         putBackMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.putBackKey != nil,
-                  !GrabView.isShowingMenu, !Share.shared.isOpen,
+                  self.canHoldPhotoKeys,
                   Int(event.keyCode) == Shortcut.putBack.keyCode,
                   event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command else { return event }
             self.putBack()
@@ -187,7 +248,7 @@ extension AppDelegate {
     }
 
     func keepUndoAtPointer() {
-        guard isRevealed else { return }
+        guard canHoldPhotoKeys else { return }
         undoAnchor = (NSEvent.mouseLocation, NSWorkspace.shared.frontmostApplication?.processIdentifier)
         holdPutBackKey(true)
     }
@@ -214,13 +275,21 @@ extension AppDelegate {
     }
 
     func holdPutBackKey(_ hold: Bool) {
-        guard hold && line.canPutBack else {
+        guard hold && canHoldPhotoKeys && line.canPutBack else {
+            putBackKey?.invalidate()
             putBackKey = nil
             putBackKeyRefused = false
             return
         }
         guard putBackKey == nil, !putBackKeyRefused else { return }
-        putBackKey = HotKey(Shortcut.putBack) { [weak self] in self?.putBack() }
+        putBackKey = HotKey(Shortcut.putBack) { [weak self] in
+            guard let self else { return }
+            guard self.canHoldPhotoKeys else {
+                self.holdPutBackKey(false)
+                return
+            }
+            self.putBack()
+        }
         putBackKeyRefused = putBackKey == nil
     }
 

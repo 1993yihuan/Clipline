@@ -148,6 +148,7 @@ extension AppDelegate {
         guard isPresent else { return }
         isPresent = false
         setRevealed(false)
+        releaseTransientLineHotKeys()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self, !self.isPresent else { return }
             self.panel.orderOut(nil)
@@ -227,10 +228,8 @@ extension AppDelegate {
             line.dropZone = nil
             externalDropMouseUpWork?.cancel()
             externalDropMouseUpWork = nil
-            holdPutBackKey(false)
             line.clearSelection()
-            holdSelectionKeys(false)
-            holdKeyboard(false)
+            releaseTransientLineHotKeys()
             pinned = false
             peekUntil = .distantPast
             panel.ignoresMouseEvents = true
@@ -401,9 +400,7 @@ extension AppDelegate {
         hoverSyncUntil = .distantPast
         panel?.ignoresMouseEvents = true
         panel?.syncGrabViewHovers(atScreenPoint: NSEvent.mouseLocation)
-        holdPutBackKey(false)
-        holdPhotoKeys(over: nil)
-        holdSelectionKeys(false)
+        releaseTransientLineHotKeys()
     }
 
     /// How long the cursor rests against the top edge before the line comes
@@ -526,9 +523,7 @@ extension AppDelegate {
                 revealRects(RevealArea.current, on: screen).contains { NSMouseInRect(mouse, $0, false) }
             } ?? false
 
-            holdPutBackKey(false)
-            holdPhotoKeys(over: nil)
-            holdSelectionKeys(false)
+            releaseTransientLineHotKeys()
             // Resting in the middle of the menu bar brings the line down on
             // that screen. Pushing against the top edge is part of it, and it
             // also works when another display sits above and the pointer
@@ -593,6 +588,7 @@ extension AppDelegate {
             && !GrabView.isDragging
             && !line.isDragScrolling
             && !GrabView.isShowingMenu
+            && !Share.shared.isOpen
             && !keyboardHasLine
 
         let inside: Bool
@@ -628,7 +624,6 @@ extension AppDelegate {
             if let screen = panel.screen { zone.size.height = screen.frame.maxY - zone.minY }
             inside = NSMouseInRect(mouse, zone, false)
             lastTickInside = inside
-            holdPhotoKeys(over: inside && !searching ? photo(under: mouse) : nil)
         }
 
         updateCardMotion(mouse: mouse, now: now, stationary: stationary)
@@ -637,8 +632,10 @@ extension AppDelegate {
         // Delete type, and ⌘Z undoes typing.
         let atUndoAnchor = isAtUndoAnchor(mouse)
         if inside && pinned && !searching { pinned = false }
-        holdPutBackKey((inside || atUndoAnchor) && !searching && !GrabView.isShowingMenu && !Share.shared.isOpen)
-        holdSelectionKeys(inside && !searching && !GrabView.isShowingMenu && !Share.shared.isOpen)
+        let allowPhotoKeys = inside && canHoldPhotoKeys && !GrabView.isDragging && !line.isDragScrolling
+        holdPhotoKeys(over: allowPhotoKeys ? photo(under: mouse) : nil)
+        holdPutBackKey((inside || atUndoAnchor) && canHoldPhotoKeys)
+        holdSelectionKeys(inside && canHoldPhotoKeys)
         watchKeyboard(now: now)
 
         // A search keeps the line down until Escape or a click elsewhere, and

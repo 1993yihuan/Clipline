@@ -76,6 +76,12 @@ final class Share: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDel
         clear(olderThan: 0)
     }
 
+    static func setOpenForTesting(_ open: Bool) {
+        shared.safety?.invalidate()
+        shared.safety = nil
+        shared.isOpen = open
+    }
+
     private func done() {
         anchor.orderOut(nil)
         serviceAnchor.orderOut(nil)
