@@ -27,7 +27,7 @@ enum Layout {
     static var photoMaxHeight: CGFloat { (104 * size.scale).rounded() }
     static var cardWidth: CGFloat { (150 * size.scale).rounded() }
     static var spacing: CGFloat { cardWidth + 24 }
-    static var panelHeight: CGFloat { photoMaxHeight + 106 }
+    static var panelHeight: CGFloat { photoMaxHeight + 106 + Frame.timestampFooterHeight }
     static let ropeTop: CGFloat = 10
     static let pinAbove: CGFloat = 9.5
 

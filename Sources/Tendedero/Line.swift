@@ -741,7 +741,7 @@ final class Line: ObservableObject {
     @discardableResult
     func hangSecret(_ text: String, for seconds: TimeInterval) -> UUID? {
         if let hanging = items.first(where: { $0.secret == text }) { return hanging.id }
-        guard let thumb = secretCard() else { return nil }
+        guard let thumb = secretCard(timestampText: Note.formatDate(Date())) else { return nil }
         var item = Pegged(url: URL(fileURLWithPath: "/dev/null/password-\(UUID().uuidString)"), thumb: thumb)
         item.secret = text
         items.append(item)
@@ -1596,7 +1596,7 @@ final class Line: ObservableObject {
         if item.isText, let rendered = noteCard(item.url, maxPixels: maxPixels) {
             return (rendered, false)
         }
-        if item.isSecret, let rendered = secretCard() {
+        if item.isSecret, let rendered = secretCard(timestampText: item.timestampText) {
             return (rendered, false)
         }
         if !item.isSecret,
@@ -1645,7 +1645,7 @@ final class Line: ObservableObject {
                 thumb: underlying.thumb,
                 hasContentThumbnail: underlying.hasContent,
                 size: targetSize,
-                scale: Layout.size.scale * 2
+                scale: Layout.size.scale * 2, timestampText: underlying.hasContent ? nil : item.timestampText
             ) {
                 return rendered
             }
@@ -1659,7 +1659,7 @@ final class Line: ObservableObject {
         var updated = items
         for i in updated.indices {
             if updated[i].isSecret {
-                if let thumb = secretCard() { updated[i].thumb = thumb }
+                if let thumb = secretCard(timestampText: updated[i].timestampText) { updated[i].thumb = thumb }
             } else if updated[i].isText {
                 if let size = noteCardSize(updated[i].url, maxPixels: maxPixels) {
                     updated[i].thumb = NSImage(size: size)

@@ -35,7 +35,7 @@ extension AppDelegate {
         let isTextItem = item.isText
         let paperRadius = Frame.radius(for: item)
         if let readyCG = item.thumb.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-            let flight = CaptureFlight.fly(image: readyCG, from: from, to: to, tilt: CGFloat(item.tilt), pinned: item.kept, paperRadius: paperRadius, on: screen) { [weak self] in
+            let flight = CaptureFlight.fly(image: readyCG, from: from, to: to, tilt: CGFloat(item.tilt), pinned: item.kept, paperRadius: paperRadius, footerHeight: Frame.timestampFooterHeight(for: item), on: screen) { [weak self] in
                 self?.line.land(id)
             }
             let token = flight.flightToken
@@ -78,7 +78,7 @@ extension AppDelegate {
                 self.line.land(id)
                 return
             }
-            CaptureFlight.fly(image: cg, from: from, to: currentTo, tilt: tilt, pinned: pinned, paperRadius: paperRadius, on: currentScreen) { [weak self] in
+            CaptureFlight.fly(image: cg, from: from, to: currentTo, tilt: tilt, pinned: pinned, paperRadius: paperRadius, footerHeight: Frame.timestampFooterHeight(for: item), on: currentScreen) { [weak self] in
                 self?.line.land(id)
             }
         }
@@ -97,7 +97,7 @@ extension AppDelegate {
         guard isPresent, isRevealed, !item.flying, !Self.reducesMotion, let screen = panel.screen,
               let card = cardFrame(for: item.id),
               let image = line.resolvedThumb(for: item).cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        CaptureFlight.fall(image: image, card: card, tilt: CGFloat(item.tilt), pinned: item.kept, paperRadius: Frame.radius(for: item), on: screen)
+        CaptureFlight.fall(image: image, card: card, tilt: CGFloat(item.tilt), pinned: item.kept, paperRadius: Frame.radius(for: item), footerHeight: Frame.timestampFooterHeight(for: item), on: screen)
     }
 
     /// Where a card will hang, in screen coordinates, using the same layout

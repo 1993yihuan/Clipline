@@ -11,6 +11,7 @@ struct FileCardView: View {
     let hasContentThumbnail: Bool
     let size: CGSize
     var precomputedSubtitle: String? = nil
+    var timestampText: String? = nil
     var opaquePaper: Bool = false
 
     @Environment(\.colorScheme) private var scheme
@@ -71,24 +72,33 @@ struct FileCardView: View {
             }
             .frame(width: size.width, height: size.height)
         } else {
-            VStack(spacing: 6 * u) {
-                Spacer(minLength: 6 * u)
+            VStack(spacing: 0) {
+                Spacer(minLength: 10 * u)
                 Image(nsImage: thumb)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 44 * u, height: 44 * u)
+                    .frame(width: 38 * u, height: 38 * u)
                     .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.40 : 0.16), radius: 3 * u, y: 1.5 * u)
-                Spacer(minLength: 2 * u)
+                Spacer(minLength: 3 * u)
                 Text(compactCaption)
-                    .font(.system(size: 9.8 * u, weight: .medium))
+                    .font(.system(size: 9.5 * u, weight: .medium))
                     .foregroundStyle(palette.inkPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .padding(.horizontal, 8 * u)
-                    .padding(.bottom, 8 * u)
+                if let timestampText, !timestampText.isEmpty {
+                    Spacer(minLength: 2 * u)
+                    Text(timestampText)
+                        .font(.system(size: 7.5 * u))
+                        .foregroundStyle(palette.inkMuted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 8 * u)
+                }
             }
+            .padding(.bottom, 4.5 * u)
             .frame(width: size.width, height: size.height)
             .background {
                 if opaquePaper {
@@ -121,7 +131,8 @@ func fileCardImage(
     thumb: NSImage,
     hasContentThumbnail: Bool,
     size: CGSize,
-    scale: CGFloat = 2
+    scale: CGFloat = 2,
+    timestampText: String? = nil
 ) -> NSImage? {
     let dark = (NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     let subtitle = FileThumbnail.metadataSubtitle(for: url)
@@ -131,6 +142,7 @@ func fileCardImage(
         hasContentThumbnail: hasContentThumbnail,
         size: size,
         precomputedSubtitle: subtitle,
+        timestampText: hasContentThumbnail ? nil : timestampText,
         opaquePaper: !hasContentThumbnail
     )
     .environment(\.colorScheme, dark ? .dark : .light)

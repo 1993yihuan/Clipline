@@ -229,10 +229,10 @@ struct Note: Equatable {
 
     private static let dateFormatterLock = OSAllocatedUnfairLock<(localeID: String, formatter: DateFormatter)?>(initialState: nil)
 
-    /// "Today, 16:02", in the language the menus speak.
-    var dateText: String {
+    /// Formats any card timestamp using the thread-safe cached relative formatter.
+    static func formatDate(_ date: Date) -> String {
         let localeID = Bundle.main.preferredLocalizations.first ?? "en"
-        return Self.dateFormatterLock.withLock { cached in
+        return dateFormatterLock.withLock { cached in
             let formatter: DateFormatter
             if let cached, cached.localeID == localeID {
                 formatter = cached.formatter
@@ -247,6 +247,11 @@ struct Note: Equatable {
             }
             return formatter.string(from: date)
         }
+    }
+
+    /// "Today, 16:02", in the language the menus speak.
+    var dateText: String {
+        Self.formatDate(date)
     }
 }
 
@@ -277,28 +282,38 @@ struct NoteSheet: View, Equatable {
         let palette = WashiPalette(scheme: scheme)
         Group {
             if note.link != nil {
-                VStack(spacing: 3.5 * u) {
-                    Spacer(minLength: 8 * u)
-                    Image(systemName: "link")
-                        .font(.system(size: 14.5 * u, weight: .medium))
-                        .foregroundStyle(palette.inkBody)
-                        .padding(.bottom, 1 * u)
-                    Text(note.title)
-                        .font(.system(size: 11.5 * u, weight: .bold))
-                        .foregroundStyle(palette.inkPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if !note.linkPath.isEmpty {
-                        Text(note.linkPath)
-                            .font(.system(size: 8.8 * u, weight: .medium))
-                            .foregroundStyle(palette.inkMuted)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 10 * u)
+                    VStack(spacing: 3.2 * u) {
+                        Image(systemName: "link")
+                            .font(.system(size: 14.5 * u, weight: .medium))
+                            .foregroundStyle(palette.inkBody)
+                            .padding(.bottom, 0.5 * u)
+                        Text(note.title)
+                            .font(.system(size: 11.5 * u, weight: .bold))
+                            .foregroundStyle(palette.inkPrimary)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                        if !note.linkPath.isEmpty {
+                            Text(note.linkPath)
+                                .font(.system(size: 8.8 * u, weight: .medium))
+                                .foregroundStyle(palette.inkMuted)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
                     }
-                    Spacer(minLength: 4 * u)
+                    Spacer(minLength: 6 * u)
+                    Text(note.dateText)
+                        .font(.system(size: 7.5 * u))
+                        .foregroundStyle(palette.inkMuted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .layoutPriority(2)
                 }
+                .padding(.top, 8 * u)
                 .padding(.horizontal, 9 * u)
-                .padding(.vertical, 5 * u)
+                .padding(.bottom, 4.5 * u)
                 .frame(width: width, height: height, alignment: .center)
             } else {
                 VStack(alignment: .leading, spacing: 3 * u) {
@@ -476,6 +491,7 @@ struct SecretFace: View {
     /// The square's side on a line of the size in use.
     static var side: CGFloat { (80 * Layout.size.scale).rounded() }
     var side: CGFloat = SecretFace.side
+    var timestampText: String? = nil
     @Environment(\.colorScheme) private var scheme
     private static let keys = [Color(red: 0.784, green: 0.569, blue: 0.286),
                                Color(red: 0.451, green: 0.592, blue: 0.443),
@@ -486,33 +502,46 @@ struct SecretFace: View {
 
     var body: some View {
         let palette = WashiPalette(scheme: scheme)
-        VStack(spacing: 9 * u) {
+        VStack(spacing: 0) {
+            Spacer(minLength: 12 * u)
             ZStack {
                 ForEach(0..<3) { i in
                     Image(systemName: "key.fill")
-                        .font(.system(size: 22 * u, weight: .medium))
+                        .font(.system(size: 20 * u, weight: .medium))
                         .foregroundStyle(Self.keys[i].opacity(0.88))
-                        .offset(x: CGFloat(i - 1) * 10 * u)
+                        .offset(x: CGFloat(i - 1) * 9.5 * u)
                 }
             }
-            HStack(spacing: 2.6 * u) {
+            Spacer(minLength: 6 * u)
+            HStack(spacing: 2.5 * u) {
                 ForEach(0..<8, id: \.self) { _ in
-                    Circle().frame(width: 4.6 * u, height: 4.6 * u)
+                    Circle().frame(width: 4.3 * u, height: 4.3 * u)
                 }
             }
             .foregroundStyle(palette.inkPrimary)
+            if let timestampText, !timestampText.isEmpty {
+                Spacer(minLength: 5 * u)
+                Text(timestampText)
+                    .font(.system(size: 7.5 * max(0.85, u)))
+                    .foregroundStyle(palette.inkMuted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.horizontal, 4 * u)
+            } else {
+                Spacer(minLength: 10 * u)
+            }
         }
-        .offset(y: 2 * u)
+        .padding(.bottom, 4.5 * u)
         .frame(width: side, height: side)
         .accessibilityLabel(L("Passwords"))
     }
 }
 
 /// The same face as a picture, for what needs one: the fall, a drag image.
-@MainActor func secretCard() -> NSImage? {
+@MainActor func secretCard(timestampText: String? = nil) -> NSImage? {
     let dark = (NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     let palette = WashiPalette(dark: dark)
-    let face = SecretFace()
+    let face = SecretFace(timestampText: timestampText)
         .background(
             LinearGradient(
                 colors: palette.paperGradientColors(.note),

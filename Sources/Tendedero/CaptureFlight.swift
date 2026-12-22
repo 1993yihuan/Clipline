@@ -42,6 +42,7 @@ final class CaptureFlight {
     private var to: CGRect = .zero
     private var tilt: CGFloat = 0
     private var paperRadius: CGFloat = Frame.photoRadius
+    private var footerHeight: CGFloat = 0
     private var falling = false
     private var duration: CFTimeInterval = CaptureFlight.duration
     private var start: CFTimeInterval = 0
@@ -69,13 +70,16 @@ final class CaptureFlight {
         tilt: CGFloat,
         pinned: Bool,
         paperRadius: CGFloat,
+        footerHeight: CGFloat,
         screen: NSScreen
     ) -> CaptureFlight {
         if let reused = pool.popLast() {
-            reused.configure(image: image, from: from, to: to, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
+            reused.configure(image: image, from: from, to: to, tilt: tilt, pinned: pinned,
+                             paperRadius: paperRadius, footerHeight: footerHeight, screen: screen)
             return reused
         }
-        return CaptureFlight(image: image, from: from, to: to, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
+        return CaptureFlight(image: image, from: from, to: to, tilt: tilt, pinned: pinned,
+                             paperRadius: paperRadius, footerHeight: footerHeight, screen: screen)
     }
 
     func recycle() {
@@ -114,10 +118,12 @@ final class CaptureFlight {
         tilt: CGFloat,
         pinned: Bool = false,
         paperRadius: CGFloat = Frame.photoRadius,
+        footerHeight: CGFloat = 0,
         on screen: NSScreen,
         completion: @escaping () -> Void
     ) -> CaptureFlight {
-        let flight = obtain(image: image, from: from, to: to, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
+        let flight = obtain(image: image, from: from, to: to, tilt: tilt, pinned: pinned,
+                            paperRadius: paperRadius, footerHeight: footerHeight, screen: screen)
         flight.falling = false
         flight.duration = CaptureFlight.duration
         current.append(flight)
@@ -139,9 +145,11 @@ final class CaptureFlight {
         tilt: CGFloat,
         pinned: Bool = false,
         paperRadius: CGFloat = Frame.photoRadius,
+        footerHeight: CGFloat = 0,
         on screen: NSScreen
     ) {
-        let flight = obtain(image: image, from: card, to: card, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
+        let flight = obtain(image: image, from: card, to: card, tilt: tilt, pinned: pinned,
+                            paperRadius: paperRadius, footerHeight: footerHeight, screen: screen)
         flight.falling = true
         flight.duration = 0.55
         current.append(flight)
@@ -159,6 +167,7 @@ final class CaptureFlight {
         tilt: CGFloat,
         pinned: Bool,
         paperRadius: CGFloat,
+        footerHeight: CGFloat,
         screen: NSScreen
     ) {
         window = NSPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
@@ -193,7 +202,8 @@ final class CaptureFlight {
         container.addSublayer(clip)
         host.layer?.addSublayer(container)
 
-        configure(image: image, from: from, to: to, tilt: tilt, pinned: pinned, paperRadius: paperRadius, screen: screen)
+        configure(image: image, from: from, to: to, tilt: tilt, pinned: pinned,
+                  paperRadius: paperRadius, footerHeight: footerHeight, screen: screen)
     }
 
     private func configure(
@@ -203,6 +213,7 @@ final class CaptureFlight {
         tilt: CGFloat,
         pinned: Bool,
         paperRadius: CGFloat,
+        footerHeight: CGFloat,
         screen: NSScreen
     ) {
         self.flightToken &+= 1
@@ -211,6 +222,7 @@ final class CaptureFlight {
         self.to = to
         self.tilt = tilt
         self.paperRadius = paperRadius
+        self.footerHeight = footerHeight
         self.falling = false
         self.duration = CaptureFlight.duration
         self.lastPathWidth = -1
@@ -304,6 +316,7 @@ final class CaptureFlight {
         let topX = lerp(from.midX, to.midX) - origin.x
         let topY = lerp(from.maxY, to.maxY) - origin.y + sin(.pi * k) * Self.arc
         let inset = Frame.inset * k
+        let footer = footerHeight * k
         let radius = lerp(0, paperRadius)
 
         CATransaction.begin()
@@ -322,7 +335,12 @@ final class CaptureFlight {
         paper.frame = container.bounds
         paper.cornerRadius = radius
         paper.opacity = chrome
-        photo.frame = container.bounds.insetBy(dx: inset, dy: inset)
+        photo.frame = CGRect(
+            x: inset,
+            y: inset + footer,
+            width: max(0, w - inset * 2),
+            height: max(0, h - inset * 2 - footer)
+        )
         photo.cornerRadius = max(paperRadius > Frame.photoRadius ? 1.5 : 0.5, radius - inset)
         // The wooden clothespin grips the top edge: 28 points tall, 14 of them over the card.
         let pinSize = WashiClothespinRenderer.size

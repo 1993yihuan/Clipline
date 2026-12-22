@@ -116,10 +116,19 @@ final class Zoom {
         // A photo in its glass frame, as on the line, never past its own size.
         let photo = item.isGenericFile ? PeggedView.photoSize(for: item) : item.thumb.size
         guard photo.width > 0, photo.height > 0 else { return hide() }
-        let inner = CGSize(width: room.width - Frame.inset * 2, height: room.height - Frame.inset * 2)
+        let hasExternalFooter = Frame.hasExternalTimestampFooter(for: item)
+        let preliminaryScale = min((room.width - Frame.inset * 2) / photo.width,
+                                   (room.height - Frame.inset * 2) / photo.height)
+        let approxW = photo.width * preliminaryScale
+        let footerHeight: CGFloat = hasExternalFooter
+            ? (16 * max(1.0, min(1.65, approxW / 140))).rounded()
+            : 0
+        let inner = CGSize(width: room.width - Frame.inset * 2,
+                           height: max(60, room.height - Frame.inset * 2 - footerHeight))
         let scale = min(inner.width / photo.width, inner.height / photo.height)
         let innerSize = CGSize(width: photo.width * scale, height: photo.height * scale)
-        let size = CGSize(width: innerSize.width + Frame.inset * 2, height: innerSize.height + Frame.inset * 2)
+        let size = CGSize(width: innerSize.width + Frame.inset * 2,
+                          height: innerSize.height + Frame.inset * 2 + footerHeight)
 
         // Always in the middle of the screen, so it does not move from card
         // to card. Lower only on a screen so small it would cover the line.
@@ -128,14 +137,15 @@ final class Zoom {
                              width: size.width, height: size.height)
         let frame = content.insetBy(dx: -Self.margin, dy: -Self.margin).integral
 
+        let timestampText = item.timestampText
         let appearanceTag = item.isText
             ? (((NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua) ? "dark" : "light")
             : ""
         let pixels = Int(max(size.width, size.height) * screen.backingScaleFactor)
         let fileKey = item.isGenericFile
-            ? "\(item.url.path)|\(item.hasContentThumbnail)|\(Int(innerSize.width.rounded()))x\(Int(innerSize.height.rounded()))"
-            : (item.isText ? "\(item.url.path)|\(appearanceTag)|\(pixels)" : "")
-        if item.id != shownID || item.thumb !== shownThumb || ((item.isGenericFile || item.isText) && shownFileKey != fileKey) {
+            ? "\(item.url.path)|\(item.hasContentThumbnail)|\(Int(innerSize.width.rounded()))x\(Int(innerSize.height.rounded()))|\(timestampText)"
+            : "\(item.url.path)|\(appearanceTag)|\(pixels)|\(timestampText)"
+        if item.id != shownID || item.thumb !== shownThumb || shownFileKey != fileKey {
             if shownID == nil { generation += 1 }
             decodeTask?.cancel()
             decodeTask = nil
@@ -145,26 +155,31 @@ final class Zoom {
 
             let isNotePaper = item.isText || item.isSecret
             let cardRadius = Frame.radius(for: item)
+            let externalTimestamp = hasExternalFooter ? timestampText : nil
 
             if item.isGenericFile {
                 let payload = ZoomFileCard(
                     url: item.url,
                     thumb: item.thumb,
                     hasContentThumbnail: item.hasContentThumbnail,
-                    innerSize: innerSize
+                    innerSize: innerSize,
+                    timestampText: timestampText
                 )
                 host.rootView = ZoomView(image: nil, size: size, generation: generation,
-                                         paperRadius: cardRadius, fileCard: payload)
+                                         paperRadius: cardRadius, footerHeight: footerHeight,
+                                         fileCard: payload)
             } else {
                 let mtime = Note.modificationTimestamp(item.url) ?? item.modified?.timeIntervalSince1970 ?? 0
                 let cacheKey = "\(item.url.path)|\(mtime)|\(pixels)|\(appearanceTag)" as NSString
                 if let cachedHiRes = hiResCache.object(forKey: cacheKey) {
                     host.rootView = ZoomView(image: cachedHiRes, size: size, generation: generation,
-                                             paperRadius: cardRadius, isNotePaper: isNotePaper)
+                                             paperRadius: cardRadius, isNotePaper: isNotePaper,
+                                             timestampText: externalTimestamp, footerHeight: footerHeight)
                 } else {
                     // Show ready thumbnail immediately, then upgrade asynchronously with zero first-frame hitch.
                     host.rootView = ZoomView(image: item.thumb, size: size, generation: generation,
-                                             paperRadius: cardRadius, isNotePaper: isNotePaper)
+                                             paperRadius: cardRadius, isNotePaper: isNotePaper,
+                                             timestampText: externalTimestamp, footerHeight: footerHeight)
                     let targetID = item.id
                     let targetGen = generation
                     let url = item.url
@@ -178,7 +193,8 @@ final class Zoom {
                                   self.shownID == targetID, self.generation == targetGen else { return }
                             self.hiResCache.setObject(decoded, forKey: cacheKey)
                             self.host.rootView = ZoomView(image: decoded, size: size, generation: self.generation,
-                                                     paperRadius: cardRadius, isNotePaper: isNotePaper)
+                                                     paperRadius: cardRadius, isNotePaper: isNotePaper,
+                                                     timestampText: externalTimestamp, footerHeight: footerHeight)
                         }
                     } else {
                         decodeTask = Task { [weak self] in
@@ -189,7 +205,8 @@ final class Zoom {
                                   self.shownID == targetID, self.generation == targetGen else { return }
                             self.hiResCache.setObject(decoded, forKey: cacheKey)
                             self.host.rootView = ZoomView(image: decoded, size: size, generation: self.generation,
-                                                     paperRadius: cardRadius, isNotePaper: isNotePaper)
+                                                     paperRadius: cardRadius, isNotePaper: isNotePaper,
+                                                     timestampText: externalTimestamp, footerHeight: footerHeight)
                         }
                     }
                 }
@@ -205,6 +222,7 @@ struct ZoomFileCard {
     let thumb: NSImage
     let hasContentThumbnail: Bool
     let innerSize: CGSize
+    let timestampText: String
 }
 
 struct ZoomView: View {
@@ -213,6 +231,8 @@ struct ZoomView: View {
     var generation = 0
     var paperRadius: CGFloat = Frame.photoRadius
     var isNotePaper: Bool = false
+    var timestampText: String? = nil
+    var footerHeight: CGFloat = 0
     var fileCard: ZoomFileCard? = nil
 
     @Environment(\.colorScheme) private var scheme
@@ -220,25 +240,31 @@ struct ZoomView: View {
     var body: some View {
         let palette = WashiPalette(scheme: scheme)
         let innerW = size.width - Frame.inset * 2
-        let innerH = size.height - Frame.inset * 2
+        let contentH = max(0, size.height - Frame.inset * 2 - footerHeight)
         if let fileCard {
             let isPaperCard = !fileCard.hasContentThumbnail
             let innerRadius = max(isPaperCard ? 1.5 : 0.5, paperRadius - Frame.inset)
             let paper: WashiPalette.PaperKind = fileCard.hasContentThumbnail ? .photo : .kraft
             Grown(generation: generation) {
-                FileCardView(
-                    url: fileCard.url,
-                    thumb: fileCard.thumb,
-                    hasContentThumbnail: fileCard.hasContentThumbnail,
-                    size: fileCard.innerSize,
-                    opaquePaper: false
-                )
-                .frame(width: innerW, height: innerH)
-                .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
-                .overlay {
-                    if fileCard.hasContentThumbnail {
-                        RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
-                            .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
+                VStack(spacing: 0) {
+                    FileCardView(
+                        url: fileCard.url,
+                        thumb: fileCard.thumb,
+                        hasContentThumbnail: fileCard.hasContentThumbnail,
+                        size: fileCard.innerSize,
+                        timestampText: fileCard.hasContentThumbnail ? nil : fileCard.timestampText,
+                        opaquePaper: false
+                    )
+                    .frame(width: innerW, height: contentH)
+                    .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                    .overlay {
+                        if fileCard.hasContentThumbnail {
+                            RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+                                .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
+                        }
+                    }
+                    if fileCard.hasContentThumbnail && footerHeight > 0 {
+                        footerBar(text: fileCard.timestampText, width: innerW, palette: palette)
                     }
                 }
                 .padding(Frame.inset)
@@ -251,23 +277,38 @@ struct ZoomView: View {
             let innerRadius = max(isPaperCard ? 1.5 : 0.5, paperRadius - Frame.inset)
             let paper: WashiPalette.PaperKind = isNotePaper ? .note : .photo
             Grown(generation: generation) {
-                Image(nsImage: image)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: innerW, height: innerH)
-                    .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
-                    .overlay {
-                        if !isPaperCard {
-                            RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
-                                .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
+                VStack(spacing: 0) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: innerW, height: contentH)
+                        .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                        .overlay {
+                            if !isPaperCard {
+                                RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+                                    .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
+                            }
                         }
+                    if let timestampText, !isPaperCard, footerHeight > 0 {
+                        footerBar(text: timestampText, width: innerW, palette: palette)
                     }
-                    .padding(Frame.inset)
-                    .washiCardFrame(paper: paper, cornerRadius: paperRadius)
-                    .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.55 : 0.28), radius: 16, y: 9)
+                }
+                .padding(Frame.inset)
+                .washiCardFrame(paper: paper, cornerRadius: paperRadius)
+                .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.55 : 0.28), radius: 16, y: 9)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func footerBar(text: String, width: CGFloat, palette: WashiPalette) -> some View {
+        Text(text)
+            .font(.system(size: max(8, (footerHeight * 0.48).rounded())))
+            .foregroundStyle(palette.inkMuted)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .padding(.top, max(2, (footerHeight * 0.16).rounded()))
+            .frame(width: width, height: footerHeight, alignment: .center)
     }
 }
 

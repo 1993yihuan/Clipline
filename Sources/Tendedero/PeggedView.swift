@@ -170,7 +170,7 @@ struct PeggedView: View, Equatable {
 
     static func cardSize(for item: Pegged) -> CGSize {
         let p = photoSize(for: item)
-        return CGSize(width: p.width + Frame.inset * 2, height: p.height + Frame.inset * 2)
+        return CGSize(width: p.width + Frame.inset * 2, height: p.height + Frame.inset * 2 + Frame.timestampFooterHeight(for: item))
     }
 
     /// A photo shows its picture. Copied text is drawn live as a sheet from
@@ -180,7 +180,7 @@ struct PeggedView: View, Equatable {
             // Drawn live over the frame's glass, with no picture behind it.
             // Not the system's Liquid Glass: it does not turn with a card
             // swinging on its clip, and draws over its whole bounding box.
-            SecretFace()
+            SecretFace(timestampText: item.timestampText)
         } else if item.isText, let note = Note.cached(item.url) {
             NoteSheet(note: note, width: photoSize.width, height: photoSize.height, opaquePaper: false)
         } else if item.isGenericFile {
@@ -188,7 +188,8 @@ struct PeggedView: View, Equatable {
                 url: item.url,
                 thumb: item.thumb,
                 hasContentThumbnail: item.hasContentThumbnail,
-                size: photoSize
+                size: photoSize,
+                timestampText: item.hasContentThumbnail ? nil : item.timestampText
             )
         } else if item.thumb.representations.isEmpty {
             Color.clear
@@ -202,37 +203,49 @@ struct PeggedView: View, Equatable {
     private var card: some View {
         let palette = WashiPalette(scheme: scheme)
         let cornerRadius = Frame.radius(for: item)
-        let isPaperCard = item.isText || item.isSecret || (item.isGenericFile && !item.hasContentThumbnail)
+        let isPaperCard = Frame.isPaperCard(for: item)
+        let hasExternalFooter = Frame.hasExternalTimestampFooter(for: item)
         let innerRadius = max(isPaperCard ? 1.5 : 0.5, cornerRadius - Frame.inset)
         let paper: WashiPalette.PaperKind = (item.isGenericFile && !item.hasContentThumbnail)
             ? .kraft
             : (isPaperCard ? .note : .photo)
 
-        return content
-            .frame(width: photoSize.width, height: photoSize.height)
-            // Concentric corners: the photo's radius is the frame's minus the
-            // inset, the way macOS rounds nested shapes.
-            .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
-            .overlay {
-                if !isPaperCard {
-                    RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
-                        .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
+        return VStack(spacing: 0) {
+            content
+                .frame(width: photoSize.width, height: photoSize.height)
+                // Concentric corners: the photo's radius is the frame's minus the
+                // inset, the way macOS rounds nested shapes.
+                .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                .overlay {
+                    if !isPaperCard {
+                        RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+                            .strokeBorder(palette.photoInnerBorder, lineWidth: 0.5)
+                    }
                 }
-            }
-            .overlay {
-                // A recording says so with a play button over its first frame.
-                if item.isRecording {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(palette.inkPrimary)
-                        .frame(width: 28, height: 28)
-                        .washiCircle()
-                        .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.42 : 0.20), radius: 3, y: 1)
-                        .allowsHitTesting(false)
+                .overlay {
+                    // A recording says so with a play button over its first frame.
+                    if item.isRecording {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(palette.inkPrimary)
+                            .frame(width: 28, height: 28)
+                            .washiCircle()
+                            .shadow(color: palette.paperShadow.opacity(scheme == .dark ? 0.42 : 0.20), radius: 3, y: 1)
+                            .allowsHitTesting(false)
+                    }
                 }
+            if hasExternalFooter {
+                Text(item.timestampText)
+                    .font(.system(size: 7.5 * Layout.size.scale))
+                    .foregroundStyle(palette.inkMuted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.top, 2.5 * Layout.size.scale)
+                    .frame(width: photoSize.width, height: Frame.timestampFooterHeight, alignment: .center)
             }
-            .padding(Frame.inset)
-            .washiCardFrame(paper: paper, cornerRadius: cornerRadius)
+        }
+        .padding(Frame.inset)
+        .washiCardFrame(paper: paper, cornerRadius: cornerRadius)
             .overlay {
                 if selected {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -368,11 +381,42 @@ enum Frame {
     static let photoRadius: CGFloat = 2.5
     static let paperRadius: CGFloat = 10
     static let inset: CGFloat = 5.5
+    static var timestampFooterHeight: CGFloat { (15 * Layout.size.scale).rounded() }
+
+    static func isPaperCard(for item: Pegged) -> Bool {
+        item.isText || item.isSecret || (item.isGenericFile && !item.hasContentThumbnail)
+    }
+
+    static func hasExternalTimestampFooter(for item: Pegged) -> Bool {
+        !isPaperCard(for: item)
+    }
+
+    static func timestampFooterHeight(for item: Pegged) -> CGFloat {
+        hasExternalTimestampFooter(for: item) ? timestampFooterHeight : 0
+    }
 
     static func radius(for item: Pegged) -> CGFloat {
-        (item.isText || item.isSecret || (item.isGenericFile && !item.hasContentThumbnail))
-            ? paperRadius
-            : photoRadius
+        isPaperCard(for: item) ? paperRadius : photoRadius
+    }
+}
+
+extension Pegged {
+    /// Timestamp shown at the bottom of the card without issuing extra disk syscalls.
+    @MainActor var displayDate: Date {
+        if isText {
+            return Note.cached(url)?.date ?? modified ?? hungAt
+        }
+        if isSecret {
+            return hungAt
+        }
+        if droppedManually || byHand {
+            return hungAt
+        }
+        return modified ?? hungAt
+    }
+
+    @MainActor var timestampText: String {
+        Note.formatDate(displayDate)
     }
 }
 

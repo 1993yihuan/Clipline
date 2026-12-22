@@ -510,14 +510,30 @@ struct CheckFailed: Error { let message: String }
         line.visibleCount = 8
         line.revealed = true
 
+        try FileManager.default.createDirectory(at: NoteFolder.url, withIntermediateDirectories: true)
+        let noteURL = NoteFolder.url.appendingPathComponent("motion-note-\(UUID().uuidString).txt")
+        let linkURL = NoteFolder.url.appendingPathComponent("motion-link-\(UUID().uuidString).txt")
+        try "Motion Note\nLine body".write(to: noteURL, atomically: true, encoding: .utf8)
+        try "https://clipline.app/guide".write(to: linkURL, atomically: true, encoding: .utf8)
+        let folderURL = root.appendingPathComponent("MotionFolder", isDirectory: true)
+        try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: noteURL)
+            try? FileManager.default.removeItem(at: linkURL)
+        }
+
         let u1 = try png("one.png", red: 0.2)
         let u2 = try png("two.png", red: 0.7)
         _ = line.hang(u1)
         _ = line.hang(u2)
+        _ = line.hang(noteURL)
+        _ = line.hang(linkURL)
+        _ = line.hang(folderURL)
+        _ = line.hangSecret("motion-secret", for: 30)
         for item in line.items { line.markArrived(item.id) }
 
         let motionState = CardMotionState()
-        let w = NSWindow(contentRect: NSRect(x: 80, y: 200, width: 900, height: Layout.panelHeight),
+        let w = NSWindow(contentRect: NSRect(x: 80, y: 200, width: 1120, height: Layout.panelHeight),
                          styleMask: [.borderless], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
         w.contentView = NSHostingView(rootView: LineView(line: line, motion: motionState))
@@ -525,12 +541,12 @@ struct CheckFailed: Error { let message: String }
         self.window = w
         pump(0.45)
 
-        try check(line.hitRects.count == 2, "Live LineView populates hitRects for both cards")
+        try check(line.hitRects.count == 6, "Live LineView populates hitRects for all 6 card types")
         for (idx, item) in line.shown.enumerated() {
             let expectedSize = PeggedView.cardSize(for: item)
-            let expectedX = Layout.x(index: idx, count: line.shown.count, width: 900,
+            let expectedX = Layout.x(index: idx, count: line.shown.count, width: 1120,
                                      visible: line.visibleCount, scroll: line.scroll, pinned: line.pinnedLead)
-            let expectedMinY = Layout.ropeY(x: expectedX, width: 900) - Layout.pinAbove + PeggedView.cardOffsetBelowTop
+            let expectedMinY = Layout.ropeY(x: expectedX, width: 1120) - Layout.pinAbove + PeggedView.cardOffsetBelowTop
             let actual = line.hitRects[item.id]!
             try check(abs(actual.width - expectedSize.width) < 0.5
                       && abs(actual.height - expectedSize.height) < 0.5

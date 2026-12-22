@@ -120,6 +120,43 @@ final class FileChecks {
         let resolved = line.resolvedThumb(for: folderItem)
         try check(!resolved.representations.isEmpty, "Line.resolvedThumb produces rasterized image for generic file")
 
+        // Verify unified timestamp source and footer policy across all card types
+        let linkNoteURL = try writeData(Data("https://clipline.app/docs".utf8), name: "LinkNote.txt", in: NoteFolder.url)
+        defer { try? FileManager.default.removeItem(at: linkNoteURL) }
+        let tsImageID = line.hang(png, quietly: true)!
+        let tsNoteID = line.hang(noteURL, quietly: true)!
+        let tsLinkID = line.hang(linkNoteURL, quietly: true)!
+        let tsSecretID = line.hangSecret("secret-ts-check", for: 30)!
+        let tsMovItem = Pegged(url: mov, thumb: NSImage(size: NSSize(width: 160, height: 90)),
+                               kind: .recording, hasContentThumbnail: true, modified: Date())
+        let tsContentFileItem = Pegged(url: pdf, thumb: NSImage(size: NSSize(width: 140, height: 180)),
+                                       kind: .file, hasContentThumbnail: true, modified: Date())
+        let tsImage = line.items.first { $0.id == tsImageID }!
+        let tsNote = line.items.first { $0.id == tsNoteID }!
+        let tsLink = line.items.first { $0.id == tsLinkID }!
+        let tsSecret = line.items.first { $0.id == tsSecretID }!
+        let tsItems = [tsImage, tsMovItem, tsNote, tsLink, folderItem, tsContentFileItem, tsSecret]
+        try check(tsItems.allSatisfy { !$0.timestampText.isEmpty },
+                  "All card types produce non-empty formatted timestamps")
+        try check(Frame.hasExternalTimestampFooter(for: tsImage)
+                  && Frame.hasExternalTimestampFooter(for: tsMovItem)
+                  && Frame.hasExternalTimestampFooter(for: tsContentFileItem)
+                  && !Frame.hasExternalTimestampFooter(for: tsNote)
+                  && !Frame.hasExternalTimestampFooter(for: tsLink)
+                  && !Frame.hasExternalTimestampFooter(for: folderItem)
+                  && !Frame.hasExternalTimestampFooter(for: tsSecret),
+                  "External timestamp footer applies only to non-paper cards")
+        try check(swiftItem.displayDate == swiftItem.hungAt && tsSecret.displayDate == tsSecret.hungAt,
+                  "Manual drop and secret cards use hungAt as their displayDate")
+        if let mod = tsImage.modified {
+            try check(tsImage.displayDate == mod, "Non-manual image uses modified date when available")
+        }
+        let secretThumb = line.resolvedThumb(for: tsSecret)
+        try check(!secretThumb.representations.isEmpty, "Secret card renders valid rasterized image with timestamp")
+        for id in [tsImageID, tsNoteID, tsLinkID, tsSecretID] {
+            line.drop(id, quietly: true)
+        }
+
         // Verify generic file menu excludes Hold and Markup while keeping Copy/Copy Path/Quick Look/Show in Finder/Move to Trash
         let hostWindow = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 800, height: 220),
                                   styleMask: [.titled], backing: .buffered, defer: false)
