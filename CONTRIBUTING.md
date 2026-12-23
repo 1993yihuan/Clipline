@@ -1,6 +1,6 @@
-# Contributing to Tendedero
+# Contributing to Clipline
 
-Thanks for wanting to help. Tendedero is small on purpose: one line at the
+Thanks for wanting to help. Clipline is small on purpose: one line at the
 top of the screen, one gesture for each thing you do with a photo, and
 nothing else in the way. This guide says what tends to fit, how to build it,
 and how to send a change so it can be merged quickly.
@@ -15,7 +15,7 @@ pull request.
 
 ## What fits
 
-Tendedero tries to stay one physical metaphor: photos hanging on a line.
+Clipline tries to stay one physical metaphor: photos hanging on a line.
 Changes that make that metaphor work better are the most welcome.
 
 Usually a good fit:
@@ -35,7 +35,7 @@ Usually not a fit:
 - Deleting files for good. Anything that leaves the line goes to the Trash
   or stays where it is, and ⌘Z can bring it back.
 - Taking screenshots, editing images or managing a clipboard history.
-  Tendedero shows what macOS captures and hands editing to Markup.
+  Clipline shows what macOS captures and hands editing to Markup.
 - New permissions, such as Accessibility or Screen Recording, or private
   APIs, unless there is no other way and the gain is large.
 - Several unrelated changes in one pull request.
@@ -47,20 +47,20 @@ waits for that.
 ## Building
 
 ```sh
-git clone git@github.com:alejandrobujan/tendedero.git
-cd tendedero
+git clone https://github.com/1993yihuan/Clipline.git
+cd Clipline
 scripts/build-app.sh
-open build/Tendedero.app
+open build/Clipline.app
 ```
 
 Requires the Swift toolchain; Xcode is optional. With the Command Line
 Tools for macOS 27, the script falls back to the macOS 26 SDK, because the
-new SDK needs a SwiftUI macro plugin only Xcode includes. Tendedero
+new SDK needs a SwiftUI macro plugin only Xcode includes. Clipline
 supports macOS 14 Sonoma and later.
 
-Quit any other copy of Tendedero before opening a build: they share the
+Quit any other copy of Clipline before opening a build: they share the
 same bundle id and the same screenshot settings. Quitting restores the
-macOS screenshot settings Tendedero changed.
+macOS screenshot settings Clipline changed.
 
 ## Sending a change
 
@@ -101,11 +101,8 @@ Azerbaijani, Hindi, Vietnamese, Greek and Russian.
 
 ## Ports and forks
 
-The code is MIT licensed, but the Tendedero name and icon are not: see the
-note at the end of `LICENSE`. Ports to other platforms and forks are
-welcome as separate projects with their own name and icon, and I am happy
-to link to them from the README. They will not be merged into this
-repository.
+The code is MIT licensed (forked from `alejandrobujan/tendedero`; the original Tendedero name and icon are not included in the MIT license—see `LICENSE`). Ports to other platforms and forks are
+welcome as separate projects with their own name and icon.
 
 ## AI tools
 
@@ -115,7 +112,7 @@ and describe how you tested it in your own words.
 
 ## Reporting a bug
 
-Use the bug report template and include your macOS version, the Tendedero
+Use the bug report template and include your macOS version, the Clipline
 version, whether "Handle screenshots" is on, and the steps that lead to the
 problem. If the line does not come down where you expect, say how your
 displays and menu bar are set up.

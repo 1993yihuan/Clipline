@@ -71,9 +71,9 @@ echo "Built $DMG"
 # Sign the disk image, send it to Apple for notarization and staple the
 # ticket, so it opens without warnings even offline. Needs a Developer ID and
 # notary credentials stored with:
-#   xcrun notarytool store-credentials tendedero-notary --apple-id ... --team-id ...
+#   xcrun notarytool store-credentials clipline-notary --apple-id ... --team-id ...
 IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}' || true)}"
-PROFILE="${NOTARY_PROFILE:-tendedero-notary}"
+PROFILE="${NOTARY_PROFILE:-clipline-notary}"
 if [ -n "$IDENTITY" ]; then
   codesign --force --timestamp --sign "$IDENTITY" "$DMG"
   if xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1; then
@@ -90,7 +90,7 @@ fi
 # Set TAP_DIR to the tap checkout; nothing is committed or pushed here, so the
 # cask never points at a release that is not on GitHub yet.
 TAP_DIR="${TAP_DIR:-$HOME/homebrew-tap}"
-CASK="$TAP_DIR/Casks/tendedero.rb"
+CASK="$TAP_DIR/Casks/clipline.rb"
 if [ -f "$CASK" ]; then
   SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
   sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"

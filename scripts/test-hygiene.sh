@@ -22,14 +22,17 @@ record() {
 
 make_fixture() {
   local dir="$1"
-  mkdir -p "$dir/Sources/Tendedero" "$dir/Tests/Selection" "$dir/scripts" "$dir/.github/workflows" "$dir/docs/i18n"
+  mkdir -p "$dir/Sources/Tendedero" "$dir/Tests/Selection" "$dir/Tests/Update" "$dir/scripts" "$dir/.github/workflows" "$dir/docs/i18n"
   printf 'struct Placeholder {}\n' > "$dir/Sources/Tendedero/Line.swift"
   printf 'struct Harness { func place() { panel.placeOnScreen(s) } }\n' > "$dir/Tests/Selection/SelectionPanelHarness.swift"
   printf 'struct TestCase {}\n' > "$dir/Tests/Selection/SelectionChecksMain.swift"
-  printf 'See `Line.swift`.\n' > "$dir/README.md"
-  printf '参见 `Line.swift`。\n' > "$dir/docs/i18n/README.zh-Hans.md"
+  printf '> Forked from [alejandrobujan/tendedero](https://github.com/alejandrobujan/tendedero)\nSee `Line.swift` and `Sources/Tendedero/Resources/`.\nOriginal Tendedero name and icon are not included in MIT.\n' > "$dir/README.md"
+  printf '> Forked from [alejandrobujan/tendedero](https://github.com/alejandrobujan/tendedero)\n参见 `Line.swift`。\n原项目 Tendedero 的名称与图标不在 MIT 授权范围内。\n' > "$dir/docs/i18n/README.zh-Hans.md"
+  printf '# Contributing to Clipline\nUse `open build/Clipline.app`.\n' > "$dir/CONTRIBUTING.md"
   printf '#!/bin/bash\n./scripts/test-sample.sh\n' > "$dir/scripts/test-all.sh"
   printf '#!/bin/bash\necho ok\n' > "$dir/scripts/test-sample.sh"
+  printf 'let title = "Clipline"\n' > "$dir/scripts/make-readme-art.swift"
+  printf '#!/bin/bash\nPROFILE="${NOTARY_PROFILE:-clipline-notary}"\nCASK="$TAP_DIR/Casks/clipline.rb"\n' > "$dir/scripts/make-dmg.sh"
   printf 'steps:\n  - run: ./scripts/test-all.sh\n  - run: ./scripts/verify-artifacts.sh\n' > "$dir/.github/workflows/ci.yml"
   printf 'steps:\n  - run: ./scripts/test-all.sh\n  - run: ./scripts/verify-artifacts.sh --expected-version 1.0.0\n' > "$dir/.github/workflows/release.yml"
 }
@@ -43,6 +46,7 @@ run_hygiene() {
   TENDEDERO_WORKFLOWS_DIR="$dir/.github/workflows" \
   TENDEDERO_README_PATH="$dir/README.md" \
   TENDEDERO_README_ZH_PATH="$dir/docs/i18n/README.zh-Hans.md" \
+  TENDEDERO_CONTRIBUTING_PATH="$dir/CONTRIBUTING.md" \
     "$ROOT/scripts/check-hygiene.sh"
 }
 
@@ -92,11 +96,17 @@ make_fixture "$f_big"
 awk 'BEGIN { for (i=1; i<=805; i++) print "// line " i }' > "$f_big/Sources/Tendedero/NewBloat.swift"
 expect_reject "New Swift file > 800 lines is rejected" "$f_big" "Sources/Tendedero/NewBloat.swift has 805 lines"
 
-# 5. Grandfathered legacy file exceeding frozen ceiling -> rejected.
+# 5. Grandfathered legacy file exceeding tightened ceiling -> rejected.
 f_ratchet="$WORK/legacy-ratchet"
 make_fixture "$f_ratchet"
-awk 'BEGIN { for (i=1; i<=825; i++) print "// line " i }' > "$f_ratchet/Sources/Tendedero/AppDelegate.swift"
-expect_reject "Grandfathered AppDelegate.swift growing past 822 lines is rejected" "$f_ratchet" "exceeding grandfathered ratchet ceiling 822"
+awk 'BEGIN { for (i=1; i<=995; i++) print "// line " i }' > "$f_ratchet/Tests/Update/main.swift"
+expect_reject "Grandfathered Tests/Update/main.swift growing past 992 lines is rejected" "$f_ratchet" "exceeding grandfathered ratchet ceiling 992"
+
+# 5b. AppDelegate.swift graduated from grandfathered list and is now capped at 800 lines.
+f_appdel="$WORK/appdelegate-graduated"
+make_fixture "$f_appdel"
+awk 'BEGIN { for (i=1; i<=805; i++) print "// line " i }' > "$f_appdel/Sources/Tendedero/AppDelegate.swift"
+expect_reject "AppDelegate.swift exceeding standard 800-line limit is rejected" "$f_appdel" "Sources/Tendedero/AppDelegate.swift has 805 lines, exceeding limit 800"
 
 # 6. File between 751 and 800 lines -> passes with warning.
 f_warn="$WORK/warn-lines"
@@ -129,6 +139,24 @@ f_panel="$WORK/raw-place-on-screen"
 make_fixture "$f_panel"
 printf 'func bad() { delegate.panel.placeOnScreen(NSScreen.main!) }\n' > "$f_panel/Tests/Selection/SelectionChecks+Bad.swift"
 expect_reject "Direct placeOnScreen outside SelectionPanelHarness is rejected" "$f_panel" "use SelectionPanelHarness"
+
+# 10. Legacy brand in artwork generator -> rejected.
+f_art="$WORK/brand-art"
+make_fixture "$f_art"
+printf 'text("Tendedero", size: 88)\n' > "$f_art/scripts/make-readme-art.swift"
+expect_reject "Legacy Tendedero brand in make-readme-art.swift is rejected" "$f_art" "make-readme-art.swift still contains legacy brand"
+
+# 11. Legacy notary/cask names in make-dmg.sh -> rejected.
+f_dmg="$WORK/brand-dmg"
+make_fixture "$f_dmg"
+printf '#!/bin/bash\nPROFILE="${NOTARY_PROFILE:-tendedero-notary}"\n' > "$f_dmg/scripts/make-dmg.sh"
+expect_reject "Legacy tendedero-notary in make-dmg.sh is rejected" "$f_dmg" "make-dmg.sh still contains legacy Tendedero"
+
+# 12. Stale build/Tendedero.app or unexempted brand in CONTRIBUTING.md -> rejected.
+f_contrib="$WORK/brand-contributing"
+make_fixture "$f_contrib"
+printf '# Contributing to Tendedero\nopen build/Tendedero.app\n' > "$f_contrib/CONTRIBUTING.md"
+expect_reject "Legacy brand/build command in CONTRIBUTING.md is rejected" "$f_contrib" "CONTRIBUTING.md:1: unexpected legacy brand"
 
 if [ "$failures" -ne 0 ]; then
   echo "FAILED: ${failures}/${checks} hygiene self-tests failed" >&2

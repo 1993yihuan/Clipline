@@ -1,5 +1,5 @@
 #!/bin/bash
-# Read-only code hygiene guardrail for Tendedero.
+# Read-only code hygiene guardrail for Clipline.
 # Enforces anti-recurrence checks:
 #   1. Bilingual README source-file parity: every backtick-quoted *.swift file
 #      referenced in README.md and docs/i18n/README.zh-Hans.md must exist.
@@ -11,6 +11,9 @@
 #      release.yml delegate to ./scripts/test-all.sh and ./scripts/verify-artifacts.sh.
 #   4. Screen-width test isolation: Tests/Selection/ configures panels only via
 #      SelectionPanelHarness.swift instead of raw placeOnScreen(...) calls.
+#   5. Brand consistency: user-facing docs and artwork/DMG scripts stay aligned
+#      with Clipline (allowing only upstream Fork/MIT attribution and real
+#      Sources/Tendedero/ module paths).
 #
 # Exits 2 on any violation.
 set -euo pipefail
@@ -23,6 +26,7 @@ SCRIPTS_DIR="${TENDEDERO_SCRIPTS_DIR:-$ROOT/scripts}"
 WORKFLOWS_DIR="${TENDEDERO_WORKFLOWS_DIR:-$ROOT/.github/workflows}"
 README_PATH="${TENDEDERO_README_PATH:-$ROOT/README.md}"
 README_ZH_PATH="${TENDEDERO_README_ZH_PATH:-$ROOT/docs/i18n/README.zh-Hans.md}"
+CONTRIBUTING_PATH="${TENDEDERO_CONTRIBUTING_PATH:-$ROOT/CONTRIBUTING.md}"
 
 DEFAULT_MAX_LINES=800
 WARN_MAX_LINES=750
@@ -42,11 +46,10 @@ warning() {
 # Grandfathered ceilings for existing oversized files (ratchet: shrink only, never grow).
 legacy_line_limit() {
   case "$1" in
-    Sources/Tendedero/Line.swift) echo 2047 ;;
-    Sources/Tendedero/AppDelegate+RevealLoop.swift) echo 1011 ;;
-    Sources/Tendedero/AppDelegate.swift) echo 822 ;;
+    Sources/Tendedero/Line.swift) echo 1720 ;;
+    Sources/Tendedero/AppDelegate+RevealLoop.swift) echo 1008 ;;
     Tests/PerfBench/main.swift) echo 1096 ;;
-    Tests/Update/main.swift) echo 1046 ;;
+    Tests/Update/main.swift) echo 992 ;;
     Tests/Settings/main.swift) echo 928 ;;
     *) echo "$DEFAULT_MAX_LINES" ;;
   esac
@@ -197,6 +200,48 @@ if [ -d "$TESTS_DIR/Selection" ]; then
   done < <(find "$TESTS_DIR/Selection" -maxdepth 1 -type f -name '*.swift' -print0 | sort -z)
 fi
 
+# 5. Brand consistency: keep user-facing docs and artwork/DMG scripts on Clipline.
+check_doc_branding() {
+  local doc="$1"
+  local label="$2"
+  [ -f "$doc" ] || return 0
+  while IFS= read -r issue; do
+    [ -n "$issue" ] || continue
+    violation "${label}:${issue}"
+  done < <(python3 - "$doc" <<'PY'
+import re, sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+for idx, line in enumerate(lines, 1):
+    if "build/Tendedero.app" in line or "git@github.com:alejandrobujan/tendedero" in line or re.search(r'\bcd\s+tendedero\b', line):
+        print(f"{idx}: stale Tendedero build/clone command; use Clipline")
+        continue
+    if re.search(r'\btendedero\b', line, re.IGNORECASE):
+        allowed = (
+            "alejandrobujan/tendedero" in line
+            or "Sources/Tendedero/" in line
+            or re.search(r'(original|原项目)\s+Tendedero', line, re.IGNORECASE) is not None
+        )
+        if not allowed:
+            print(f"{idx}: unexpected legacy brand 'Tendedero'; use Clipline (only upstream Fork/MIT attribution and Sources/Tendedero/ paths are allowed)")
+PY
+  )
+}
+
+check_doc_branding "$README_PATH" "README.md"
+check_doc_branding "$README_ZH_PATH" "docs/i18n/README.zh-Hans.md"
+check_doc_branding "$CONTRIBUTING_PATH" "CONTRIBUTING.md"
+
+ART_SCRIPT="$SCRIPTS_DIR/make-readme-art.swift"
+if [ -f "$ART_SCRIPT" ] && grep -inE '\btendedero\b' "$ART_SCRIPT" >/dev/null; then
+  violation "scripts/make-readme-art.swift still contains legacy brand 'Tendedero'; use Clipline"
+fi
+
+DMG_SCRIPT="$SCRIPTS_DIR/make-dmg.sh"
+if [ -f "$DMG_SCRIPT" ] && grep -nE 'tendedero-notary|Casks/tendedero\.rb|build/Tendedero\.app|Tendedero-' "$DMG_SCRIPT" >/dev/null; then
+  violation "scripts/make-dmg.sh still contains legacy Tendedero notary/cask/app references; use Clipline"
+fi
+
 if [ "$violations" -gt 0 ]; then
   exit 2
 fi
@@ -205,4 +250,4 @@ warn_suffix=""
 if [ "$warnings" -gt 0 ]; then
   warn_suffix=" (${warnings} line-count warning(s) > ${WARN_MAX_LINES})"
 fi
-echo "OK hygiene: ${checked_swift} Swift files + ${checked_scripts} scripts checked (README refs, line-count ratchet, CI/Release single-entry, Selection harness clean)${warn_suffix}"
+echo "OK hygiene: ${checked_swift} Swift files + ${checked_scripts} scripts checked (README refs, line-count ratchet, CI/Release single-entry, Selection harness, Clipline branding clean)${warn_suffix}"

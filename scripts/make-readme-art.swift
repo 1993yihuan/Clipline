@@ -571,7 +571,7 @@ func hero(_ t: Theme) {
     draw(rep, scale: s) { ctx in
         t.page.setFill(); NSRect(x: 0, y: 0, width: W, height: H).fill()
         // The words in the website's style: a bold name, the tagline in its gradient.
-        text("Tendedero", size: 88, weight: .bold, color: t.ink, tracking: -2.8, centerX: W / 2, baselineY: H - 126)
+        text("Clipline", size: 88, weight: .bold, color: t.ink, tracking: -2.8, centerX: W / 2, baselineY: H - 126)
         let tagline = T("Capture it. Copy it. Hang it all out to dry.")
         let size = min(34, 34 * 1000 / textWidth(tagline, size: 34, weight: .bold))
         gradientText(tagline, size: size, weight: .bold, colors: t.tagline, tracking: -0.8,
